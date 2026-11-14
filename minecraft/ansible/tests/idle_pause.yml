@@ -1,0 +1,32 @@
+---
+- name: Check idle pause defaults and per-server opt-out
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../roles/minecraft_server/vars/main.yml
+  vars:
+    templates: "{{ playbook_dir }}/../roles/minecraft_server/templates"
+  tasks:
+    - name: Render properties and the service for each supported configuration
+      ansible.builtin.assert:
+        that:
+          - "('ExecStartPre=' in service) == (expected == 'backport')"
+          - "expected != 'backport' or (mc_version ~ '/' ~ loader) in minecraft_server_idle_pause_builds"
+          - "('pause-when-empty-seconds=' in properties) == (expected in ['native', 'native-disabled'])"
+          - "expected != 'native' or 'pause-when-empty-seconds=60' in properties"
+          - "expected != 'native-disabled' or 'pause-when-empty-seconds=-1' in properties"
+      vars:
+        mc_version: "{{ item.version }}"
+        loader: "{{ item.loader }}"
+        idle_pause_enabled: "{{ item.enabled | default(true) }}"
+        expected: "{{ item.expected }}"
+        service: "{{ lookup('ansible.builtin.template', templates ~ '/minecraft@.service.j2') }}"
+        properties: "{{ lookup('ansible.builtin.template', templates ~ '/server.properties.j2') }}"
+      loop:
+        - { version: '1.20.1', loader: forge, expected: backport }
+        - { version: '1.20.1', loader: fabric, expected: backport }
+        - { version: '1.21.1', loader: neoforge, expected: backport }
+        - { version: '1.21.1', loader: neoforge, enabled: false, expected: disabled }
+        - { version: '1.21.2', loader: '', expected: native }
+        - { version: '26.3', loader: fabric, expected: native }
+        - { version: '26.3', loader: fabric, enabled: false, expected: native-disabled }

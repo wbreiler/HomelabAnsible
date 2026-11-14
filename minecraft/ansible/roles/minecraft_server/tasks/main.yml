@@ -8,6 +8,14 @@
 # 0. Compute minecraft_server_java_version from mc_version
 ###############################################################################
 
+- name: Require a compatible empty-server pause implementation
+  ansible.builtin.assert:
+    that: (mc_version ~ '/' ~ loader) in minecraft_server_idle_pause_builds
+    fail_msg: >-
+      Add a verified Ready Player Fun build for {{ mc_version }}/{{ loader }}
+      or set idle_pause_enabled to false for this legacy server.
+  when: minecraft_server_pause_backport
+
 - name: Compute Java version for this Minecraft release
   ansible.builtin.include_tasks: set_java_version.yml
 
@@ -718,10 +726,21 @@
       or (chunky_pregen_enabled | default(false) | bool)
     - minecraft_server_rcon_password_file.stat.exists or not ansible_check_mode
 
-- name: Read current RCON server properties
+- name: Check for properties from a previous Minecraft start
+  ansible.builtin.stat:
+    path: /opt/minecraft/server.properties
+    get_checksum: false
+  register: minecraft_server_properties_file
+  become: true
+  become_user: minecraft
+  become_method: ansible.builtin.su
+  become_flags: '-s /bin/sh'
+
+- name: Read current server properties
   ansible.builtin.slurp:
     src: /opt/minecraft/server.properties
   register: minecraft_server_current_properties
+  when: minecraft_server_properties_file.stat.exists
   no_log: true
   become: true
   become_user: minecraft
@@ -732,7 +751,7 @@
   ansible.builtin.set_fact:
     minecraft_server_current_rcon_properties: >-
       {{
-        (minecraft_server_current_properties.content | b64decode).splitlines()
+        (minecraft_server_current_properties.content | default('') | b64decode).splitlines()
         | select('match', '^(enable-rcon|rcon\.port|broadcast-rcon-to-ops|rcon\.password)=')
         | sort
         | list
@@ -770,11 +789,14 @@
   become_method: ansible.builtin.su
   become_flags: '-s /bin/sh'
 
-- name: Request restart when RCON settings change
+- name: Request restart when RCON or native empty-server pause settings change
   ansible.builtin.command: /bin/true
   changed_when: >-
     minecraft_server_current_rcon_properties
     != minecraft_server_desired_rcon_properties
+    or (minecraft_server_native_pause and
+        ('pause-when-empty-seconds=' ~ ('60' if idle_pause_enabled | default(true) | bool else '-1'))
+        not in (minecraft_server_current_properties.content | default('') | b64decode).splitlines())
   no_log: true
   notify: Restart Minecraft service
 
@@ -978,6 +1000,9 @@
 ###############################################################################
 # 13. Deploy systemd minecraft@.service template
 ###############################################################################
+
+- name: Reconcile the empty-server pause mod
+  ansible.builtin.import_tasks: idle_pause.yml
 
 - name: Deploy minecraft@.service systemd template unit
   ansible.builtin.template:

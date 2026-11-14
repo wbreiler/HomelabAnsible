@@ -24,6 +24,10 @@ EnvironmentFile=/etc/minecraft/%i.env
 # EnvironmentFile selects the launch path. sh -c is required so ${JVM_FLAGS} is
 # word-split into individual arguments; vanilla/Modrinth packs use that branch while
 # NeoForge/Forge JVM flags are read from user_jvm_args.txt via run.sh.
+{% if minecraft_server_pause_backport %}
+# Both pack installers replace mods/. Restore the verified backport at every start.
+ExecStartPre=/usr/bin/install -m 0644 /etc/minecraft/idle-pause.jar /opt/minecraft/mods/homelab-idle-pause.jar
+{% endif %}
 ExecStart=/bin/sh -c 'if [ "${USE_RUN_SH}" = "true" ]; then exec /opt/minecraft/run.sh nogui; else exec /usr/bin/java ${JVM_FLAGS} -Xms${XMS} -Xmx${XMX} -jar server.jar nogui; fi'
 
 ExecStop=/bin/kill -s SIGTERM $MAINPID

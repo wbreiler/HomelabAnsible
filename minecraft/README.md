@@ -73,6 +73,14 @@ example. Important fields include:
 | `extra_modrinth_mods` | Extra Modrinth projects layered onto an automatic pack |
 | `bluemap_*`, `dh_pregen_*`, `chunky_pregen_*` | Optional idle-only map/world generation |
 
+Servers pause world ticks after 60 seconds without players and resume when a player joins.
+Minecraft 1.21.2 and later use the native setting. The role installs a pinned
+server-side Ready Player Fun backport for 1.20.1 Fabric/Forge and 1.21.1 NeoForge.
+The Fabric build requires Fabric API. The service restores the backport after
+each pack replacement. Other older versions require a compatible build or
+`idle_pause_enabled: false`. Set this override for servers that need world ticks
+for unattended farms or pre-generation.
+
 Check live cluster state and the ignored `servers.yml`, then allocate the next
 unused sequential VMID without arbitrary reservations or gaps. Provisioned
 Minecraft LXCs are unprivileged and use `nesting=1`.

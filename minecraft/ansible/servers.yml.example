@@ -29,9 +29,11 @@ servers:
     pack_source: modrinth
     modpack_slug: vanilla
     pack_name: Example Minecraft Server
-    mc_version: "1.21.1"
+    mc_version: "1.21.2"
     loader: ""
     instance_name: example
+    # Pause world ticks after 60 seconds without players.
+    idle_pause_enabled: true
     # Queue a BlueMap update at midnight/noon. Rendering is stopped while any
     # player is online and resumed when the server becomes empty.
     bluemap_idle_update_enabled: false

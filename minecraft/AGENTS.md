@@ -219,6 +219,11 @@ modpack updates run nightly via `minecraft-update.timer` (4 AM local time,
 `Persistent=true`, with up to five minutes of random delay), except when
 `pack_source: manual` disables the updater.
 
+Empty servers pause world ticks after 60 seconds by default. Use native pause
+from 1.21.2 onward. Older supported loaders use a checksum-pinned server mod
+that the systemd unit restores on startup after pack updates. Check support
+and the per-server opt-out in the README before adding an older pack.
+
 BlueMap rendering, Distant Horizons LOD pre-generation, and Chunky real-chunk
 generation are optional, independent cron-launched controllers. They use RCON
 with an LXC-local generated password, stop or pause work when a player joins,

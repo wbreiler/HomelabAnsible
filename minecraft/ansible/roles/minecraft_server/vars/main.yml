@@ -4,6 +4,21 @@
 # Java version is computed dynamically via set_fact in tasks/set_java_version.yml
 # because it depends on mc_version which varies per host.
 
+# Ready Player Fun bundles its loader-specific WhiteNoise library.
+minecraft_server_idle_pause_builds:
+  1.20.1/fabric:
+    url: https://cdn.modrinth.com/data/AwiAYDUq/versions/l32WALHv/readyplayerfun-1.20.1-3.0.1.2-FABRIC.jar
+    sha512: bbfe9df33df4306eac975f517aa84e20f3959382143d56cde92670de9172f5dff6314fe19e0dc507ca48d435d34338d7bb30082ebc591c715266d71723749b9b
+  1.20.1/forge:
+    url: https://cdn.modrinth.com/data/AwiAYDUq/versions/t4YcNELq/readyplayerfun-1.20.1-3.0.1.2-FORGE.jar
+    sha512: 2eebdfce0fb058cf8040411c4a0ae5d90931ca744354a4e07aff55d6e58d09bc364606dcb383e7f31c9e2c1032e3aa04a9b811ea2d0f4335ee2929171c809155
+  1.21.1/neoforge:
+    url: https://cdn.modrinth.com/data/AwiAYDUq/versions/aWP826oQ/readyplayerfun-1.21.1-neoforge-3.0.1.5-NEOFORGE.jar
+    sha512: de5eb83f11b0cda318ac65c36394cd3cb14540387a6a5bd33441617295dd890df061519e1baecc92ef92c06bed5578dbfbc1eb872fa726d7d8015dd9be92219c
+
+minecraft_server_native_pause: "{{ mc_version is version('1.21.2', '>=') }}"
+minecraft_server_pause_backport: "{{ idle_pause_enabled | default(true) | bool and not minecraft_server_native_pause }}"
+
 # BlueMap 5.7 for NeoForge. Keep the version, URL, and SHA-512 checksum in sync.
 minecraft_server_bluemap_version: "5.7-neoforge"
 minecraft_server_bluemap_jar_url: >-

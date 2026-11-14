@@ -5,6 +5,9 @@
 #     allow_flight: true
 #     difficulty: hard
 {% set sp = server_properties | default({}) %}
+{% if minecraft_server_native_pause %}
+pause-when-empty-seconds={{ 60 if idle_pause_enabled | default(true) | bool else -1 }}
+{% endif %}
 spawn-protection={{ sp.spawn_protection | default(16) }}
 difficulty={{ sp.difficulty | default('easy') }}
 gamemode={{ sp.gamemode | default('survival') }}

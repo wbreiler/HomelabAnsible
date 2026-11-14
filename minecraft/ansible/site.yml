@@ -80,6 +80,7 @@
         curseforge_project_id: "{{ item.curseforge_project_id | default('') }}"
         exclude_cf_projects: "{{ item.exclude_cf_projects | default([]) }}"
         extra_modrinth_mods: "{{ item.extra_modrinth_mods | default([]) }}"
+        idle_pause_enabled: "{{ item.idle_pause_enabled | default(true) }}"
         bluemap_enabled: "{{ item.bluemap_enabled | default(false) }}"
         bluemap_accept_download: "{{ item.bluemap_accept_download | default(false) }}"
         bluemap_web_port: "{{ item.bluemap_web_port | default(8100) }}"

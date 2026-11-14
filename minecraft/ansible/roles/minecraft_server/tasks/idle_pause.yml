@@ -1,0 +1,40 @@
+---
+- name: Cache the verified idle pause backport outside the modpack
+  ansible.builtin.get_url:
+    url: "{{ build.url }}"
+    checksum: "sha512:{{ build.sha512 }}"
+    dest: /etc/minecraft/idle-pause.jar
+    owner: root
+    group: minecraft
+    mode: "0644"
+  vars:
+    build: "{{ minecraft_server_idle_pause_builds[mc_version ~ '/' ~ loader] }}"
+  register: minecraft_server_pause_download
+  when: minecraft_server_pause_backport
+  notify: Restart Minecraft service
+
+- name: Install the idle pause mod for the current pack
+  ansible.builtin.copy:
+    remote_src: true
+    src: /etc/minecraft/idle-pause.jar
+    dest: /opt/minecraft/mods/homelab-idle-pause.jar
+    mode: "0644"
+  become: true
+  become_user: minecraft
+  become_method: ansible.builtin.su
+  become_flags: '-s /bin/sh'
+  when:
+    - minecraft_server_pause_backport
+    - not ansible_check_mode or not minecraft_server_pause_download.changed
+  notify: Restart Minecraft service
+
+- name: Remove managed idle pause mod when native or disabled
+  ansible.builtin.file:
+    path: /opt/minecraft/mods/homelab-idle-pause.jar
+    state: absent
+  become: true
+  become_user: minecraft
+  become_method: ansible.builtin.su
+  become_flags: '-s /bin/sh'
+  when: not minecraft_server_pause_backport
+  notify: Restart Minecraft service
