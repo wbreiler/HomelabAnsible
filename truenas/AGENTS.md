@@ -69,6 +69,10 @@ edits to the appliance filesystem or database.
 
 ## Application and backup workflows
 
+- `playbooks/apps-startup.yml` owns the Apps boot recovery hook. Keep the
+  legacy hook out of `truenas_initshutdown_scripts` to avoid conflicting writes.
+  See [Apps after a power outage](README.md#apps-after-a-power-outage).
+
 - Use the scoped playbooks under `playbooks/` for custom apps. Inspect their
   own gates before invocation. A `site.yml` tag does not deploy every custom app.
 - `playbooks/cloud-backup.yml` configures native encrypted backup tasks and

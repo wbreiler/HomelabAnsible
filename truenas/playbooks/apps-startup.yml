@@ -1,0 +1,83 @@
+---
+- name: Recover Apps after a late default link at boot
+  hosts: truenas
+  gather_facts: false
+  vars:
+    hook_comment: Delay Docker/Apps reconfiguration until 10Gb link is up
+    pool_root: "/mnt/{{ (apps_config.stdout | from_json).pool }}"
+    recovery_script: "{{ pool_root }}/.homelab-startup/apps-startup.py"
+  tasks:
+    - name: Require an authorized deployment
+      ansible.builtin.assert:
+        that: ansible_check_mode or truenas_allow_changes | default(false) | bool
+
+    - name: Read the configured Apps pool
+      ansible.builtin.command: midclt call docker.config
+      register: apps_config
+      changed_when: false
+      check_mode: false
+
+    - name: Require a configured local pool
+      ansible.builtin.assert:
+        that: (apps_config.stdout | from_json).pool is match('^[A-Za-z0-9_-]+$')
+
+    - name: Check the pool root is mounted
+      ansible.builtin.command: "mountpoint -q {{ pool_root }}"
+      changed_when: false
+      check_mode: false
+
+    - name: Inspect the directory that will hold the privileged hook
+      ansible.builtin.stat:
+        path: "{{ pool_root }}"
+      register: pool_directory
+
+    - name: Require a root-owned directory without group or public writes
+      ansible.builtin.assert:
+        that:
+          - pool_directory.stat.isdir and not pool_directory.stat.islnk and pool_directory.stat.uid == 0
+          - not pool_directory.stat.wgrp and not pool_directory.stat.woth
+
+    - name: Select the startup hook
+      ansible.builtin.command:
+        argv: [midclt, call, initshutdownscript.query, '{{ [["comment", "=", hook_comment]] | to_json }}']
+      register: hooks
+      check_mode: false
+      changed_when: false
+
+    - name: Reject duplicate startup hooks
+      ansible.builtin.assert:
+        that: hooks.stdout | from_json | length <= 1
+
+    - name: Create private directory for the boot script
+      ansible.builtin.file:
+        path: "{{ recovery_script | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Install boot recovery script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir | dirname }}/files/apps-startup.py"
+        dest: "{{ recovery_script }}"
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Register the post-init command
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/keyed_entity.yml
+      vars:
+        truenas_entity_method: initshutdownscript
+        truenas_entity_label: Apps boot recovery
+        truenas_entity_state: present
+        truenas_entity_current: "{{ hooks.stdout | from_json }}"
+        truenas_entity_match: {comment: "{{ hook_comment }}"}
+        truenas_entity_desired:
+          type: COMMAND
+          when: POSTINIT
+          comment: "{{ hook_comment }}"
+          command: >-
+            systemd-run --unit=homelab-apps-startup --no-block --property=RuntimeMaxSec=1h {{ recovery_script }}
+          script: ""
+          enabled: true
+          timeout: 30

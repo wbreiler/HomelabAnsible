@@ -48,6 +48,21 @@ Post-restart checks passed for both pools, the GPU, all 13 applications, and
 eight NFS mounts across three clients. The LANCache dashboard now uses a fixed
 private address to prevent a startup collision with the cache.
 
+### Apps after a power outage
+
+`playbooks/apps-startup.yml` owns the Apps POSTINIT hook. Use the backup
+playbook first, then preview with `--check --diff` and apply with
+`-e truenas_allow_changes=true`. The script lives in a root-only directory
+on the configured Apps pool. POSTINIT starts a transient systemd service.
+It waits up to one hour for native Apps startup and the default link. It
+retries the specific link failure using the existing pool configuration.
+If Deluge failed to join its VPN network namespace, the script waits for a
+healthy VPN before starting Deluge once. Stopped apps stay stopped.
+
+Check `journalctl -b -u homelab-apps-startup` and `midclt call docker.status`.
+To disable automatic recovery, disable this POSTINIT entry in TrueNAS.
+Recheck the middleware start method when upgrading from TrueNAS 25.10.
+
 ### TrueNAS 26 API compatibility
 
 TrueNAS 26 removes the legacy REST API. This project does not use REST
