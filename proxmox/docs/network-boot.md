@@ -5,6 +5,13 @@ The existing netboot.xyz guest serves bootloaders through `tftpd-hpa` from
 current address, DHCP reservation, boot-file checksums, and service before
 changing DHCP. Updating network boot does not require a guest or firmware upgrade.
 
+TFTP retries failed starts every 30 seconds if its configured address arrives
+late after a power loss. Deploy just this override with
+`ansible-playbook pxe-guests.yml --tags pxe_startup`. Confirm the loaded
+policy with `systemctl show tftpd-hpa -p Restart -p RestartUSec`.
+Verify a full TFTP download from a client and compare its checksum with the
+file under `/srv/tftp`.
+
 UEFI x86-64 uses the existing DHCP filename `netboot.xyz.efi`. The PXE role
 installs the pinned [signed iPXE chain](https://ipxe.org/secboot) at that filename,
 with its companion `ipxe.efi`, `shimx64.efi`, and `autoexec.ipxe`. This preserves

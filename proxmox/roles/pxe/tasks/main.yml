@@ -93,6 +93,25 @@
     state: absent
   notify: Reload PXE HTTP service
 
+- name: Install TFTP startup recovery
+  tags: [pxe_startup]
+  block:
+    - name: Create TFTP systemd override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/tftpd-hpa.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Retry TFTP when the advertised address arrives late
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tftpd-hpa.service.d/20-address-retry.conf
+        mode: "0644"
+        content: |
+          [Service]
+          Restart=on-failure
+          RestartSec=30s
+      notify: Reload PXE systemd units
+
 - name: Bind TFTP replies to the advertised boot server address
   ansible.builtin.copy:
     dest: /etc/default/tftpd-hpa

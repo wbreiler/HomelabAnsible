@@ -436,6 +436,7 @@ Use `../terraform/README.md` for provisioning and media management.
 ### arr_storage.yml
 
 * Standalone guest-targeted playbook; see `docs/arr-storage.md`.
+* Preserve separate IPv4/IPv6 methods in ifupdown2. Manual IPv6 must not wait for DHCPv6.
 * Orders ifupdown completion before network readiness, requires existing NFS
   mounts before Sonarr/Radarr, and retries failed starts with systemd timers.
 * Separate from the application roles and `site.yml`. It does not reboot guests.
@@ -695,6 +696,7 @@ Use `../terraform/README.md` for provisioning and media management.
 * `pxe-guests.yml` configures the existing PXE guest with signed iPXE, TFTP,
   HTTP, and rsync. Terraform owns its ISO library, per-VM installer files, and
   disk capacity. Its optional proxy DHCP supplies boot information only.
+  TFTP retries a failed bind every 30 seconds while its address comes up.
   Preserve router lease allocation, disable guest packet forwarding, and keep
   the managed-shim marker and updater protection.
   See [network boot](docs/network-boot.md) and [Terraform](../terraform/README.md#pxe-service-and-library).

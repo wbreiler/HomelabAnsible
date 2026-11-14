@@ -31,7 +31,9 @@ ansible-playbook -i /path/to/private-inventory.yml arr_storage.yml
 ```
 
 The ifupdown `networking.service` must finish, including an IPv4 route check
-for each NFS server, before `network-online.target`. Each application requires
+for each NFS server, before `network-online.target`. The playbook keeps IPv4
+and IPv6 interface stanzas separate inside ifupdown2. Otherwise it can
+apply the IPv4 DHCP method to manual IPv6 and wait indefinitely for DHCPv6. Each application requires
 all configured NFS mounts, including nested download mounts. Drop-ins survive
 application service-template updates. No running service is restarted by the
 playbook.
@@ -51,6 +53,9 @@ a time. Confirm a changed guest boot ID, every fstab NFS target mounted, media
 user access, HTTP `/ping`, and network → mounts → application ordering in the
 boot journal. Check for failed units and ordering cycles. Repeat the playbook
 to confirm `changed=0`. Host reboots are not part of this procedure.
+
+To undo the DHCP fix, restore the backed-up
+`/etc/network/ifupdown2/ifupdown2.conf` before the next boot.
 
 Rollback: stop and disable the retry timer, restore backed-up overrides (or
 remove the three files created by this playbook), then run

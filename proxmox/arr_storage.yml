@@ -56,6 +56,14 @@
         that:
           - arr_networking.status.ActiveState == 'active'
 
+    # ifupdown2 otherwise merges "inet dhcp" with "inet6 manual" and starts dhclient -6.
+    - name: Keep IPv4 and IPv6 methods separate inside ifupdown2
+      ansible.builtin.lineinfile:
+        path: /etc/network/ifupdown2/ifupdown2.conf
+        regexp: '^ifaceobj_squash_internal\s*='
+        line: ifaceobj_squash_internal=0
+        backup: true
+
     - name: Create systemd override directories
       ansible.builtin.file:
         path: "{{ item }}"
