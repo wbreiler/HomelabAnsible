@@ -20,7 +20,6 @@ lxc_app_updates_roles:
   - seerr
   - gitea_mirror
   - diun
-  - vaultwarden
   - zipline
   - bambuddy
   - nexdeck

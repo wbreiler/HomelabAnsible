@@ -8,7 +8,7 @@
       - lxc_app_updates_packages | difference(['alloy', 'loki', 'grafana', 'tailscale']) | length == 0
       - >-
         lxc_app_updates_roles | difference(['pocket_id', 'spoolman', 'forgejo', 'prowlarr',
-        'homebridge', 'sonarr', 'radarr', 'seerr', 'gitea_mirror', 'diun', 'vaultwarden',
+        'homebridge', 'sonarr', 'radarr', 'seerr', 'gitea_mirror', 'diun',
         'zipline', 'bambuddy', 'nexdeck', 'speedtest_tracker', 'homelable']) | length == 0
 
 - name: Install the distribution Ansible runtime

@@ -66,7 +66,6 @@ and explicit recovery operations. Terraform owns guest and platform resources.
   * `gitea_mirror`: Configures the existing Gitea Mirror LXC with pinned application and Bun releases.
   * `seerr`: Configures the existing Seerr LXC with pinned application and pnpm releases.
   * `pocket_id`: Configures the existing Pocket ID LXC with a pinned release binary.
-  * `vaultwarden`: Configures the existing Vaultwarden LXC from pinned source and web-vault releases.
   * `forgejo`: Configures the existing Forgejo LXC with a pinned release binary and strict upgrade guards.
   * `sonarr`: Configures the existing Sonarr LXC with a pinned, checksum-verified release.
   * `radarr`: Configures the existing Radarr LXC with a pinned, checksum-verified release.
@@ -411,13 +410,6 @@ Use `../terraform/README.md` for provisioning and media management.
 * The tracked defaults identify `pocketid-nash` as VMID 100; its `.env` (including the mandatory encryption key) and SQLite data are preserved.
 * Pins and checksum-verifies the single release binary, checks SQLite integrity before upgrades, backs up the binary, data, and environment before swapping, rolls back automatically (including the data directory, since new versions migrate the schema on start) when the upgraded service fails its health check, removes the remote updater, and verifies the binary-reported version.
 * Skipped by default unless `install_pocket_id: true`.
-
-### vaultwarden
-
-* Manages Vaultwarden with repository-owned Ansible tasks based on the Community Scripts design; it never downloads or runs that installer.
-* The tracked defaults identify `vaultwarden-nash` as VMID 125 with `atlas` as the lookup fallback. Vaultwarden, Rust, rustup, and the matching web vault are version- or checksum-pinned.
-* Preserves and integrity-checks SQLite data, stages builds before stopping the service, keeps a pre-upgrade database/binary/web-vault backup, rolls back failed health checks, and runs under a hardened non-root systemd unit.
-* Skipped by default unless `install_vaultwarden: true`.
 
 ### forgejo
 

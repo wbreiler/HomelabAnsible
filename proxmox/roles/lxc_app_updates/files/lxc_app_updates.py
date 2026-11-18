@@ -199,19 +199,6 @@ def resolve_pins(app, spec, values, release):
     asset = next((a for a in release.get('assets', []) if a.get('browser_download_url') == url), {})
     pins = {app + '_version': target, prefix + '_url': url,
             prefix + '_checksum': artifact_checksum(url, asset.get('digest'))}
-    if app == 'vaultwarden':
-        base = f'https://raw.githubusercontent.com/dani-garcia/vaultwarden/{release["tag_name"]}/'
-        with fetch(base + 'docker/DockerSettings.yaml') as response:
-            web_version = yaml.safe_load(response)['vault_version'].removeprefix('v')
-        version(web_version)
-        web_url = f'https://github.com/dani-garcia/bw_web_builds/releases/download/v{web_version}/bw_web_v{web_version}.tar.gz'
-        pins.update(vaultwarden_web_version=web_version, vaultwarden_web_url=web_url,
-                    vaultwarden_web_checksum=artifact_checksum(web_url))
-        with fetch(base + 'rust-toolchain.toml') as response:
-            import tomllib
-            rust = tomllib.loads(response.read().decode())['toolchain']['channel']
-        version(rust)
-        pins['vaultwarden_rust_version'] = rust
     return pins
 
 

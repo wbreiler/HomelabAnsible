@@ -350,7 +350,6 @@ pages:
             TrueNAS | https://truenas.example.com/ | https://truenas.example.com/ui/assets/favicons/apple-touch-icon.png
             Nginx Proxy Manager | https://npm.example.com/ | https://npm.example.com/images/favicon/apple-touch-icon.png
             Grafana | https://grafana.example.com/ | https://grafana.example.com/public/build/img/fav32.png
-            Vaultwarden | https://vault.example.com/ | https://vault.example.com/images/apple-touch-icon.png
             Pocket ID | https://id.example.com/ | https://id.example.com/api/application-images/favicon
         layout:
           lg:

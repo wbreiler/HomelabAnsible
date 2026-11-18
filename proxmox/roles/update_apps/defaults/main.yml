@@ -14,4 +14,3 @@ update_apps_skip_vmids:
   - "{{ gitea_mirror_vmid | default(119) }}"
   - "{{ diun_vmid | default(121) }}"
   - "{{ tailscale_router_vmid | default(123) }}"
-  - "{{ vaultwarden_vmid | default(125) }}"

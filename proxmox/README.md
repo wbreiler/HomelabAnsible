@@ -106,7 +106,6 @@ proxmox-ansible/
 │   ├── gitea_mirror/        # Managed Gitea Mirror LXC
 │   ├── seerr/               # Managed Seerr LXC
 │   ├── pocket_id/           # Managed Pocket ID LXC
-│   ├── vaultwarden/         # Managed Vaultwarden password-manager LXC
 │   ├── forgejo/             # Managed Forgejo LXC
 │   ├── sonarr/              # Managed Sonarr LXC
 │   ├── radarr/              # Managed Radarr LXC
@@ -391,7 +390,6 @@ Repository-owned roles in this section manage single-purpose LXCs; the Tailscale
 - **`gitea_mirror`** — Gitea Mirror repository mirroring service. Its defaults identify `git-mirror-nash`, VMID 119, and `atlas` as the lookup fallback. It pins and verifies Gitea Mirror 3.41.0 and Bun 1.3.14, preserves the existing environment file and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the installed version.
 - **`seerr`** — Seerr media-request manager. Its defaults identify `seerr-nash`, VMID 117, and `atlas` as the lookup fallback. It pins and verifies Seerr 3.5.0 and pnpm 10.34.4, requires Node.js 22, preserves `/etc/seerr/seerr.conf` and the SQLite config data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the API-reported version.
 - **`pocket_id`** — Pocket ID OIDC identity provider. Its defaults identify `pocketid-nash`, VMID 100, and `atlas` as the lookup fallback. It pins and verifies the Pocket ID 2.18.0 binary, preserves the `.env` and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the binary-reported version.
-- **`vaultwarden`** — Vaultwarden password manager. Its defaults identify `vaultwarden-nash`, VMID 125, and `atlas` as the lookup fallback. Based on the Community Scripts design without executing its installer, it builds pinned Vaultwarden 1.37.4 source with pinned Rust 1.97.1, installs the pinned matching web vault, preserves and verifies SQLite data, uses a hardened non-root systemd service, and rolls back failed upgrades.
 - **`forgejo`** — Forgejo Git hosting. Its defaults identify `forgejo-nash`, VMID 103, and `prometheus` as the lookup fallback. It pins and verifies the Forgejo 16.0.6 release binary, refuses downgrades and skipped major versions, preserves `app.ini` and repository data, checks SQLite integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the binary-reported version.
 - **`sonarr`** — Sonarr TV manager. Its defaults identify `sonarr-nash`, VMID 110, and `atlas` as the lookup fallback. It pins and verifies Sonarr 4.0.20.3014, preserves `config.xml` and the SQLite databases, backs up before upgrades and rolls back automatically on a failed `/ping` health check, removes the remote update hook, and verifies the API-reported version.
 - **`radarr`** — Radarr movie manager. Its defaults identify `radarr-nash`, VMID 111, and `prometheus` as the lookup fallback. It pins and verifies Radarr 6.4.4.10685, preserves `config.xml` and the SQLite databases, backs up before upgrades and rolls back automatically on a failed `/ping` health check, removes the remote update hook, and verifies the API-reported version.
@@ -572,12 +570,6 @@ pocket_id_node: "atlas"
 pocket_id_vmid: "100"
 pocket_id_version: "2.18.0"
 
-install_vaultwarden: true
-vaultwarden_node: "atlas"
-vaultwarden_vmid: "125"
-vaultwarden_domain: "https://vault.wbreiler.com"
-# Temporarily enable signups for initial account creation, then disable them.
-
 install_forgejo: true
 forgejo_node: "prometheus"
 forgejo_vmid: "103"
@@ -725,7 +717,7 @@ Application updates can restart services and migrate application databases.
 Version and health checks must pass before successful pins are saved.
 
 Coverage includes Pocket ID, Spoolman, Forgejo, Prowlarr, Homebridge, Sonarr,
-Radarr, Seerr, Gitea Mirror, Diun, Vaultwarden, Zipline, Bambuddy, NexDeck,
+Radarr, Seerr, Gitea Mirror, Diun, Zipline, Bambuddy, NexDeck,
 Speedtest Tracker, and Homelable. The signed package path covers Alloy,
 Loki, Grafana, and Tailscale. Optional `lxc_app_updates_native_guests` mappings
 enable Nginx Proxy Manager, SABnzbd, Open WebUI, LibreSpeed, and netboot.xyz.

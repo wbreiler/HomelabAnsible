@@ -30,10 +30,6 @@ gitea_mirror:
 diun:
   repository: crazy-max/diun
   probe: /opt/diun/diun --version
-vaultwarden:
-  repository: dani-garcia/vaultwarden
-  probe: /opt/vaultwarden/bin/vaultwarden --version
-  artifact: source
 zipline:
   repository: diced/zipline
   image: ghcr.io/diced/zipline
