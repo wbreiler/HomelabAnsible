@@ -217,6 +217,20 @@
   changed_when: lancache_up.stderr is search('(?m) (Started|Created|Recreated|Pulled)\s*$')
   when: lancache_phase != 'prepare'
 
+- name: Install the ordered LANCache startup service
+  ansible.builtin.copy:
+    src: lancache-startup.service
+    dest: /etc/systemd/system/lancache-startup.service
+    mode: '0644'
+  when: lancache_phase != 'prepare'
+
+- name: Enable ordered LANCache startup when Docker starts
+  ansible.builtin.systemd_service:
+    name: lancache-startup.service
+    enabled: true
+    daemon_reload: true
+  when: lancache_phase != 'prepare'
+
 - name: Validate the active cache proxy configuration
   ansible.builtin.command:
     argv: [docker, compose, -f, /opt/lancache/compose.yml, exec, -T, monolithic, nginx, -t]

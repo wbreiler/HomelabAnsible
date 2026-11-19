@@ -704,6 +704,8 @@ Use `../terraform/README.md` for provisioning and media management.
 Use the guest-only [SSD cache workflow](docs/lancache.md). Terraform owns both disks.
 Keep game data separate from the backed-up dashboard and check ownership of
 the service addresses before cutover.
+Keep DNS and the upstream proxy on the `on-failure` restart policy so
+`lancache-startup.service` can start them after the cache on Docker startup.
 Preserve upstream HTTP/1.1, range normalization, and the loopback-only connection
 pool on both the local redirect hop and the CDN hop. Keep the short Steam RAM
 buffer separate from the persistent cache keys.

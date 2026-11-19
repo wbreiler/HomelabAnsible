@@ -75,6 +75,11 @@ the VM, provision its cache disk before starting the stack. A restored
 cache can refill through normal requests. The manager uses nginx's UID so
 it can read the mode-0600 game chunks on the Linux filesystem.
 
+On boot, `lancache-startup.service` starts the existing cache container after Docker.
+It then starts DNS and the upstream proxy in the cache network namespace.
+Docker restarts those two containers if their processes fail.
+After a reboot, verify that the startup service succeeded and test DNS and a cache hit from a client.
+
 ## Uncached downloads
 
 The internal nginx redirect handler uses HTTP/1.1 and normalizes full upstream

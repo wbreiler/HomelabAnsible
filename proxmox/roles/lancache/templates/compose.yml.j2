@@ -29,7 +29,7 @@ services:
       - /opt/lancache/upstream-hook.sh:/hooks/entrypoint-pre.d/99_upstream.sh:ro
   upstream:
     image: {{ lancache_upstream_image }}
-    restart: unless-stopped
+    restart: on-failure
     logging: *logging
     labels:
       homelab.lancache-proxy-config: "{{ lancache_haproxy_config_checksum }}"
@@ -43,7 +43,7 @@ services:
       - /opt/lancache/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
   dns:
     image: {{ lancache_dns_image }}
-    restart: unless-stopped
+    restart: on-failure
     logging: *logging
     depends_on: [monolithic]
     network_mode: service:monolithic

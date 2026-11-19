@@ -1,0 +1,19 @@
+[Unit]
+Description=Start LANCache services that share the cache network namespace
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+RequiresMountsFor=/srv/lancache/cache
+ConditionPathExists=/opt/lancache/compose.yml
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/lancache
+ExecStart=/usr/bin/docker compose start monolithic
+ExecStart=/usr/bin/docker compose start dns upstream
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=docker.service
