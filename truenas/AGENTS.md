@@ -75,6 +75,8 @@ edits to the appliance filesystem or database.
 
 - Use the scoped playbooks under `playbooks/` for custom apps. Inspect their
   own gates before invocation. A `site.yml` tag does not deploy every custom app.
+- Review spotDL's version-checked web launcher with each image update. Preserve
+  the server-controlled download directory and verify a real download.
 - `playbooks/cloud-backup.yml` configures native encrypted backup tasks and
   preparation scripts. The sequential runner owns the nightly cron schedule.
   Preserve exclusions, 30-version retention, and the initial-success gate.

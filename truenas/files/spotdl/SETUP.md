@@ -35,11 +35,11 @@ An HTTP health check proves the web server works. It does not prove downloads
 from Spotify or YouTube work. Those services can require account credentials
 or cookies. Keep credentials in the app's private configuration directory.
 
-Upstream: [spotDL v4.5.2 usage](https://github.com/spotDL/spotify-downloader/blob/v4.5.2/docs/usage.md).
+See the [spotDL v4.6.0 usage guide](https://github.com/spotDL/spotify-downloader/blob/v4.6.0/docs/usage.md).
 
 ## Web search workaround
 
-The pinned 4.5.2 web handlers perform blocking Spotify metadata requests on the
+The pinned 4.6.0 web handlers perform blocking Spotify metadata requests on the
 event loop. `web_search.py` moves search and download metadata lookups into
 short-lived subprocesses with a 30-second limit and kills them on timeout or
 cancellation. Search cards use the metadata already returned by Spotify instead
@@ -63,6 +63,7 @@ Download buttons register a queue entry immediately and start a background task.
 Page navigation does not cancel that task. Repeated clicks do not duplicate an
 active track. Completed and failed results remain visible in the existing queue.
 Jobs are held in memory and do not survive a container restart.
+The queue uses the server's output directory and preserves the upstream path restrictions.
 
 The image's yt-dlp 2026.07.04 returned HTTP 403 for audio transfers. The playbook
 installs the checksum-verified 2026.8.19 wheel in a read-only dependency mount,

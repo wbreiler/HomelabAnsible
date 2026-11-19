@@ -30,14 +30,16 @@ async def check_queue():
         return song
 
     async def download(value):
+        assert client.downloader.settings['output'] == '/music/{title}.{output-ext}'
         return value, Path('/music/test.mp3')
 
     client = SimpleNamespace(
-        client_id='test', downloader_settings={'output': '/music/{title}.{output-ext}'},
+        client_id='test', downloader_settings={'output': '/client/path/{title}.{output-ext}'},
         downloader=SimpleNamespace(progress_handler=progress, settings={}, pool_download=download),
     )
     routes.Client.get_instance = staticmethod(lambda _: client)
     routes.app_state.web_settings = {'web_use_output_dir': True}
+    routes.app_state.downloader_settings = {'output': '/music/{title}.{output-ext}'}
     routes.app_state.logger = logging.getLogger('queue-test')
     web_search.lookup = metadata
     signals = SimpleNamespace(client_id='test', song_url=url)

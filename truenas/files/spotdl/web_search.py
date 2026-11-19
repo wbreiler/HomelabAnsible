@@ -24,7 +24,7 @@ async def queued_download(client, url):
         tracker.songs[url].message = "Queued"
         client.downloader.progress_handler.add_song(song)
         if app_state.web_settings.get("web_use_output_dir", False):
-            client.downloader.settings["output"] = client.downloader_settings["output"]
+            client.downloader.settings["output"] = app_state.downloader_settings["output"]
         else:
             from spotdl.utils.config import get_spotdl_path
             client.downloader.settings["output"] = str(
@@ -174,7 +174,7 @@ def install_workaround():
     from spotdl._version import __version__
     from spotdl.web import api, routes
 
-    if __version__ != "4.5.2":
+    if __version__ != "4.6.0":
         raise RuntimeError("Review the web workaround before changing spotDL versions")
 
     replacements = {
