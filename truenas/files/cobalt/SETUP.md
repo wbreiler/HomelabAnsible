@@ -1,6 +1,6 @@
 # Cobalt custom app
 
-Deploys the upstream Cobalt API and an unmodified, locally built static web app
+Deploys the upstream Cobalt API and a locally built static web app
 as one TrueNAS custom application. No datasets, host mounts, or GPU devices are
 required. The API copies video streams and converts audio; it has no supported
 NVENC/CUDA configuration. Browser encoding runs on the client.
@@ -70,7 +70,7 @@ method. Existing-app update behavior is unchanged.
 ## HTTPS reverse proxy
 
 For a public endpoint, keep the existing host port bindings and use separate
-TLS-enabled hostnames for the web interface and API. The unmodified frontend
+TLS-enabled hostnames for the web interface and API. The frontend
 uses only the origin of `WEB_DEFAULT_API`, so an API subpath does not work.
 Rebuild the web image with `WEB_HOST=<public-web-hostname>` and
 `WEB_DEFAULT_API=https://<public-api-hostname>/`. Use a distinct image tag,
@@ -95,10 +95,12 @@ tunnel delivers a complete download. Public API access remains unauthenticated
 unless separate access controls are configured.
 
 For local processing, check that the public web host serves
-`/_libav/libav-6.8.7.1-encode-cli.wasm.mjs` as `application/javascript`.
+`/_libav-v2/libav-6.8.7.1-encode-cli.wasm.mjs` as `application/javascript`.
 Browsers reject the module if Nginx serves it as `application/octet-stream`,
 which Cobalt reports as a probe error. The supplied `nginx.conf` sets the
-module MIME type. Verify by downloading an X GIF with local processing enabled.
+module MIME type. The web build uses a new URL so browsers fetch the corrected
+response even if they cached the old one. To verify, submit an X GIF with local
+processing enabled. Select Download in the queue after the conversion finishes.
 
 ## HLS compatibility patch
 

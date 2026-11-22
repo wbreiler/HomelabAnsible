@@ -5,6 +5,8 @@ RUN corepack enable && pnpm install --frozen-lockfile --filter @imput/cobalt-web
 ARG WEB_DEFAULT_API
 ARG WEB_HOST
 ENV WEB_DEFAULT_API=$WEB_DEFAULT_API WEB_HOST=$WEB_HOST
+# Give browsers a fresh URL for modules previously cached with the wrong MIME type.
+RUN node --input-type=module -e "import fs from 'node:fs'; const path = 'web/src/lib/libav.ts'; const source = fs.readFileSync(path, 'utf8'); const oldBase = \"base: '/_libav'\"; if (source.split(oldBase).length !== 2) throw Error('upstream LibAV asset path changed'); fs.writeFileSync(path, source.replace(oldBase, \"base: '/_libav-v2'\"));"
 RUN pnpm --filter @imput/cobalt-web build
 FROM nginx:stable-alpine
 COPY --from=build /app/web/build /usr/share/nginx/html
