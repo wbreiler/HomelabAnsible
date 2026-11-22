@@ -181,6 +181,12 @@ before use:
 | bettermc-nash | bmc.mc.wbreiler.com | 25567 |
 | hewwo-pwincess | pwincess.mc.wbreiler.com | 25568 |
 
+The optional Arvoris origin uses `ansible/mc-router.yml` to configure one
+existing Terraform-managed guest. The playbook targets only that guest and
+uses the same route and source maps as its Proxmox firewall. Follow the
+[mc-router staging guide](README.md#stage-an-arvoris-origin) before enabling
+the origin. This workflow keeps DNS and WAN forwarding in separate changes.
+
 ## Modpack update script (`update-modpack.sh`)
 
 Deployed to each server LXC at `/usr/local/bin/update-modpack.sh`. Config at `/etc/minecraft/update.conf`.

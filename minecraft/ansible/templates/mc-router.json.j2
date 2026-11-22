@@ -1,0 +1,2 @@
+{% set mappings = dict(mc_router_routes.keys() | zip(mc_router_routes.values() | map('regex_replace', '$', ':25565') | list)) %}
+{{ {'mappings': mappings} | to_nice_json }}

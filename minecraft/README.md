@@ -55,6 +55,44 @@ Do not restore its definition without an explicit new deployment request.
 No guest, backup, world data, DNS record, or router forward was deleted.
 External DNS and forwarding are outside this project's Ansible management.
 
+## Stage an Arvoris origin
+
+One `mc-router` guest serves the five Minecraft Java hostnames on one Arvoris
+Free network. Arvoris allows 15 concurrent players across the network and
+requires dashboard setup on the free plan. [Arvoris Free](https://arvor.is/free-minecraft-ddos-protection)
+
+1. From `terraform/proxmox/`, start with the staged `mc-router.tfvars.json`
+   or copy the example to that name. Fill in the next verified free VMID, reserved
+   VLAN 40 address, actual SSH source `/32`, and guest SSH public key. Set the
+   five `routes` to the existing guest IPv4 addresses from the ignored
+   `minecraft/ansible/servers.yml`. Each backend uses TCP `25565`.
+2. Keep `started` false and `arvoris_egress` empty for the creation plan.
+   After deployment approval, rename the file to `mc-router.auto.tfvars.json`
+   so later Terraform runs load it. Review a saved plan that creates only the
+   router guest and its two firewall resources. After firewall creation,
+   review a second plan that changes only the guest startup settings.
+3. After the guest starts, run `ansible-playbook mc-router.yml --private-key
+   ~/.ssh/lxc.pub` from `minecraft/ansible/`. It reads the same Terraform file
+   and configures only the router guest. The controller downloads the pinned
+   release so the guest firewall can restrict egress to the five game ports.
+4. Test each hostname locally on the router with a Minecraft status probe.
+   Verify that each route returns its expected backend and that an unknown
+   hostname closes the connection. The playbook checks the local TCP listener.
+
+Empty `arvoris_egress` keeps PVE game ingress closed and restricts the service
+to local probes. Before public activation, confirm Arvoris's current origin
+source CIDRs and how changes are announced. The pilot observed source addresses
+that were absent from the published list. Use the confirmed ranges for both
+the PVE firewall and `mc-router` PROXY protocol trust. The backend servers
+continue to authenticate players and see the router's address for proxied
+connections. [Arvoris egress documentation](https://papyrus-technologies.gitbook.io/arvoris-ddos-protection/troubleshooting/backend-not-found)
+
+The dashboard origin, source-restricted WAN rule, and Cloudflare cutover are
+separate changes. After approval, register each hostname with Arvoris, use
+its assigned edge in DNS-only CNAME records, and retire the old SRV records
+as part of the cutover. Verify a modded client join on each route before
+retiring the old forwards.
+
 ## Define servers
 
 Start from `ansible/servers.yml.example`, which is the authoritative variable

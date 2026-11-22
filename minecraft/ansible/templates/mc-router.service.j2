@@ -1,0 +1,15 @@
+[Unit]
+Description=Minecraft Java hostname router
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mc-router
+ExecStart={{ mc_router_install_dir }}/mc-router -port 25565 -routes-config /etc/mc-router.json -receive-proxy-protocol -trusted-proxies {{ mc_router_trusted_sources | join(',') if mc_router_trusted_sources else '127.0.0.1/32 -clients-to-allow 127.0.0.1' }}
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
