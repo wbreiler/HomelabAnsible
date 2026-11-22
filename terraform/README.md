@@ -14,6 +14,10 @@ Administrative SSH is an explicit opt-in. Its source-restricted ingress rule
 belongs in the ignored observer firewall definition. Follow the
 [optional SSH procedure](../proxmox/docs/offsite-observer.md#optional-administrative-ssh).
 
+The optional Minecraft router uses [its own guest and firewall](proxmox/mc-router.tf).
+Follow the [Arvoris staging guide](../minecraft/README.md#stage-an-arvoris-origin)
+for its shared local input, stopped-guest plan, and Ansible entry point.
+
 ## Historical adoption baseline — 2026-10-26
 
 The adoption baseline tracked 32 guests:

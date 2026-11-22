@@ -1,0 +1,21 @@
+{
+  "mc_router": {
+    "vm_id": 999,
+    "node_name": "NODE",
+    "datastore_id": "local-zfs",
+    "template_file_id": "local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst",
+    "ipv4_address": "192.0.2.10/24",
+    "gateway": "192.0.2.1",
+    "ssh_source": "192.0.2.20/32",
+    "ssh_public_key": "REPLACE_WITH_LXC_PUBLIC_KEY",
+    "started": false,
+    "arvoris_egress": [],
+    "routes": {
+      "atm10.mc.example.com": "192.0.2.31",
+      "bmc.mc.example.com": "192.0.2.32",
+      "homestead.mc.example.com": "192.0.2.33",
+      "pwincess.mc.example.com": "192.0.2.34",
+      "yabu.mc.example.com": "192.0.2.35"
+    }
+  }
+}
