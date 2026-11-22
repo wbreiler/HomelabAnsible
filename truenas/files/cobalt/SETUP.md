@@ -94,6 +94,12 @@ public API reports its HTTPS URL, the browser uses that API, and a returned
 tunnel delivers a complete download. Public API access remains unauthenticated
 unless separate access controls are configured.
 
+For local processing, check that the public web host serves
+`/_libav/libav-6.8.7.1-encode-cli.wasm.mjs` as `application/javascript`.
+Browsers reject the module if Nginx serves it as `application/octet-stream`,
+which Cobalt reports as a probe error. The supplied `nginx.conf` sets the
+module MIME type. Verify by downloading an X GIF with local processing enabled.
+
 ## HLS compatibility patch
 
 `Dockerfile.api` applies one checked source replacement to the pinned upstream
