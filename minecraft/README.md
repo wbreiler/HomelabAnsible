@@ -74,7 +74,7 @@ requires dashboard setup on the free plan. [Arvoris Free](https://arvor.is/free-
 3. After the guest starts, run `ansible-playbook mc-router.yml --private-key
    ~/.ssh/lxc.pub` from `minecraft/ansible/`. It reads the same Terraform file
    and configures only the router guest. The controller downloads the pinned
-   release so the guest firewall can restrict egress to the five game ports.
+   release so game egress can stay restricted to the five backend ports.
 4. Test each hostname locally on the router with a Minecraft status probe.
    Verify that each route returns its expected backend and that an unknown
    hostname closes the connection. The playbook checks the local TCP listener.
@@ -92,6 +92,21 @@ separate changes. After approval, register each hostname with Arvoris, use
 its assigned edge in DNS-only CNAME records, and retire the old SRV records
 as part of the cutover. Verify a modded client join on each route before
 retiring the old forwards.
+
+### Allow Debian updates through the APT cache
+
+1. Run `proxmox/mc-router-apt-proxy.yml` from `proxmox/` against the existing
+   Apt-Cacher NG guest. Set `terraform_guest_name`, `apt_proxy_listen_ip`, and
+   `apt_proxy_client_ip` to the cache hostname, cache IPv4 address, and router
+   IPv4 address. The proxy listens on TCP 3143 and forwards Debian index and
+   package requests to the local cache on TCP 3142.
+2. Set `mc_router.apt_proxy_ipv4` in the ignored Terraform variables file.
+   Review and apply a plan that adds only the cache address and TCP 3143 to
+   the router's outbound allowlist. Keep the outbound policy at `DROP`.
+3. Run `ansible-playbook mc-router.yml --tags inventory,apt_proxy` from
+   `minecraft/ansible/`. Verify that APT refreshes all signed indexes, that
+   the proxy rejects unrelated hosts and HTTPS tunnels, and that the game
+   routes pass the status checks.
 
 ## Define servers
 

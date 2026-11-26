@@ -186,6 +186,9 @@ existing Terraform-managed guest. The playbook targets only that guest and
 uses the same route and source maps as its Proxmox firewall. Follow the
 [mc-router staging guide](README.md#stage-an-arvoris-origin) before enabling
 the origin. This workflow keeps DNS and WAN forwarding in separate changes.
+For APT updates, use the [Debian-only cache listener](README.md#allow-debian-updates-through-the-apt-cache).
+Keep the router's outbound policy at `DROP`. The router must use TCP 3143
+on the cache guest. TCP 3142 permits general HTTPS tunnels.
 
 ## Modpack update script (`update-modpack.sh`)
 

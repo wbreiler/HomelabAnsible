@@ -23,6 +23,7 @@
           - mc_router_address not in mc_router.routes.values()
           - mc_router_sources is sequence and mc_router_sources is not string and mc_router_sources is not mapping
           - mc_router_sources | reject('match', '^' ~ mc_router_ipv4 ~ '/([1-9]|[12][0-9]|3[0-2])$') | list | length == 0
+          - mc_router.apt_proxy_ipv4 | default(none) is none or mc_router.apt_proxy_ipv4 is match('^' ~ mc_router_ipv4 ~ '$')
       tags: inventory
 
     - name: Target only the Terraform-managed mc-router guest
@@ -36,6 +37,7 @@
           -o ControlMaster=auto -o ControlPersist=60s
         mc_router_routes: "{{ mc_router.routes }}"
         mc_router_trusted_sources: "{{ mc_router_sources | unique | sort }}"
+        mc_router_apt_proxy_ipv4: "{{ mc_router.apt_proxy_ipv4 | default('', true) }}"
       changed_when: false
       tags: inventory
 
@@ -48,6 +50,24 @@
     mc_router_binary_sha256: '1e2e243def17cea4b6ab10eb9792949b99ac235ceb4cb3355fe2f258c52c2022'
     mc_router_install_dir: "/opt/mc-router/{{ mc_router_version }}"
   tasks:
+    - name: Configure the Debian-only APT proxy
+      ansible.builtin.copy:
+        content: |
+          Acquire::http::Proxy "http://{{ mc_router_apt_proxy_ipv4 }}:3143/";
+        dest: /etc/apt/apt.conf.d/99mc-router-proxy
+        owner: root
+        group: root
+        mode: '0644'
+      when: mc_router_apt_proxy_ipv4 | length > 0
+      tags: apt_proxy
+
+    - name: Remove the managed proxy when disabled
+      ansible.builtin.file:
+        path: /etc/apt/apt.conf.d/99mc-router-proxy
+        state: absent
+      when: mc_router_apt_proxy_ipv4 | length == 0
+      tags: apt_proxy
+
     - name: Verify the target supports the pinned Linux build
       ansible.builtin.assert:
         that:
