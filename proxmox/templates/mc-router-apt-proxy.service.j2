@@ -1,0 +1,16 @@
+[Unit]
+Description=Debian-only APT proxy for mc-router
+After=network-online.target apt-cacher-ng.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/mc-router-apt-proxy.py {{ apt_proxy_listen_ip }} {{ apt_proxy_client_ip }}
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

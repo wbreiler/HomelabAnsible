@@ -281,6 +281,10 @@ Use `../terraform/README.md` for provisioning and media management.
 ### apt_cacher_ng
 
 * Manages Apt-Cacher NG with repository-owned Ansible tasks.
+* The optional `mc-router-apt-proxy.yml` play targets the existing cache
+  guest. It accepts the router's IPv4 address and forwards only Debian HTTP
+  index and package requests. Keep this listener separate from TCP 3142.
+  See the [mc-router APT procedure](../minecraft/README.md#allow-debian-updates-through-the-apt-cache).
 * Resolves an existing LXC by hostname, or configures an explicitly selected
   guest through `apt-cacher-ng-guests.yml`.
 * Installs `apt-cacher-ng`, removes the legacy remote updater, configures HTTPS
