@@ -11,6 +11,7 @@ variable "mc_router" {
     ssh_public_key   = string
     started          = optional(bool, false)
     arvoris_egress   = optional(set(string), [])
+    apt_proxy_ipv4   = optional(string)
     routes           = map(string)
   })
   default = null
@@ -21,6 +22,7 @@ variable "mc_router" {
       can(cidrnetmask("${var.mc_router.gateway}/32")) &&
       try(cidrnetmask(var.mc_router.ssh_source) == "255.255.255.255", false) &&
       alltrue([for source in var.mc_router.arvoris_egress : try(cidrnetmask(source) != "0.0.0.0", false)]) &&
+      (var.mc_router.apt_proxy_ipv4 == null ? true : try(cidrhost("${var.mc_router.apt_proxy_ipv4}/32", 0) == var.mc_router.apt_proxy_ipv4, false)) &&
       length(var.mc_router.routes) > 0 &&
       length(distinct(values(var.mc_router.routes))) == length(var.mc_router.routes) &&
       alltrue([for name, ip in var.mc_router.routes : (
@@ -29,7 +31,7 @@ variable "mc_router" {
         try(cidrhost("${ip}/32", 0) == ip, false) && ip != split("/", var.mc_router.ipv4_address)[0]
       )])
     )
-    error_message = "Use IPv4 guest settings, a single SSH source, specific Arvoris IPv4 CIDRs, and DNS names mapped to distinct guest addresses other than mc-router itself."
+    error_message = "Use IPv4 guest and APT proxy settings, a single SSH source, specific Arvoris IPv4 CIDRs, and DNS names mapped to distinct guest addresses other than mc-router itself."
   }
 }
 
@@ -151,6 +153,19 @@ resource "proxmox_virtual_environment_firewall_rules" "mc_router" {
       dest    = "${rule.value}/32"
       dport   = "25565"
       comment = rule.key
+    }
+  }
+
+  dynamic "rule" {
+    for_each = var.mc_router.apt_proxy_ipv4 == null ? [] : [var.mc_router.apt_proxy_ipv4]
+    content {
+      type    = "out"
+      action  = "ACCEPT"
+      enabled = true
+      proto   = "tcp"
+      dest    = "${rule.value}/32"
+      dport   = "3143"
+      comment = "Debian-only APT proxy"
     }
   }
 

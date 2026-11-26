@@ -77,3 +77,23 @@ run "reject_unrestricted_arvoris_source" {
 
   expect_failures = [var.mc_router]
 }
+
+run "allow_one_restricted_apt_proxy" {
+  command = plan
+
+  variables {
+    mc_router = merge(jsondecode(file("mc-router.auto.tfvars.json.example")).mc_router, {
+      apt_proxy_ipv4 = "192.0.2.30"
+    })
+  }
+
+  assert {
+    condition = (
+      proxmox_virtual_environment_firewall_options.mc_router[0].output_policy == "DROP" &&
+      [for rule in proxmox_virtual_environment_firewall_rules.mc_router[0].rule : "${rule.dest}:${rule.dport}"
+        if rule.type == "out" && rule.dport != "25565" && rule.action == "ACCEPT" && rule.enabled && rule.proto == "tcp"
+      ] == ["192.0.2.30/32:3143"]
+    )
+    error_message = "Allow one Debian-only proxy while keeping outbound policy DROP."
+  }
+}
