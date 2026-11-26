@@ -660,6 +660,10 @@ Set these flags in the ignored group variables to preserve the configuration.
 The scheduled updater compares failed systemd unit IDs before and after APT.
 If new units fail, the node's private `/var/lib/lxc-auto-update/last-run.json`
 records their names for that CT.
+After a successful APT run, the updater exempts a newly failed timer only
+when systemd reports it missing and the upgraded package no longer supplies
+its previous unit file. The report records these timers in `retired_timer_units`.
+New service failures and timers without evidence of retirement still fail the run.
 
 The updater requires an LXC backup on `lxc_auto_update_backup_storage` from
 the last eight hours. A missing, stale, or failed-verification backup blocks

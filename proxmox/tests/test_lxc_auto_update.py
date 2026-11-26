@@ -1,5 +1,7 @@
 """Exercise update safety without contacting a guest or changing packages."""
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -73,7 +75,7 @@ class AutoUpdate(unittest.TestCase):
         self.assertEqual(self.run_updates(), 1)
         guest.assert_not_called()
 
-    @patch.object(updater, 'failed_services', return_value=set())
+    @patch.object(updater, 'failed_services', return_value={})
     @patch.object(updater, 'guest', return_value='')
     @patch.object(updater.subprocess, 'run')
     def test_failed_update_does_not_hide_failure_or_block_other_guests(self, run, guest, failed):
@@ -90,7 +92,7 @@ class AutoUpdate(unittest.TestCase):
         for call in run.call_args_list:
             self.assertEqual(call.args[0][:2], ['pct', 'exec'])
 
-    @patch.object(updater, 'guest', side_effect=['', 'tmp.mount loaded failed failed Temporary Directory',
+    @patch.object(updater, 'guest', side_effect=['', 'tmp.mount loaded failed failed Temporary Directory', '',
                   'tmp.mount           loaded    failed failed Temporary Directory\n'
                   'wtmpdb-rotate.timer not-found failed failed wtmpdb-rotate.timer'])
     @patch.object(updater.subprocess, 'run')
@@ -98,6 +100,71 @@ class AutoUpdate(unittest.TestCase):
         self.assertEqual(self.run_updates(), 1)
         row, = json.loads(updater.REPORT_FILE.read_text())['results']
         self.assertEqual(row['new_failed_units'], ['wtmpdb-rotate.timer'])
+
+    @patch.object(updater.subprocess, 'run')
+    @patch.object(updater, 'guest', side_effect=[
+        '', '', 'wtmpdb-rotate.timer\twtmpdb\t0.73.0-3\t/usr/lib/systemd/system/wtmpdb-rotate.timer',
+        'wtmpdb-rotate.timer not-found failed failed wtmpdb-rotate.timer', 'removed',
+    ])
+    def test_confirmed_retired_timer_is_reported_without_failing(self, guest, run):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(self.run_updates(), 0)
+        self.assertIn('RETIRED 100: wtmpdb-rotate.timer', output.getvalue())
+        row, = json.loads(updater.REPORT_FILE.read_text())['results']
+        self.assertEqual(row['status'], 'completed')
+        self.assertEqual(row['retired_timer_units'], ['wtmpdb-rotate.timer'])
+        self.assertNotIn('new_failed_units', row)
+        self.assertEqual(guest.call_args.args[-3:], (
+            'wtmpdb', '0.73.0-3', '/usr/lib/systemd/system/wtmpdb-rotate.timer',
+        ))
+
+    @patch.object(updater.subprocess, 'run')
+    @patch.object(updater, 'guest', side_effect=[
+        '', '', 'wtmpdb-rotate.timer\twtmpdb\t0.73.0-3\t/usr/lib/systemd/system/wtmpdb-rotate.timer',
+        'wtmpdb-rotate.timer not-found failed failed wtmpdb-rotate.timer\n'
+        'backup.timer loaded failed failed Backup Timer\n'
+        'web.service not-found failed failed Web Service', 'removed',
+    ])
+    def test_real_failures_still_fail_run_with_retired_timer(self, guest, run):
+        self.assertEqual(self.run_updates(), 1)
+        row, = json.loads(updater.REPORT_FILE.read_text())['results']
+        self.assertEqual(row['status'], 'failed')
+        self.assertEqual(row['retired_timer_units'], ['wtmpdb-rotate.timer'])
+        self.assertEqual(row['new_failed_units'], ['backup.timer', 'web.service'])
+
+    def test_retirement_check_requires_upgrade_and_removal_of_unit_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sandbox = Path(directory)
+            (sandbox / 'dpkg-query').write_text(r"""#!/bin/sh
+case "$1" in
+    -W) printf '%s\n' "$PACKAGE_STATE" ;;
+    -L) printf '%s\n' "$PACKAGE_FILES" ;;
+esac
+""")
+            (sandbox / 'dpkg').write_text("""#!/bin/sh
+test "$1" = --compare-versions && test "$2" = 2 && test "$3" = gt && test "$4" = 1
+""")
+            (sandbox / 'dpkg-query').chmod(0o755)
+            (sandbox / 'dpkg').chmod(0o755)
+            fragment = sandbox / 'retired.timer'
+            for state, files, file_exists, expected in (
+                ('installed 2', '/usr/lib/systemd/system/another.timer', False, 'removed'),
+                ('installed 1', '/usr/lib/systemd/system/another.timer', False, ''),
+                ('config-files 2', '/usr/lib/systemd/system/another.timer', False, ''),
+                ('installed 2', '/lib/systemd/system/retired.timer', False, ''),
+                ('installed 2', '/usr/lib/systemd/system/another.timer', True, ''),
+            ):
+                with self.subTest(state=state, files=files, file_exists=file_exists):
+                    if file_exists:
+                        fragment.touch()
+                    output = subprocess.check_output([
+                        '/bin/sh', '-c', updater.TIMER_REMOVED,
+                        'timer-removed', 'timer-package', '1', str(fragment),
+                    ], text=True, env={
+                        'PATH': directory, 'PACKAGE_STATE': state, 'PACKAGE_FILES': files,
+                    })
+                    self.assertEqual(output.strip(), expected)
 
     def test_unknown_requested_guest_is_an_error(self):
         self.assertEqual(self.run_updates(requested=[999]), 1)

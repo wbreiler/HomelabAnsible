@@ -479,6 +479,10 @@ Use `../terraform/README.md` for provisioning and media management.
 * Compare failed systemd unit IDs across the package operation. Table padding
   or description changes must not count as a new failure. Keep the exact IDs
   in the private report and restrict brief output to reviewed unit names.
+* Exempt only newly failed timers whose unit file a package upgrade retired.
+  Require systemd's missing-unit state, removal of the previous file, and a
+  newer package version that no longer owns the unit. Keep service failures
+  and unconfirmed timer failures actionable.
 * Validate with `python3 tests/test_lxc_auto_update.py` and a live
   `lxc-auto-update --dry-run` on both nodes before enabling the timer.
 
