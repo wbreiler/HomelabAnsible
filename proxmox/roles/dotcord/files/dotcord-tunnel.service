@@ -1,0 +1,18 @@
+[Unit]
+Description=Cloudflare Tunnel for DotCord
+After=network-online.target dotcord.service
+Wants=network-online.target dotcord.service
+
+[Service]
+DynamicUser=yes
+LoadCredential=connector.token:/etc/cloudflared/dotcord.token
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file %d/connector.token
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

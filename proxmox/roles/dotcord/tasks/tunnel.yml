@@ -1,0 +1,44 @@
+---
+- name: Check tunnel credential permissions
+  ansible.builtin.stat:
+    path: /etc/cloudflared/dotcord.token
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+  register: dotcord_tunnel_token
+
+- name: Require a private tunnel credential
+  ansible.builtin.assert:
+    that:
+      - dotcord_tunnel_token.stat.isreg | default(false)
+      - dotcord_tunnel_token.stat.uid == 0
+      - dotcord_tunnel_token.stat.mode == '0600'
+
+- name: Download the pinned cloudflared package
+  ansible.builtin.get_url:
+    url: "https://github.com/cloudflare/cloudflared/releases/download/{{ dotcord_cloudflared_version }}/cloudflared-linux-amd64.deb"
+    checksum: "{{ dotcord_cloudflared_checksum }}"
+    dest: "/opt/dotcord/cloudflared-{{ dotcord_cloudflared_version }}-linux-amd64.deb"
+    mode: "0644"
+  when: not ansible_check_mode
+
+- name: Install the pinned cloudflared package
+  ansible.builtin.apt:
+    deb: "/opt/dotcord/cloudflared-{{ dotcord_cloudflared_version }}-linux-amd64.deb"
+  when: not ansible_check_mode
+  notify: Restart the DotCord tunnel
+
+- name: Install the tunnel service
+  ansible.builtin.copy:
+    src: dotcord-tunnel.service
+    dest: /etc/systemd/system/dotcord-tunnel.service
+    mode: "0644"
+  notify: Restart the DotCord tunnel
+
+- name: Start the tunnel service
+  ansible.builtin.systemd_service:
+    name: dotcord-tunnel
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode

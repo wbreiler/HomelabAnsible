@@ -19,6 +19,18 @@ A fresh installation binds to `127.0.0.1:9294`. Its health endpoint reports
 that Discord intake is disabled. It serves no MCP tools in this mode.
 Subsequent playbook runs preserve the local configuration and mode files.
 
+## Optional Cloudflare Tunnel
+
+Set `dotcord_cloudflare_tunnel: true` in the private inventory to install the
+connector. Create a dedicated remotely managed tunnel in Cloudflare. Store
+its connector credential at `/etc/cloudflared/dotcord.token` on the guest,
+with root ownership and mode `0600`. The service loads it through systemd.
+
+Route the bridge hostname to `http://127.0.0.1:9294` in Cloudflare. Keep the
+catch-all route at `http_status:404`. Set the canonical HTTPS origin in
+`/etc/dotcord/config.json` while authentication and intake remain disabled.
+Confirm public HTTPS health before linking accounts.
+
 ## Link the accounts
 
 1. Create a dedicated Discord bot and a separate Discord OAuth login app.

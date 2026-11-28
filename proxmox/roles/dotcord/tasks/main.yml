@@ -186,3 +186,7 @@
   retries: 12
   delay: 5
   when: not ansible_check_mode
+
+- name: Configure the optional Cloudflare connector
+  ansible.builtin.include_tasks: tunnel.yml
+  when: dotcord_cloudflare_tunnel | bool
