@@ -1,0 +1,23 @@
+[Unit]
+Description=Discord bridge for ChatGPT Dot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dotcord
+Group=dotcord
+WorkingDirectory={{ dotcord_release }}
+Environment=DOTCORD_CONFIG=/etc/dotcord/config.json
+EnvironmentFile=/etc/dotcord/mode.env
+ExecStart={{ dotcord_node_directory }}/bin/node {{ dotcord_release }}/dist/main.js
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/dotcord
+
+[Install]
+WantedBy=multi-user.target

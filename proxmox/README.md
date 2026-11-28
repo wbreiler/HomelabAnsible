@@ -334,6 +334,11 @@ ansible-playbook -i ../terraform/proxmox/artifacts/cache.inventory.yml apt-cache
 APT's signed metadata update through the configured cache, repeated proxy
 requests, matching on-disk cached content, and an enabled, active service.
 
+### Discord bridge for ChatGPT Dot
+
+`dotcord.yml` installs a pinned DotCord build on an existing Debian guest.
+See the [DotCord guide](docs/dotcord.md) for account linking and delivery tests.
+
 ### Gatus on Terraform-created guests
 
 For provisioning plus application configuration in one command, use the

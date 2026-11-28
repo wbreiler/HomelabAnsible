@@ -1,0 +1,6 @@
+---
+- name: Install DotCord on an existing Terraform guest
+  hosts: dotcord_guests
+  become: true
+  roles:
+    - role: dotcord

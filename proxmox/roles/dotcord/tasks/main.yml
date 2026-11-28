@@ -1,0 +1,188 @@
+---
+- name: Verify the DotCord guest identity
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.hostname == dotcord_guest_name
+      - ansible_facts.architecture == 'x86_64'
+      - ansible_facts.os_family == 'Debian'
+
+- name: Install build and runtime prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - patch
+      - xz-utils
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create service group
+  ansible.builtin.group:
+    name: dotcord
+    system: true
+
+- name: Create service account
+  ansible.builtin.user:
+    name: dotcord
+    system: true
+    create_home: false
+    group: dotcord
+    home: /var/lib/dotcord
+    shell: /usr/sbin/nologin
+
+- name: Create DotCord directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /opt/dotcord, owner: root, group: root, mode: "0755"}
+    - {path: /etc/dotcord, owner: root, group: dotcord, mode: "0750"}
+    - {path: /etc/dotcord/secrets, owner: dotcord, group: dotcord, mode: "0700"}
+    - {path: /var/lib/dotcord, owner: dotcord, group: dotcord, mode: "0700"}
+
+- name: Evaluate the patched source revision
+  ansible.builtin.set_fact:
+    dotcord_release: >-
+      /opt/dotcord/{{ dotcord_revision }}-{{ lookup('ansible.builtin.file', role_path + '/files/owner-notifications.patch',
+      rstrip=false) | hash('sha256') }}
+    dotcord_node_directory: "/opt/dotcord/node-v{{ dotcord_node_version }}-linux-x64"
+
+- name: Download the pinned Node.js archive
+  ansible.builtin.get_url:
+    url: "https://nodejs.org/dist/v{{ dotcord_node_version }}/node-v{{ dotcord_node_version }}-linux-x64.tar.xz"
+    checksum: "{{ dotcord_node_checksum }}"
+    dest: "{{ dotcord_node_directory }}.tar.xz"
+    mode: "0644"
+  when: not ansible_check_mode
+
+- name: Extract Node.js
+  ansible.builtin.unarchive:
+    src: "{{ dotcord_node_directory }}.tar.xz"
+    dest: /opt/dotcord
+    remote_src: true
+    creates: "{{ dotcord_node_directory }}/bin/node"
+  when: not ansible_check_mode
+
+- name: Check whether the patched source is built
+  ansible.builtin.stat:
+    path: "{{ dotcord_release }}/.build-complete"
+  register: dotcord_build
+
+- name: Build the pinned DotCord source
+  when: not dotcord_build.stat.exists and not ansible_check_mode
+  block:
+    - name: Create a temporary build directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /opt/dotcord
+        prefix: build-
+      register: dotcord_stage
+
+    - name: Download and verify the pinned DotCord archive
+      ansible.builtin.get_url:
+        url: "https://codeload.github.com/nyxbydesign/DotCord/tar.gz/{{ dotcord_revision }}"
+        checksum: "{{ dotcord_source_checksum }}"
+        dest: "{{ dotcord_stage.path }}/source.tar.gz"
+        mode: "0644"
+
+    - name: Extract DotCord
+      ansible.builtin.unarchive:
+        src: "{{ dotcord_stage.path }}/source.tar.gz"
+        dest: "{{ dotcord_stage.path }}"
+        remote_src: true
+
+    - name: Copy the owner notification patch
+      ansible.builtin.copy:
+        src: owner-notifications.patch
+        dest: "{{ dotcord_stage.path }}/owner-notifications.patch"
+        mode: "0644"
+
+    - name: Apply the owner notification patch
+      ansible.builtin.command:
+        argv: [patch, --batch, --forward, -p1, -i, "{{ dotcord_stage.path }}/owner-notifications.patch"]
+        chdir: "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}"
+      changed_when: true
+
+    - name: Install locked dependencies without scripts
+      ansible.builtin.command:
+        argv: [npm, ci, --ignore-scripts, --no-audit, --no-fund]
+        chdir: "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}"
+      environment:
+        PATH: "{{ dotcord_node_directory }}/bin:/usr/bin:/bin"
+        npm_config_cache: "{{ dotcord_stage.path }}/npm-cache"
+      changed_when: true
+
+    - name: Compile DotCord
+      ansible.builtin.command:
+        argv: [npm, run, build]
+        chdir: "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}"
+      environment:
+        PATH: "{{ dotcord_node_directory }}/bin:/usr/bin:/bin"
+      changed_when: true
+
+    - name: Test the patched release before installation
+      ansible.builtin.command:
+        argv: [npm, test]
+        chdir: "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}"
+      environment:
+        PATH: "{{ dotcord_node_directory }}/bin:/usr/bin:/bin"
+      changed_when: false
+
+    - name: Mark the release complete
+      ansible.builtin.copy:
+        content: "{{ dotcord_revision }}\n"
+        dest: "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}/.build-complete"
+        mode: "0644"
+
+    - name: Install the completed build
+      ansible.builtin.command:
+        argv: [mv, -T, "{{ dotcord_stage.path }}/DotCord-{{ dotcord_revision }}", "{{ dotcord_release }}"]
+        creates: "{{ dotcord_release }}/.build-complete"
+  always:
+    - name: Remove temporary build files
+      ansible.builtin.file:
+        path: "{{ dotcord_stage.path }}"
+        state: absent
+      when: dotcord_stage.path is defined
+
+- name: Create inactive defaults while preserving the operator's configuration
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/dotcord/{{ item.name }}"
+    owner: root
+    group: dotcord
+    mode: "0640"
+    force: false
+  loop:
+    - {name: config.json, content: "{}\n"}
+    - {name: mode.env, content: "DOTCORD_AUTH_ENABLED=0\nDOTCORD_NETWORK_ENABLED=0\n"}
+
+- name: Install the DotCord service
+  ansible.builtin.template:
+    src: dotcord.service.j2
+    dest: /etc/systemd/system/dotcord.service
+    mode: "0644"
+  notify: Restart DotCord
+
+- name: Start DotCord
+  ansible.builtin.systemd_service:
+    name: dotcord
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Apply pending service changes before verification
+  ansible.builtin.meta: flush_handlers
+
+- name: Check the loopback service
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9294/health
+    use_proxy: false
+  register: dotcord_health
+  until: dotcord_health.status == 200 and dotcord_health.json.ready | default(false)
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode

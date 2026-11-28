@@ -1,0 +1,7 @@
+---
+- name: Restart DotCord
+  ansible.builtin.systemd_service:
+    name: dotcord
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
