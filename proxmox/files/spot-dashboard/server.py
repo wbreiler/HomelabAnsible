@@ -1,6 +1,7 @@
 """Serve a read-only homelab status page for the Echo Spot."""
 
 import argparse
+import csv
 import json
 import os
 import ssl
@@ -24,6 +25,11 @@ DEMO_PBS = [{"store": "mneme", "used": 62, "total": 100}]
 DEMO_TRUENAS = [
     {"name": "gaia", "status": "ONLINE", "healthy": True, "allocated": 71, "size": 100},
 ]
+DEMO_GPU = "NVIDIA GeForce RTX 5050, 12, 64, 18, 2048, 8192"
+GPU_QUERY = (
+    "nvidia-smi --query-gpu=name,utilization.gpu,utilization.encoder,"
+    "utilization.decoder,memory.used,memory.total --format=csv,noheader,nounits"
+)
 
 
 def percent(value, capacity):
@@ -83,6 +89,34 @@ def summarize_truenas(pools, demo):
     return {"demo": demo, "storage": sorted(storage, key=lambda item: item["name"])}
 
 
+def summarize_gpu(output, demo):
+    devices = []
+    for row in csv.reader(output.splitlines(), skipinitialspace=True):
+        name, *values = [field.strip() for field in row]
+        gpu, encode, decode, used, total = [
+            int(value) if value.isdecimal() else None for value in values
+        ]
+        devices.append({
+            "name": name,
+            "gpu": percent(gpu, 100),
+            "encode": percent(encode, 100),
+            "decode": percent(decode, 100),
+            "memory": percent(used, total),
+        })
+    return {"demo": demo, "devices": devices}
+
+
+def ssh_read(destination, command):
+    result = subprocess.run(
+        ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+         "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
+         "-o", "ForwardX11=no", "-o", "ConnectTimeout=4",
+         "--", destination, command],
+        capture_output=True, check=True, timeout=8,
+    )
+    return result.stdout
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -119,17 +153,20 @@ class TrueNAS:
 
     def read(self):
         try:
-            result = subprocess.run(
-                ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-                 "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
-                 "-o", "ForwardX11=no", "-o", "ConnectTimeout=4",
-                 "--", self.destination, "midclt call pool.query"],
-                capture_output=True, check=True, timeout=8,
-            )
-            return summarize_truenas(json.loads(result.stdout), demo=False)
+            output = ssh_read(self.destination, "midclt call pool.query")
+            return summarize_truenas(json.loads(output), demo=False)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
             print(f"TrueNAS request failed: {type(error).__name__}", flush=True)
             return None
+
+
+def read_gpu(destination):
+    try:
+        output = ssh_read(destination, GPU_QUERY).decode("utf-8")
+        return summarize_gpu(output, demo=False)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        print(f"GPU request failed: {type(error).__name__}", flush=True)
+        return None
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -177,6 +214,7 @@ def configure_sources(args, parser):
             "/status": lambda: summarize(DEMO_PVE, demo=True),
             "/status/pbs": lambda: summarize_pbs(DEMO_PBS, demo=True),
             "/status/truenas": lambda: summarize_truenas(DEMO_TRUENAS, demo=True),
+            "/status/gpu": lambda: summarize_gpu(DEMO_GPU, demo=True),
         }
     origins = https_origins(os.environ.get("PVE_URLS", ""), parser)
     token = os.environ.get("PVE_TOKEN")
@@ -196,10 +234,12 @@ def configure_sources(args, parser):
 
     ssh = os.environ.get("TRUENAS_SSH", "").strip()
     truenas = TrueNAS(ssh) if ssh else None
+    gpu_ssh = os.environ.get("GPU_SSH", "").strip()
     return {
         "/status": pve.read,
         "/status/pbs": pbs.read if pbs else lambda: {"configured": False},
         "/status/truenas": truenas.read if truenas else lambda: {"configured": False},
+        "/status/gpu": lambda: read_gpu(gpu_ssh) if gpu_ssh else {"configured": False},
     }
 
 

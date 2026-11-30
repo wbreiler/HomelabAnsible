@@ -296,7 +296,7 @@ pvecm nodes
 
 ### Monitoring
 
-The [Echo Spot dashboard](files/spot-dashboard/README.md) opens at startup and rotates through PVE, PBS, and TrueNAS status.
+The [Echo Spot dashboard](files/spot-dashboard/README.md) opens at startup and rotates through PVE, PBS, TrueNAS, and NVIDIA GPU usage.
 
 Four opt-in roles cover complementary monitoring concerns:
 

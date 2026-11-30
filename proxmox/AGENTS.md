@@ -153,7 +153,7 @@ namespace in the ignored Terraform deployment instead.
 
 ## Development Conventions
 
-The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens and TrueNAS with `midclt` over SSH. Keep credentials on the LAN service host.
+The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens. It reads TrueNAS and NVIDIA GPU status with fixed commands over SSH. Keep credentials on the LAN service host.
 
 * **Secrets Management**: NEVER commit sensitive files. Use the provided `.example` files as templates.
 * **Idempotency**: Ensure all tasks are idempotent. The playbook should be safely runnable multiple times.

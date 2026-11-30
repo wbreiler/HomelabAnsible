@@ -2,14 +2,15 @@
 
 This page fits the 480 × 480 round screen on the first-generation Echo Spot
 (`VN94DQ`, `rook`). It rotates through Proxmox VE, Proxmox Backup Server,
-and TrueNAS, in that order, every 10 seconds. Tap the next service name
+TrueNAS, and GPU usage, in that order, every 10 seconds. Tap the next service name
 to advance now.
-Each view refreshes independently every 30 seconds and marks old readings as
-stale if it loses the connection.
+PVE, PBS, and TrueNAS refresh every 30 seconds. GPU usage refreshes every
+10 seconds. Each view marks old readings as stale if its connection fails.
 
 - **PVE** shows node availability, CPU and RAM, and running VM and LXC counts.
 - **PBS** shows datastore availability and capacity in use.
 - **TrueNAS** shows pool health and capacity in use.
+- **GPU usage** shows NVIDIA GPU load, video encode and decode load, and VRAM use.
 
 ## Preview on a Mac
 
@@ -73,6 +74,18 @@ authorized connection and a verified host key. The dashboard server runs
 only `midclt call pool.query` over this connection. The Spot never receives
 SSH credentials. The service account must be able to connect without a
 prompt. Restart the dashboard server after you add the configuration.
+
+## Add GPU usage
+
+Set `GPU_SSH` to an SSH host alias for the machine where `nvidia-smi` can see
+the NVIDIA GPU. Use the same alias as `TRUENAS_SSH` if the GPU is in TrueNAS
+and the service account can run `nvidia-smi` there. Restart the dashboard server.
+
+The collector reads one hardware sample per request. The encode and decode
+readings show combined activity from Plex, Tdarr, and any other processes on
+that GPU. The view cannot identify which app produced the load. An em dash
+means the driver did not provide that metric. A zero means the driver
+reported no load for that sample.
 
 ## Open at startup on the Spot
 

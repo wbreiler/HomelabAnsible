@@ -14,6 +14,7 @@
     position: relative; border-radius: 50%; background: var(--face); overflow: hidden }
   .dial[data-service="pbs"] { --accent: #b9d5ff }
   .dial[data-service="truenas"] { --accent: #ace5d3 }
+  .dial[data-service="gpu"] { --accent: #d4c0ff }
   .rim { --sweep: 0deg; position: absolute; inset: 3%; border-radius: 50%;
     background: conic-gradient(from 300deg, var(--accent) 0 var(--sweep),
       var(--track) var(--sweep) 120deg, transparent 120deg); pointer-events: none }
@@ -29,6 +30,7 @@
   .dial[data-health="warn"] #status { color: var(--alert) }
   #resources { position: absolute; top: 41%; left: 12%; width: 76%; display: flex; justify-content: center }
   .resource { flex: 1 1 50%; min-width: 0; max-width: 58%; padding: 0 calc(2.5 * var(--unit)) }
+  .dial[data-service="gpu"] .resource { flex-basis: 100%; max-width: 100% }
   .resource + .resource { border-left: 1px solid var(--track) }
   .resource h2 { font-size: calc(4.7 * var(--unit)); font-weight: 640;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -71,6 +73,7 @@
       state: 'stores ready', ready: 'Ready'},
     {id: 'truenas', title: 'TrueNAS', short: 'TrueNAS', path: '/status/truenas',
       state: 'pools online', ready: 'Online'},
+    {id: 'gpu', title: 'GPU usage', short: 'GPU', path: '/status/gpu', refreshMs: 10000},
   ];
   const dial = document.querySelector('.dial');
   const rim = document.querySelector('.rim');
@@ -94,14 +97,13 @@
     return item;
   }
 
-  function addResource(item, storage) {
+  function addMetrics(title, readings) {
     const column = element('section', '', 'resource');
-    const name = element('h2', item.name, '');
-    name.title = item.name;
+    const name = element('h2', title, '');
+    name.title = title;
     column.append(name);
     const metrics = element('dl', '', 'metrics');
-    const values = storage ? [['Used', item.used]] : [['CPU', item.cpu], ['RAM', item.memory]];
-    values.forEach(([label, value]) => {
+    readings.forEach(([label, value]) => {
       const metric = element('div', '', 'metric');
       const reading = element('dd', value === null ? '–' : value, '');
       if (value !== null) reading.append(element('span', '%', ''));
@@ -109,11 +111,38 @@
       metrics.append(metric);
     });
     column.append(metrics);
+    resources.append(column);
+    return column;
+  }
+
+  function addResource(item, storage) {
+    const readings = storage ? [['Used', item.used]] : [['CPU', item.cpu], ['RAM', item.memory]];
+    const column = addMetrics(item.name, readings);
     if (storage || !item.online) {
       column.dataset.alert = storage ? item.state !== storage : true;
       column.append(element('p', storage ? item.state : 'Offline', 'resource-state'));
     }
-    resources.append(column);
+  }
+
+  function renderGpu(view) {
+    const devices = view.snapshot.devices;
+    const pages = Math.max(1, devices.length);
+    page %= pages;
+    const device = devices[page];
+    const engines = device ? [device.gpu, device.encode, device.decode].filter(value => value !== null) : [];
+    const peak = engines.length ? Math.max(...engines) : null;
+    dial.dataset.health = view.failed || peak === null ? 'warn' : 'ok';
+    rim.style.setProperty('--sweep', (view.failed || peak === null ? 0 : 1.2 * peak) + 'deg');
+    statusLine.textContent = view.failed ? 'Data stale · retrying' :
+      device ? (peak === null ? 'Engine load unavailable' : peak + '% peak engine load') : 'No GPU detected';
+    if (device) {
+      addMetrics(device.name, [['GPU', device.gpu], ['Encode', device.encode],
+        ['Decode', device.decode], ['VRAM', device.memory]]);
+      guests.textContent = 'All applications';
+    }
+    more.hidden = pages <= 1;
+    more.textContent = 'GPU ' + (page + 1) + '/' + pages;
+    more.setAttribute('aria-label', 'Next GPU, device ' + (page + 1) + ' of ' + pages);
   }
 
   function render() {
@@ -132,6 +161,10 @@
       dial.dataset.health = view.failed ? 'warn' : '';
       rim.style.setProperty('--sweep', '0deg');
       statusLine.textContent = view.failed ? 'Unavailable · retrying' : snapshot ? 'Setup needed' : 'Connecting';
+      return;
+    }
+    if (view.id === 'gpu') {
+      renderGpu(view);
       return;
     }
 
@@ -189,7 +222,7 @@
     } finally {
       clearTimeout(timeout);
       if (view === views[current]) render();
-      setTimeout(() => refresh(view), 30000);
+      setTimeout(() => refresh(view), view.refreshMs || 30000);
     }
   }
 

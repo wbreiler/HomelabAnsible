@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from server import TrueNAS, configure_sources, summarize_pbs, summarize_truenas
+from server import GPU_QUERY, TrueNAS, configure_sources, read_gpu, summarize_pbs, summarize_truenas
 
 
 class StorageStatusTests(unittest.TestCase):
@@ -43,6 +43,24 @@ class StorageStatusTests(unittest.TestCase):
             sources = configure_sources(argparse.Namespace(demo=False), argparse.ArgumentParser())
         self.assertEqual(sources["/status/pbs"](), {"configured": False})
         self.assertEqual(sources["/status/truenas"](), {"configured": False})
+        self.assertEqual(sources["/status/gpu"](), {"configured": False})
+
+    @patch("server.subprocess.run")
+    def test_gpu_keeps_idle_distinct_from_unsupported_and_reads_each_card(self, run):
+        run.return_value.stdout = (
+            b"NVIDIA RTX 5050, 12, 64, 0, 2048, 8192\n"
+            b"Other NVIDIA GPU, 0, [Not Supported], N/A, 64, 1024\n"
+        )
+        self.assertEqual(read_gpu("gpu-host"), {
+            "demo": False,
+            "devices": [
+                dict(name="NVIDIA RTX 5050", gpu=12, encode=64, decode=0, memory=25),
+                dict(name="Other NVIDIA GPU", gpu=0, encode=None, decode=None, memory=6),
+            ],
+        })
+        self.assertEqual(run.call_args.args[0][-3:], ["--", "gpu-host", GPU_QUERY])
+        run.side_effect = subprocess.TimeoutExpired("ssh", 8)
+        self.assertIsNone(read_gpu("gpu-host"))
 
 
 if __name__ == "__main__":
