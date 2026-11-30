@@ -1,9 +1,14 @@
-# Proxmox dashboard for the Echo Spot
+# Homelab dashboard for the Echo Spot
 
 This page fits the 480 × 480 round screen on the first-generation Echo Spot
-(`VN94DQ`, `rook`). It shows node availability, CPU and RAM per node,
-and counts for running VMs and LXCs. It reads Proxmox every 30 seconds and
-marks old readings as stale if it loses the connection.
+(`VN94DQ`, `rook`). It rotates through Proxmox VE, Proxmox Backup Server,
+and TrueNAS, in that order, every 10 seconds. Tap **Next** to advance now.
+Each view refreshes independently every 30 seconds and marks old readings as
+stale if it loses the connection.
+
+- **PVE** shows node availability, CPU and RAM, and running VM and LXC counts.
+- **PBS** shows datastore availability and capacity in use.
+- **TrueNAS** shows pool health and capacity in use.
 
 ## Preview on a Mac
 
@@ -14,7 +19,7 @@ browser. The page labels the sample data.
 python3 server.py --demo
 ```
 
-## Connect to Proxmox
+## Connect to Proxmox VE
 
 Run the dashboard on an existing LAN host with Python 3. Place the
 dashboard behind an access restriction for the kiosk or use a trusted
@@ -42,6 +47,31 @@ python3 server.py --bind 192.0.2.10
 Replace `192.0.2.10` with the service host's LAN IP. The start URL is
 `http://<dashboard-host>:8765/`. Confirm that the page shows your node names
 before you configure the Spot.
+
+## Add Proxmox Backup Server and TrueNAS
+
+If a source has no configuration, its screen shows **Setup needed**.
+
+For PBS, grant `DatastoreAudit` on each monitored `/datastore/<name>` to both
+the PBS user and token. Set these private environment variables. The PBS
+token format uses a colon between the token ID and secret.
+
+```text
+PBS_URL=https://pbs.example.lan:8007
+PBS_TOKEN=spot@pbs!dashboard:TOKEN_SECRET
+PBS_CA_FILE=/path/to/pbs-ca.pem
+```
+
+Set `PBS_CA_FILE` if the system trust store does not trust the PBS certificate.
+The PBS screen shows datastore availability. It does not check backup age or
+restore readiness.
+
+For TrueNAS, set `TRUENAS_SSH` to an SSH host alias on the dashboard server.
+Configure the alias with the correct account and port. Use an already
+authorized connection and a verified host key. The dashboard server runs
+only `midclt call pool.query` over this connection. The Spot never receives
+SSH credentials. The service account must be able to connect without a
+prompt. Restart the dashboard server after you add the configuration.
 
 ## Open at startup on the Spot
 

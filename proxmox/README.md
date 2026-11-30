@@ -296,7 +296,7 @@ pvecm nodes
 
 ### Monitoring
 
-For a round, read-only kiosk that opens on Spot startup, see the [Echo Spot dashboard](files/spot-dashboard/README.md).
+The [Echo Spot dashboard](files/spot-dashboard/README.md) opens at startup and rotates through PVE, PBS, and TrueNAS status.
 
 Four opt-in roles cover complementary monitoring concerns:
 

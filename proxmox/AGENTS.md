@@ -153,7 +153,7 @@ namespace in the ignored Terraform deployment instead.
 
 ## Development Conventions
 
-The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) uses a read-only Proxmox API token on the LAN service host. Keep the token out of the kiosk and repository.
+The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens and TrueNAS with `midclt` over SSH. Keep credentials on the LAN service host.
 
 * **Secrets Management**: NEVER commit sensitive files. Use the provided `.example` files as templates.
 * **Idempotency**: Ensure all tasks are idempotent. The playbook should be safely runnable multiple times.

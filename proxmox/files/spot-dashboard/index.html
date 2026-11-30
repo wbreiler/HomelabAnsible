@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#142632">
-<title>Proxmox status</title>
+<title>Homelab status</title>
 <style>
   * { box-sizing: border-box }
   body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0b151e;
@@ -22,37 +22,54 @@
   #status { position: absolute; top: 35%; left: 14%; width: 72%; font-size: calc(4.7 * var(--unit)); color: #c5d5d9 }
   #nodes { position: absolute; top: 45%; left: 13%; width: 74%; height: 27%;
     display: grid; align-content: center; grid-auto-rows: calc(8.1 * var(--unit)) }
-  .row { display: grid; grid-template-columns: minmax(0, 1.8fr) 1fr 1fr; gap: .35em;
+  .row { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.25fr) minmax(0, .8fr); gap: .35em;
     align-items: center; border-bottom: 1px solid #47616d; font-size: calc(4.7 * var(--unit)) }
   .row[role="row"]:first-child { color: #bfd0d8; font-size: calc(3.8 * var(--unit)) }
-  .row > :first-child { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .row > :first-child { text-align: left }
   .row > :nth-child(n+2) { text-align: right }
   .offline { color: #ffd085 }
   #guests { position: absolute; top: 76%; width: 100%; font-size: calc(4.7 * var(--unit)) }
-  #footer { position: absolute; top: 83%; left: 19%; width: 62%; font-size: calc(3.8 * var(--unit)); color: #bfd0d8 }
+  #footer { position: absolute; top: 83%; left: 19%; width: 62%; font-size: calc(3.8 * var(--unit));
+    display: flex; justify-content: center; gap: .55em; color: #bfd0d8 }
+  button[hidden] { display: none }
   button { background: #294552; color: #f4ebde; border: 1px solid #638090; border-radius: 20px;
     font: inherit; min-height: calc(9 * var(--unit)); padding: .25em .8em; margin-top: calc(-1 * var(--unit)); cursor: pointer }
   button:focus-visible { outline: 2px solid #f4ebde; outline-offset: 2px }
 </style>
 <div class="dial">
-  <main aria-label="Proxmox cluster status">
-    <h1>Proxmox</h1>
+  <main aria-label="Homelab status">
+    <h1 id="source">Proxmox VE</h1>
     <p id="health">Connecting</p>
     <p id="status" role="status"></p>
     <div id="nodes" role="table" aria-label="Node resource usage"></div>
     <p id="guests"></p>
-    <div id="footer"><button id="more" type="button" hidden></button></div>
+    <div id="footer">
+      <button id="more" type="button" hidden></button>
+      <button id="next" type="button" aria-label="Next status screen">Next ›</button>
+    </div>
   </main>
 </div>
 <script>
+  const views = [
+    {title: 'Proxmox VE', path: '/status', headings: ['Node', 'CPU', 'RAM'], state: 'Nodes online'},
+    {title: 'Proxmox Backup', path: '/status/pbs', headings: ['Datastore', 'Status', 'Used'],
+      state: 'Datastores ready', ready: 'Ready'},
+    {title: 'TrueNAS', path: '/status/truenas', headings: ['Pool', 'Status', 'Used'],
+      state: 'Pools online', ready: 'Online'},
+  ];
+  const source = document.querySelector('#source');
   const health = document.querySelector('#health');
   const statusLine = document.querySelector('#status');
   const nodes = document.querySelector('#nodes');
   const guests = document.querySelector('#guests');
   const more = document.querySelector('#more');
+  const next = document.querySelector('#next');
   const perPage = 2;
-  let snapshot;
+  const rotationInterval = 10000;
+  let current = 0;
   let page = 0;
+  let rotation;
 
   function addRow(values, header = false, offline = false) {
     const row = document.createElement('div');
@@ -68,47 +85,90 @@
     nodes.append(row);
   }
 
+  function format(value) {
+    return value === null ? '–' : value + '%';
+  }
+
   function render() {
-    const pages = Math.ceil(snapshot.nodes.length / perPage);
-    page %= pages;
+    const view = views[current];
+    const snapshot = view.snapshot;
+    source.textContent = view.title;
     nodes.textContent = '';
-    addRow(['Node', 'CPU', 'RAM'], true);
-    snapshot.nodes.slice(page * perPage, (page + 1) * perPage).forEach(node => {
-      const format = value => value === null ? '–' : value + '%';
-      addRow([node.name, node.online ? format(node.cpu) : 'Down', format(node.memory)], false, !node.online);
+    nodes.setAttribute('aria-label', view.title + ' resources');
+    guests.textContent = '';
+    more.hidden = true;
+    if (!snapshot || snapshot.configured === false) {
+      health.textContent = view.failed ? 'Unavailable' : snapshot ? 'Setup needed' : 'Connecting';
+      health.dataset.state = view.failed ? 'warn' : '';
+      statusLine.textContent = view.failed ? 'Retrying connection' : '';
+      return;
+    }
+
+    const rows = view.ready ? snapshot.storage : snapshot.nodes;
+    const ready = item => view.ready ? item.state === view.ready : item.online;
+    const online = rows.filter(ready).length;
+    health.textContent = view.failed ? 'Data stale' : online + ' / ' + rows.length;
+    health.dataset.state = !view.failed && rows.length && online === rows.length ? 'ok' : 'warn';
+    statusLine.textContent = view.failed ? 'Last reading · retrying' :
+      snapshot.demo ? 'Sample data' : view.state;
+
+    if (rows.length) addRow(view.headings, true);
+    const pages = Math.max(1, Math.ceil(rows.length / perPage));
+    page %= pages;
+    rows.slice(page * perPage, (page + 1) * perPage).forEach(item => {
+      const values = view.ready ? [item.name, item.state, format(item.used)] :
+        [item.name, item.online ? format(item.cpu) : 'Down', format(item.memory)];
+      addRow(values, false, !ready(item));
     });
-    guests.textContent = snapshot.guests.qemu.running + '/' + snapshot.guests.qemu.total + ' VMs  ·  ' +
-      snapshot.guests.lxc.running + '/' + snapshot.guests.lxc.total + ' LXCs';
+    if (snapshot.guests) {
+      const {qemu, lxc} = snapshot.guests;
+      guests.textContent = qemu.running + '/' + qemu.total + ' VMs  ·  ' +
+        lxc.running + '/' + lxc.total + ' LXCs';
+    } else if (!rows.length) {
+      guests.textContent = 'No visible ' + (view.ready === 'Ready' ? 'datastores' : 'pools');
+    }
     more.hidden = pages <= 1;
-    more.textContent = 'Nodes ' + (page + 1) + '/' + pages + ' ›';
+    more.textContent = 'Rows ' + (page + 1) + '/' + pages + ' ›';
+  }
+
+  function advance() {
+    current = (current + 1) % views.length;
+    page = 0;
+    render();
+    resetRotation();
+  }
+
+  function resetRotation() {
+    clearTimeout(rotation);
+    rotation = setTimeout(advance, rotationInterval);
   }
 
   more.addEventListener('click', () => {
     page += 1;
     render();
+    resetRotation();
   });
+  next.addEventListener('click', advance);
 
-  async function refresh() {
+  async function refresh(view) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch('/status', {cache: 'no-store', signal: controller.signal});
+      const response = await fetch(view.path, {cache: 'no-store', signal: controller.signal});
       if (!response.ok) throw new Error('Status unavailable');
-      snapshot = await response.json();
-      const online = snapshot.nodes.filter(node => node.online).length;
-      health.textContent = online + ' / ' + snapshot.nodes.length;
-      health.dataset.state = online === snapshot.nodes.length ? 'ok' : 'warn';
-      statusLine.textContent = snapshot.demo ? 'Sample data' : 'Nodes online';
-      render();
+      view.snapshot = await response.json();
+      view.failed = false;
     } catch {
-      health.textContent = snapshot ? 'Data stale' : 'Unavailable';
-      health.dataset.state = 'warn';
-      statusLine.textContent = snapshot ? 'Last reading · retrying' : 'Retrying Proxmox';
+      view.failed = true;
     } finally {
       clearTimeout(timeout);
-      setTimeout(refresh, 30000);
+      if (view === views[current]) render();
+      setTimeout(() => refresh(view), 30000);
     }
   }
-  refresh();
+
+  render();
+  resetRotation();
+  views.forEach(refresh);
 </script>
 </html>

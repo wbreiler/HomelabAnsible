@@ -1,9 +1,10 @@
-"""Serve a read-only Proxmox status page for the Echo Spot."""
+"""Serve a read-only homelab status page for the Echo Spot."""
 
 import argparse
 import json
 import os
 import ssl
+import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
@@ -12,12 +13,17 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 PAGE = Path(__file__).with_name("index.html")
-DEMO = [
+DEMO_PVE = [
     dict(type="node", node="atlas", status="online", cpu=0.18, mem=38, maxmem=64),
     dict(type="node", node="prometheus", status="online", cpu=0.29, mem=88, maxmem=128),
     *[dict(type="qemu", status="running") for _ in range(6)],
     *[dict(type="lxc", status="running") for _ in range(15)],
     dict(type="qemu", status="stopped"),
+]
+DEMO_PBS = [{"store": "mneme", "used": 62, "total": 100}]
+DEMO_TRUENAS = [
+    {"name": "gaia", "status": "ONLINE", "healthy": True, "allocated": 71, "size": 100},
+    {"name": "apps", "status": "ONLINE", "healthy": True, "allocated": 37, "size": 100},
 ]
 
 
@@ -55,15 +61,40 @@ def summarize(resources, demo):
     }
 
 
+def summarize_pbs(datastores, demo):
+    stores = []
+    for row in datastores:
+        used = percent(row.get("used"), row.get("total"))
+        state = "Error" if row.get("error") else "Unknown" if used is None else "Ready"
+        stores.append({"name": row["store"], "state": state, "used": used})
+    return {"demo": demo, "storage": sorted(stores, key=lambda item: item["name"])}
+
+
+def summarize_truenas(pools, demo):
+    storage = []
+    for row in pools:
+        state = (row.get("status") or "Unknown").capitalize()
+        if state == "Online" and row.get("healthy") is False:
+            state = "Warning"
+        storage.append({
+            "name": row["name"],
+            "state": state,
+            "used": percent(row.get("allocated"), row.get("size")),
+        })
+    return {"demo": demo, "storage": sorted(storage, key=lambda item: item["name"])}
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
 
 class Proxmox:
-    def __init__(self, origins, token, ca_file):
+    def __init__(self, origins, authorization, ca_file, path, summarize_data):
         self.origins = origins
-        self.token = token
+        self.authorization = authorization
+        self.path = path
+        self.summarize_data = summarize_data
         self.http = build_opener(
             NoRedirect(), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file))
         )
@@ -71,16 +102,35 @@ class Proxmox:
     def read(self):
         for origin in self.origins:
             try:
-                request = Request(f"{origin}/api2/json/cluster/resources", headers={
-                    "Authorization": f"PVEAPIToken={self.token}",
+                request = Request(origin + self.path, headers={
+                    "Authorization": self.authorization,
                     "Accept": "application/json",
                 })
                 with self.http.open(request, timeout=4) as response:
                     resources = json.load(response)["data"]
-                return summarize(resources, demo=False)
+                return self.summarize_data(resources, demo=False)
             except (OSError, URLError, ValueError, KeyError, TypeError) as error:
                 print(f"Proxmox request failed for {origin}: {type(error).__name__}", flush=True)
         return None
+
+
+class TrueNAS:
+    def __init__(self, destination):
+        self.destination = destination
+
+    def read(self):
+        try:
+            result = subprocess.run(
+                ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+                 "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
+                 "-o", "ForwardX11=no", "-o", "ConnectTimeout=4",
+                 "--", self.destination, "midclt call pool.query"],
+                capture_output=True, check=True, timeout=8,
+            )
+            return summarize_truenas(json.loads(result.stdout), demo=False)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+            print(f"TrueNAS request failed: {type(error).__name__}", flush=True)
+            return None
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -88,11 +138,10 @@ class Dashboard(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/":
             self.send_content(200, "text/html; charset=utf-8", self.server.page)
-        elif path == "/status":
-            proxmox = self.server.proxmox
-            data = proxmox.read() if proxmox else summarize(DEMO, demo=True)
+        elif path in self.server.status:
+            data = self.server.status[path]()
             if data is None:
-                self.send_content(503, "application/json", b'{"error":"Proxmox unavailable"}')
+                self.send_content(503, "application/json", b'{"error":"Source unavailable"}')
             else:
                 self.send_content(200, "application/json", json.dumps(data).encode())
         else:
@@ -113,6 +162,48 @@ class Dashboard(BaseHTTPRequestHandler):
         return
 
 
+def https_origins(value, parser):
+    origins = [part.strip().rstrip("/") for part in value.split(",") if part.strip()]
+    for origin in origins:
+        url = urlsplit(origin)
+        if (url.scheme != "https" or not url.hostname or url.username is not None
+                or url.path or url.query or url.fragment):
+            parser.error("Use HTTPS origins with optional ports")
+    return origins
+
+
+def configure_sources(args, parser):
+    if args.demo:
+        return {
+            "/status": lambda: summarize(DEMO_PVE, demo=True),
+            "/status/pbs": lambda: summarize_pbs(DEMO_PBS, demo=True),
+            "/status/truenas": lambda: summarize_truenas(DEMO_TRUENAS, demo=True),
+        }
+    origins = https_origins(os.environ.get("PVE_URLS", ""), parser)
+    token = os.environ.get("PVE_TOKEN")
+    if not origins or not token:
+        parser.error("Set PVE_URLS and PVE_TOKEN, or use --demo")
+    pve = Proxmox(origins, f"PVEAPIToken={token}", os.environ.get("PVE_CA_FILE"),
+                  "/api2/json/cluster/resources", summarize)
+
+    pbs = None
+    pbs_token = os.environ.get("PBS_TOKEN")
+    pbs_origins = https_origins(os.environ.get("PBS_URL", ""), parser)
+    if bool(pbs_origins) != bool(pbs_token) or len(pbs_origins) > 1:
+        parser.error("Set one PBS_URL and PBS_TOKEN together")
+    if pbs_origins:
+        pbs = Proxmox(pbs_origins, f"PBSAPIToken={pbs_token}", os.environ.get("PBS_CA_FILE"),
+                      "/api2/json/status/datastore-usage", summarize_pbs)
+
+    ssh = os.environ.get("TRUENAS_SSH", "").strip()
+    truenas = TrueNAS(ssh) if ssh else None
+    return {
+        "/status": pve.read,
+        "/status/pbs": pbs.read if pbs else lambda: {"configured": False},
+        "/status/truenas": truenas.read if truenas else lambda: {"configured": False},
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Use sample data")
@@ -120,24 +211,10 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
 
-    proxmox = None
-    if not args.demo:
-        origins = [
-            url.strip().rstrip("/") for url in os.environ.get("PVE_URLS", "").split(",")
-            if url.strip()
-        ]
-        token = os.environ.get("PVE_TOKEN", "")
-        if not origins or not token:
-            parser.error("Set PVE_URLS and PVE_TOKEN, or use --demo")
-        for origin in origins:
-            url = urlsplit(origin)
-            if url.scheme != "https" or not url.hostname or url.username or url.path or url.query or url.fragment:
-                parser.error("PVE_URLS must contain HTTPS origins with optional ports")
-        proxmox = Proxmox(origins, token, os.environ.get("PVE_CA_FILE"))
-
+    sources = configure_sources(args, parser)
     with ThreadingHTTPServer((args.bind, args.port), Dashboard) as server:
         server.page = PAGE.read_bytes()
-        server.proxmox = proxmox
+        server.status = sources
         print(f"Dashboard listening on {args.bind}:{server.server_port}", flush=True)
         server.serve_forever()
 
