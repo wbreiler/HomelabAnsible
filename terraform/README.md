@@ -4,7 +4,7 @@
 
 Terraform owns guest provisioning and hardware. Ansible owns host configuration
 and guest software. Use the [guest workflow](#create-a-guest-and-install-its-application)
-for a new Gatus, Apt-Cacher NG, or LibreSpeed guest.
+for a new Gatus, Apt-Cacher NG, LibreSpeed, or Echo Spot dashboard guest.
 
 The independent observer uses a console-based installer and a dedicated
 [Terraform template](proxmox/offsite-observer.tf.example). Follow its
@@ -217,6 +217,7 @@ Supported applications use their existing Ansible roles:
 | `gatus` (default) | Gatus, with pinned source and Go toolchain | `proxmox/gatus-guests.yml` |
 | `apt_cacher_ng` | Apt-Cacher NG, from signed OS repositories | `proxmox/apt-cacher-ng-guests.yml` |
 | `librespeed` | LibreSpeed LAN bandwidth test | `proxmox/librespeed-guests.yml` |
+| `spot_dashboard` | Echo Spot homelab dashboard | `proxmox/spot-dashboard-guests.yml` |
 
 Use `guest-apt-cache.profile.json.example` for a cache LXC. For a cache VM,
 use the VM example and set `app` to `apt_cacher_ng`. The command stays the same.

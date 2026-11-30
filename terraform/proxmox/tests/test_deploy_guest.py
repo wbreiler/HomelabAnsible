@@ -106,6 +106,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(calls[-1][-1],'apt-cacher-ng-guests.yml')
         self.assertEqual(json.loads((d/'complete.json').read_text())['app'],'apt_cacher_ng')
 
+    def test_spot_dashboard_routes_only_to_its_guest_playbook(self):
+        root,p,d,calls,execute=self.harness(app='spot_dashboard')
+        execute()
+        self.assertEqual(calls[-1][-1], 'spot-dashboard-guests.yml')
+        groups = deploy.inventory(dict(p, vm_id=132), d)['all']['children']
+        self.assertEqual(set(groups), {'spot_dashboard_guests'})
+
     def test_native_vlan_uses_an_untagged_interface(self):
         profile = deploy.validate(dict(example(), vlan_id=0))
         self.assertEqual(profile['vlan_id'], 0)

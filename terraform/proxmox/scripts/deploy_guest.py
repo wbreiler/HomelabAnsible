@@ -22,6 +22,7 @@ APPS = {
     "gatus": ("gatus-guests.yml", "gatus_guests"),
     "librespeed": ("librespeed-guests.yml", "librespeed_guests"),
     "apt_cacher_ng": ("apt-cacher-ng-guests.yml", "apt_cacher_ng_guests"),
+    "spot_dashboard": ("spot-dashboard-guests.yml", "spot_dashboard_guests"),
 }
 
 
