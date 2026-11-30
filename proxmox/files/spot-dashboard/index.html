@@ -184,6 +184,10 @@
         lxc.running + '/' + lxc.total + ' LXCs';
     } else if (!rows.length) {
       guests.textContent = 'No visible ' + (view.ready === 'Ready' ? 'datastores' : 'pools');
+    } else if (view.id === 'pbs' && 'active_backups' in snapshot && !view.failed) {
+      const count = snapshot.active_backups;
+      guests.textContent = count === null ? 'Backup activity unavailable' :
+        count === 0 ? 'No active backups' : count + ' active backup' + (count === 1 ? '' : 's');
     }
     more.hidden = pages <= 1;
     more.textContent = 'More ' + (page + 1) + '/' + pages;

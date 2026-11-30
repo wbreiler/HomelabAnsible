@@ -8,7 +8,7 @@ PVE, PBS, and TrueNAS refresh every 30 seconds. GPU usage refreshes every
 10 seconds. Each view marks old readings as stale if its connection fails.
 
 - **PVE** shows node availability, CPU and RAM, and running VM and LXC counts.
-- **PBS** shows datastore availability and capacity in use.
+- **PBS** shows datastore availability and capacity in use. A selected datastore can show its active backup count.
 - **TrueNAS** shows pool health and capacity in use.
 - **GPU usage** shows NVIDIA GPU load, video encode and decode load, and VRAM use.
 
@@ -80,11 +80,16 @@ token format uses a colon between the token ID and secret.
 PBS_URL=https://pbs.example.lan:8007
 PBS_TOKEN=spot@pbs!dashboard:TOKEN_SECRET
 PBS_CA_FILE=/path/to/pbs-ca.pem
+PBS_DATASTORE=example-store
 ```
 
 Set `PBS_CA_FILE` if the system trust store does not trust the PBS certificate.
-The PBS screen shows datastore availability. It does not check backup age or
-restore readiness.
+Set `PBS_DATASTORE` to display a single datastore and its running backup
+count. Leave it unset to display all visible datastores. The count requires
+effective `Sys.Audit` at `/system/tasks` for the PBS token. An `Audit` ACL
+on that path with propagation disabled is sufficient when the token's user
+already has that privilege. The dashboard requests only running backup tasks
+for the selected datastore. It does not check backup age or restore readiness.
 
 For TrueNAS, set `TRUENAS_SSH` to an SSH host alias on the dashboard server.
 Configure the alias with the correct account and port. Use an already
@@ -125,8 +130,11 @@ LXC. Systemd supplies them to the dashboard service as credentials.
 Use [Webview Kiosk](https://webviewkiosk.nktnet.uk/docs/installation/) on
 LineageOS builds that disable the Android overlay permission. Set **Web
 Content → Home URL** to the dashboard URL. In **Setting Actions → Launcher**,
-select Webview Kiosk as the default Home app. Restart the Spot and confirm it
-loads the dashboard.
+select Webview Kiosk as the default Home app. In **Appearance**, set
+**Immersive Mode** to **Always On**, and set **Address Bar Mode** and
+**Floating Toolbar Mode** to **Hidden**. Tap the upper-left quadrant ten
+times to open the kiosk control panel with the toolbar hidden. Restart the
+Spot and confirm it loads the dashboard fullscreen.
 
 ### With LineageOS and Fully Kiosk Browser
 

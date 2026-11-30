@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 PAGE = Path(__file__).with_name("index.html")
@@ -134,19 +134,43 @@ class Proxmox:
             NoRedirect(), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file))
         )
 
+    def get(self, origin, path):
+        request = Request(origin + path, headers={
+            "Authorization": self.authorization,
+            "Accept": "application/json",
+        })
+        with self.http.open(request, timeout=4) as response:
+            return json.load(response)["data"]
+
     def read(self):
         for origin in self.origins:
             try:
-                request = Request(origin + self.path, headers={
-                    "Authorization": self.authorization,
-                    "Accept": "application/json",
-                })
-                with self.http.open(request, timeout=4) as response:
-                    resources = json.load(response)["data"]
-                return self.summarize_data(resources, demo=False)
+                return self.summarize_data(self.get(origin, self.path), demo=False)
             except (OSError, URLError, ValueError, KeyError, TypeError) as error:
                 print(f"Proxmox request failed for {origin}: {type(error).__name__}", flush=True)
         return None
+
+
+def read_pbs(client, datastore):
+    data = client.read()
+    if data is None or not datastore:
+        return data
+    data["storage"] = [store for store in data["storage"] if store["name"] == datastore]
+    data["active_backups"] = None
+    if not data["storage"]:
+        return data
+
+    origin = client.origins[0]
+    tasks_acl = "/system/tasks"
+    try:
+        access = client.get(origin, "/api2/json/access/permissions?" + urlencode({"path": tasks_acl}))
+        if "Sys.Audit" in access.get(tasks_acl, {}):
+            params = {"store": datastore, "typefilter": "backup", "running": "true", "limit": 0}
+            tasks = client.get(origin, "/api2/json/nodes/localhost/tasks?" + urlencode(params))
+            data["active_backups"] = sum(task["worker_type"] == "backup" for task in tasks)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"PBS backup activity request failed: {type(error).__name__}", flush=True)
+    return data
 
 
 class TrueNAS:
@@ -214,7 +238,7 @@ def configure_sources(args, parser):
     if args.demo:
         return {
             "/status": lambda: summarize(DEMO_PVE, demo=True),
-            "/status/pbs": lambda: summarize_pbs(DEMO_PBS, demo=True),
+            "/status/pbs": lambda: {**summarize_pbs(DEMO_PBS, demo=True), "active_backups": 2},
             "/status/truenas": lambda: summarize_truenas(DEMO_TRUENAS, demo=True),
             "/status/gpu": lambda: summarize_gpu(DEMO_GPU, demo=True),
         }
@@ -227,6 +251,7 @@ def configure_sources(args, parser):
 
     pbs = None
     pbs_token = os.environ.get("PBS_TOKEN")
+    pbs_datastore = os.environ.get("PBS_DATASTORE", "").strip()
     pbs_origins = https_origins(os.environ.get("PBS_URL", ""), parser)
     if bool(pbs_origins) != bool(pbs_token) or len(pbs_origins) > 1:
         parser.error("Set one PBS_URL and PBS_TOKEN together")
@@ -239,7 +264,7 @@ def configure_sources(args, parser):
     gpu_ssh = os.environ.get("GPU_SSH", "").strip()
     return {
         "/status": pve.read,
-        "/status/pbs": pbs.read if pbs else lambda: {"configured": False},
+        "/status/pbs": lambda: read_pbs(pbs, pbs_datastore) if pbs else {"configured": False},
         "/status/truenas": truenas.read if truenas else lambda: {"configured": False},
         "/status/gpu": lambda: read_gpu(gpu_ssh) if gpu_ssh else {"configured": False},
     }
