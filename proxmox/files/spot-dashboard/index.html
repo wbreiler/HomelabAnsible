@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#142632">
+<title>Proxmox status</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0b151e;
+    color: #f4ebde; font: 500 20px system-ui, sans-serif; font-variant-numeric: tabular-nums }
+  .dial { width: min(100vw, 100vh, 480px); height: min(100vw, 100vh, 480px); position: relative; border-radius: 50%;
+    background: #142632; overflow: hidden; --unit: min(1vw, 1vh, 4.8px) }
+  .dial::before { content: ""; position: absolute; inset: 12px; border: 1px solid #638090;
+    border-radius: 50%; pointer-events: none }
+  main { position: absolute; inset: 0; text-align: center }
+  h1, p { margin: 0 }
+  h1 { position: absolute; top: 12%; width: 100%; font-size: calc(5.2 * var(--unit)); font-weight: 650 }
+  #health { position: absolute; top: 21%; width: 100%; font-size: calc(10.8 * var(--unit)); font-weight: 730;
+    letter-spacing: -.035em; line-height: 1.12 }
+  #health[data-state="ok"] { color: #aedbbd }
+  #health[data-state="warn"] { color: #ffd085 }
+  #status { position: absolute; top: 35%; left: 14%; width: 72%; font-size: calc(4.7 * var(--unit)); color: #c5d5d9 }
+  #nodes { position: absolute; top: 45%; left: 13%; width: 74%; height: 27%;
+    display: grid; align-content: center; grid-auto-rows: calc(8.1 * var(--unit)) }
+  .row { display: grid; grid-template-columns: minmax(0, 1.8fr) 1fr 1fr; gap: .35em;
+    align-items: center; border-bottom: 1px solid #47616d; font-size: calc(4.7 * var(--unit)) }
+  .row[role="row"]:first-child { color: #bfd0d8; font-size: calc(3.8 * var(--unit)) }
+  .row > :first-child { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .row > :nth-child(n+2) { text-align: right }
+  .offline { color: #ffd085 }
+  #guests { position: absolute; top: 76%; width: 100%; font-size: calc(4.7 * var(--unit)) }
+  #footer { position: absolute; top: 83%; left: 19%; width: 62%; font-size: calc(3.8 * var(--unit)); color: #bfd0d8 }
+  button { background: #294552; color: #f4ebde; border: 1px solid #638090; border-radius: 20px;
+    font: inherit; min-height: calc(9 * var(--unit)); padding: .25em .8em; margin-top: calc(-1 * var(--unit)); cursor: pointer }
+  button:focus-visible { outline: 2px solid #f4ebde; outline-offset: 2px }
+</style>
+<div class="dial">
+  <main aria-label="Proxmox cluster status">
+    <h1>Proxmox</h1>
+    <p id="health">Connecting</p>
+    <p id="status" role="status"></p>
+    <div id="nodes" role="table" aria-label="Node resource usage"></div>
+    <p id="guests"></p>
+    <div id="footer"><button id="more" type="button" hidden></button></div>
+  </main>
+</div>
+<script>
+  const health = document.querySelector('#health');
+  const statusLine = document.querySelector('#status');
+  const nodes = document.querySelector('#nodes');
+  const guests = document.querySelector('#guests');
+  const more = document.querySelector('#more');
+  const perPage = 2;
+  let snapshot;
+  let page = 0;
+
+  function addRow(values, header = false, offline = false) {
+    const row = document.createElement('div');
+    row.className = offline ? 'row offline' : 'row';
+    row.setAttribute('role', 'row');
+    values.forEach(value => {
+      const cell = document.createElement('span');
+      cell.setAttribute('role', header ? 'columnheader' : 'cell');
+      cell.textContent = value;
+      if (!header) cell.title = value;
+      row.append(cell);
+    });
+    nodes.append(row);
+  }
+
+  function render() {
+    const pages = Math.ceil(snapshot.nodes.length / perPage);
+    page %= pages;
+    nodes.textContent = '';
+    addRow(['Node', 'CPU', 'RAM'], true);
+    snapshot.nodes.slice(page * perPage, (page + 1) * perPage).forEach(node => {
+      const format = value => value === null ? '–' : value + '%';
+      addRow([node.name, node.online ? format(node.cpu) : 'Down', format(node.memory)], false, !node.online);
+    });
+    guests.textContent = snapshot.guests.qemu.running + '/' + snapshot.guests.qemu.total + ' VMs  ·  ' +
+      snapshot.guests.lxc.running + '/' + snapshot.guests.lxc.total + ' LXCs';
+    more.hidden = pages <= 1;
+    more.textContent = 'Nodes ' + (page + 1) + '/' + pages + ' ›';
+  }
+
+  more.addEventListener('click', () => {
+    page += 1;
+    render();
+  });
+
+  async function refresh() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch('/status', {cache: 'no-store', signal: controller.signal});
+      if (!response.ok) throw new Error('Status unavailable');
+      snapshot = await response.json();
+      const online = snapshot.nodes.filter(node => node.online).length;
+      health.textContent = online + ' / ' + snapshot.nodes.length;
+      health.dataset.state = online === snapshot.nodes.length ? 'ok' : 'warn';
+      statusLine.textContent = snapshot.demo ? 'Sample data' : 'Nodes online';
+      render();
+    } catch {
+      health.textContent = snapshot ? 'Data stale' : 'Unavailable';
+      health.dataset.state = 'warn';
+      statusLine.textContent = snapshot ? 'Last reading · retrying' : 'Retrying Proxmox';
+    } finally {
+      clearTimeout(timeout);
+      setTimeout(refresh, 30000);
+    }
+  }
+  refresh();
+</script>
+</html>

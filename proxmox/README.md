@@ -296,6 +296,8 @@ pvecm nodes
 
 ### Monitoring
 
+For a round, read-only kiosk that opens on Spot startup, see the [Echo Spot dashboard](files/spot-dashboard/README.md).
+
 Four opt-in roles cover complementary monitoring concerns:
 
 - **`healthcheck_reminder`** (`healthcheck_reminder_enabled: true`) — no new service. Installs a systemd timer on the cluster master node only (checks are cluster-wide via `pvesh get /cluster/resources`, so running it on both nodes would duplicate alerts). Every 5 minutes by default, it flags any Proxmox node that isn't `online` and any LXC/VM that isn't `running` (skip intentionally-stopped guests via `healthcheck_reminder_skip_vmids`), and sends a Discord alert. Re-notifies immediately if the set of down items changes, otherwise backs off for `healthcheck_reminder_repeat_after_minutes` (default 30) so an ongoing outage doesn't spam.
