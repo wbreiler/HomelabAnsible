@@ -1,0 +1,138 @@
+---
+- name: Configure the Spot dashboard on an existing Terraform guest
+  hosts: spot_dashboard_guests
+  become: true
+  gather_facts: false
+  vars:
+    spot_dashboard_port: 8765
+    spot_dashboard_demo: false
+    spot_dashboard_mode_arg: "{{ ' --demo' if spot_dashboard_demo | bool else '' }}"
+    spot_dashboard_environment: ""
+  pre_tasks:
+    - name: Wait for the Terraform guest
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+        connect_timeout: 10
+
+    - name: Gather guest facts
+      ansible.builtin.setup:
+
+    - name: Verify the guest and its dashboard configuration
+      ansible.builtin.assert:
+        that:
+          - terraform_guest_name is defined
+          - ansible_facts.hostname == terraform_guest_name
+          - ansible_facts.os_family == 'Debian'
+          - spot_dashboard_demo | bool or spot_dashboard_environment | length > 0
+
+  tasks:
+    - name: Install Python and system certificate trust
+      ansible.builtin.apt:
+        name:
+          - python3
+          - ca-certificates
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the application directory
+      ansible.builtin.file:
+        path: /opt/spot-dashboard
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copy the dashboard application
+      ansible.builtin.copy:
+        src: "files/spot-dashboard/{{ item }}"
+        dest: "/opt/spot-dashboard/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - server.py
+        - index.html
+      notify: Restart Spot dashboard
+
+    - name: Install the dashboard trust bundle
+      ansible.builtin.copy:
+        content: "{{ spot_dashboard_ca_bundle }}"
+        dest: /opt/spot-dashboard/trust.pem
+        owner: root
+        group: root
+        mode: '0644'
+      when: spot_dashboard_ca_bundle is defined
+      notify: Restart Spot dashboard
+
+    - name: Resolve the PBS certificate name on this guest
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^.* # spot-dashboard-pbs$'
+        line: "{{ spot_dashboard_pbs_host_entry }} # spot-dashboard-pbs"
+      when: spot_dashboard_pbs_host_entry is defined
+      notify: Restart Spot dashboard
+
+    - name: Install the private dashboard environment
+      ansible.builtin.copy:
+        content: "{{ spot_dashboard_environment }}"
+        dest: /etc/spot-dashboard.env
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      diff: false
+      notify: Restart Spot dashboard
+
+    - name: Install the dashboard systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/spot-dashboard.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Echo Spot homelab dashboard
+          After=network.target
+
+          [Service]
+          DynamicUser=yes
+          EnvironmentFile=/etc/spot-dashboard.env
+          ExecStart=/usr/bin/python3 /opt/spot-dashboard/server.py --bind 0.0.0.0 --port {{ spot_dashboard_port | int }}{{ spot_dashboard_mode_arg }}
+          Restart=on-failure
+          RestartSec=3
+          PrivateTmp=yes
+          ProtectSystem=strict
+          ProtectHome=yes
+          NoNewPrivileges=yes
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart Spot dashboard
+
+    - name: Start the dashboard service at guest boot
+      ansible.builtin.systemd_service:
+        name: spot-dashboard.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Apply pending dashboard service changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify the dashboard page is served on loopback
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ spot_dashboard_port | int }}/"
+        status_code: 200
+        return_content: true
+      register: spot_dashboard_health
+      retries: 5
+      delay: 3
+      until: spot_dashboard_health.status == 200 and 'Homelab status' in spot_dashboard_health.content
+
+  handlers:
+    - name: Restart Spot dashboard
+      ansible.builtin.systemd_service:
+        name: spot-dashboard.service
+        daemon_reload: true
+        state: restarted

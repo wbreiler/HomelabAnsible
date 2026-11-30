@@ -23,6 +23,25 @@ python3 server.py --demo
 
 ## Connect to Proxmox VE
 
+### Host the dashboard in an LXC
+
+Use the [Terraform guest workflow](../../../terraform/README.md#create-a-guest-and-install-its-application)
+with a Debian LXC profile and `"app": "spot_dashboard"`. The workflow
+configures the existing guest with `proxmox/spot-dashboard-guests.yml`. The
+systemd service starts at guest boot and serves port 8765 on the LAN.
+
+In the private application variables, use `spot_dashboard_demo: true` for
+sample data. For live PVE and PBS data, use `spot_dashboard_environment` for
+the variables below. Use `spot_dashboard_ca_bundle` for any private CA
+certificates and point the CA variables to `/opt/spot-dashboard/trust.pem`.
+If the guest cannot resolve the hostname in the PBS certificate, set
+`spot_dashboard_pbs_host_entry` to the address and that hostname.
+Keep an SSH collector on a host with an already authorized connection, or
+arrange dedicated access, before enabling TrueNAS and GPU collectors on a
+new guest.
+
+### Configure the read-only API
+
 Run the dashboard on an existing LAN host with Python 3. Place the
 dashboard behind an access restriction for the kiosk or use a trusted
 LAN. Anyone who can reach the dashboard URL can see the summary.
@@ -88,6 +107,14 @@ means the driver did not provide that metric. A zero means the driver
 reported no load for that sample.
 
 ## Open at startup on the Spot
+
+### With LineageOS and Webview Kiosk
+
+Use [Webview Kiosk](https://webviewkiosk.nktnet.uk/docs/installation/) on
+LineageOS builds that disable the Android overlay permission. Set **Web
+Content → Home URL** to the dashboard URL. In **Setting Actions → Launcher**,
+select Webview Kiosk as the default Home app. Restart the Spot and confirm it
+loads the dashboard.
 
 ### With LineageOS and Fully Kiosk Browser
 
