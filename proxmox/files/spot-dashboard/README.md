@@ -2,7 +2,8 @@
 
 This page fits the 480 × 480 round screen on the first-generation Echo Spot
 (`VN94DQ`, `rook`). It rotates through Proxmox VE, Proxmox Backup Server,
-and TrueNAS, in that order, every 10 seconds. Tap **Next** to advance now.
+and TrueNAS, in that order, every 10 seconds. Tap the next service name
+to advance now.
 Each view refreshes independently every 30 seconds and marks old readings as
 stale if it loses the connection.
 

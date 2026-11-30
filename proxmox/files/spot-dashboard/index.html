@@ -2,67 +2,83 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#142632">
+<meta name="theme-color" content="#211b20">
 <title>Homelab status</title>
 <style>
   * { box-sizing: border-box }
-  body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0b151e;
-    color: #f4ebde; font: 500 20px system-ui, sans-serif; font-variant-numeric: tabular-nums }
-  .dial { width: min(100vw, 100vh, 480px); height: min(100vw, 100vh, 480px); position: relative; border-radius: 50%;
-    background: #142632; overflow: hidden; --unit: min(1vw, 1vh, 4.8px) }
-  .dial::before { content: ""; position: absolute; inset: 12px; border: 1px solid #638090;
-    border-radius: 50%; pointer-events: none }
+  body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0d0c0e;
+    color: #fcf4ea; font: 500 20px system-ui, sans-serif; font-variant-numeric: tabular-nums }
+  .dial { --unit: min(1vw, 1vh, 4.8px); --face: #211b20; --muted: #d6c5bc;
+    --track: #57464b; --accent: #ffd19a; --alert: #ffab9a;
+    width: min(100vw, 100vh, 480px); height: min(100vw, 100vh, 480px);
+    position: relative; border-radius: 50%; background: var(--face); overflow: hidden }
+  .dial[data-service="pbs"] { --accent: #b9d5ff }
+  .dial[data-service="truenas"] { --accent: #ace5d3 }
+  .rim { --sweep: 0deg; position: absolute; inset: 3%; border-radius: 50%;
+    background: conic-gradient(from 300deg, var(--accent) 0 var(--sweep),
+      var(--track) var(--sweep) 120deg, transparent 120deg); pointer-events: none }
+  .rim::after { content: ""; position: absolute; inset: calc(1.25 * var(--unit));
+    border-radius: inherit; background: var(--face) }
+  .dial[data-health="warn"] .rim { --accent: var(--alert) }
   main { position: absolute; inset: 0; text-align: center }
-  h1, p { margin: 0 }
-  h1 { position: absolute; top: 12%; width: 100%; font-size: calc(5.2 * var(--unit)); font-weight: 650 }
-  #health { position: absolute; top: 21%; width: 100%; font-size: calc(10.8 * var(--unit)); font-weight: 730;
-    letter-spacing: -.035em; line-height: 1.12 }
-  #health[data-state="ok"] { color: #aedbbd }
-  #health[data-state="warn"] { color: #ffd085 }
-  #status { position: absolute; top: 35%; left: 14%; width: 72%; font-size: calc(4.7 * var(--unit)); color: #c5d5d9 }
-  #nodes { position: absolute; top: 45%; left: 13%; width: 74%; height: 27%;
-    display: grid; align-content: center; grid-auto-rows: calc(8.1 * var(--unit)) }
-  .row { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.25fr) minmax(0, .8fr); gap: .35em;
-    align-items: center; border-bottom: 1px solid #47616d; font-size: calc(4.7 * var(--unit)) }
-  .row[role="row"]:first-child { color: #bfd0d8; font-size: calc(3.8 * var(--unit)) }
-  .row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .row > :first-child { text-align: left }
-  .row > :nth-child(n+2) { text-align: right }
-  .offline { color: #ffd085 }
-  #guests { position: absolute; top: 76%; width: 100%; font-size: calc(4.7 * var(--unit)) }
-  #footer { position: absolute; top: 83%; left: 19%; width: 62%; font-size: calc(3.8 * var(--unit));
-    display: flex; justify-content: center; gap: .55em; color: #bfd0d8 }
-  button[hidden] { display: none }
-  button { background: #294552; color: #f4ebde; border: 1px solid #638090; border-radius: 20px;
-    font: inherit; min-height: calc(9 * var(--unit)); padding: .25em .8em; margin-top: calc(-1 * var(--unit)); cursor: pointer }
-  button:focus-visible { outline: 2px solid #f4ebde; outline-offset: 2px }
+  h1, p, h2, dl, dd { margin: 0 }
+  h1 { position: absolute; top: 17%; left: 12%; width: 76%;
+    font-size: calc(7.8 * var(--unit)); font-weight: 710; letter-spacing: -.045em; line-height: 1.08 }
+  #status { position: absolute; top: 28%; left: 12%; width: 76%;
+    color: var(--accent); font-size: calc(4.5 * var(--unit)); font-weight: 620 }
+  .dial[data-health="warn"] #status { color: var(--alert) }
+  #resources { position: absolute; top: 41%; left: 12%; width: 76%; display: flex; justify-content: center }
+  .resource { flex: 1 1 50%; min-width: 0; max-width: 58%; padding: 0 calc(2.5 * var(--unit)) }
+  .resource + .resource { border-left: 1px solid var(--track) }
+  .resource h2 { font-size: calc(4.7 * var(--unit)); font-weight: 640;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .metrics { display: flex; justify-content: center; gap: calc(3 * var(--unit)); margin-top: calc(1.25 * var(--unit)) }
+  .metric { display: flex; flex-direction: column-reverse; min-width: 0 }
+  .metric dt, .resource-state { color: var(--muted); font-size: calc(3.6 * var(--unit)) }
+  .metric dd { font-size: calc(6.7 * var(--unit)); font-weight: 690; line-height: 1.12; letter-spacing: -.05em }
+  .metric dd span { font-size: .54em; font-weight: 550; letter-spacing: 0; margin-left: .08em }
+  .resource-state { margin-top: calc(.5 * var(--unit)) }
+  .resource[data-alert="true"] .resource-state { color: var(--alert) }
+  #details { position: absolute; top: 69%; left: 15%; width: 70%;
+    font-size: calc(4.2 * var(--unit)); line-height: 1.25; color: var(--muted) }
+  #demo:not([hidden]) { display: block; font-size: calc(3.35 * var(--unit)); margin-top: calc(.4 * var(--unit)) }
+  #footer { position: absolute; top: 82%; left: 19%; width: 62%; display: flex;
+    justify-content: center; gap: calc(1.5 * var(--unit)); font-size: calc(3.9 * var(--unit)) }
+  button { background: #392f32; color: #fcf4ea; border: 1px solid var(--track); border-radius: 999px;
+    font: inherit; min-height: calc(9.2 * var(--unit)); padding: .3em .8em; cursor: pointer }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 </style>
 <div class="dial">
+  <div class="rim" aria-hidden="true"></div>
   <main aria-label="Homelab status">
     <h1 id="source">Proxmox VE</h1>
-    <p id="health">Connecting</p>
-    <p id="status" role="status"></p>
-    <div id="nodes" role="table" aria-label="Node resource usage"></div>
-    <p id="guests"></p>
+    <p id="status" role="status">Connecting</p>
+    <div id="resources"></div>
+    <div id="details">
+      <p id="guests"></p>
+      <small id="demo" hidden>Sample data</small>
+    </div>
     <div id="footer">
       <button id="more" type="button" hidden></button>
-      <button id="next" type="button" aria-label="Next status screen">Next ›</button>
+      <button id="next" type="button">Next ›</button>
     </div>
   </main>
 </div>
 <script>
   const views = [
-    {title: 'Proxmox VE', path: '/status', headings: ['Node', 'CPU', 'RAM'], state: 'Nodes online'},
-    {title: 'Proxmox Backup', path: '/status/pbs', headings: ['Datastore', 'Status', 'Used'],
-      state: 'Datastores ready', ready: 'Ready'},
-    {title: 'TrueNAS', path: '/status/truenas', headings: ['Pool', 'Status', 'Used'],
-      state: 'Pools online', ready: 'Online'},
+    {id: 'pve', title: 'Proxmox VE', short: 'PVE', path: '/status', state: 'nodes online'},
+    {id: 'pbs', title: 'Proxmox Backup', short: 'PBS', path: '/status/pbs',
+      state: 'stores ready', ready: 'Ready'},
+    {id: 'truenas', title: 'TrueNAS', short: 'TrueNAS', path: '/status/truenas',
+      state: 'pools online', ready: 'Online'},
   ];
+  const dial = document.querySelector('.dial');
+  const rim = document.querySelector('.rim');
   const source = document.querySelector('#source');
-  const health = document.querySelector('#health');
   const statusLine = document.querySelector('#status');
-  const nodes = document.querySelector('#nodes');
+  const resources = document.querySelector('#resources');
   const guests = document.querySelector('#guests');
+  const demo = document.querySelector('#demo');
   const more = document.querySelector('#more');
   const next = document.querySelector('#next');
   const perPage = 2;
@@ -71,55 +87,64 @@
   let page = 0;
   let rotation;
 
-  function addRow(values, header = false, offline = false) {
-    const row = document.createElement('div');
-    row.className = offline ? 'row offline' : 'row';
-    row.setAttribute('role', 'row');
-    values.forEach(value => {
-      const cell = document.createElement('span');
-      cell.setAttribute('role', header ? 'columnheader' : 'cell');
-      cell.textContent = value;
-      if (!header) cell.title = value;
-      row.append(cell);
-    });
-    nodes.append(row);
+  function element(tag, value, className) {
+    const item = document.createElement(tag);
+    item.textContent = value;
+    item.className = className;
+    return item;
   }
 
-  function format(value) {
-    return value === null ? '–' : value + '%';
+  function addResource(item, storage) {
+    const column = element('section', '', 'resource');
+    const name = element('h2', item.name, '');
+    name.title = item.name;
+    column.append(name);
+    const metrics = element('dl', '', 'metrics');
+    const values = storage ? [['Used', item.used]] : [['CPU', item.cpu], ['RAM', item.memory]];
+    values.forEach(([label, value]) => {
+      const metric = element('div', '', 'metric');
+      const reading = element('dd', value === null ? '–' : value, '');
+      if (value !== null) reading.append(element('span', '%', ''));
+      metric.append(element('dt', label, ''), reading);
+      metrics.append(metric);
+    });
+    column.append(metrics);
+    if (storage || !item.online) {
+      column.dataset.alert = storage ? item.state !== storage : true;
+      column.append(element('p', storage ? item.state : 'Offline', 'resource-state'));
+    }
+    resources.append(column);
   }
 
   function render() {
     const view = views[current];
     const snapshot = view.snapshot;
+    const upcoming = views[(current + 1) % views.length];
+    dial.dataset.service = view.id;
     source.textContent = view.title;
-    nodes.textContent = '';
-    nodes.setAttribute('aria-label', view.title + ' resources');
+    next.textContent = upcoming.short + ' ›';
+    next.setAttribute('aria-label', 'Next screen: ' + upcoming.title);
+    resources.textContent = '';
     guests.textContent = '';
+    demo.hidden = !snapshot || !snapshot.demo;
     more.hidden = true;
     if (!snapshot || snapshot.configured === false) {
-      health.textContent = view.failed ? 'Unavailable' : snapshot ? 'Setup needed' : 'Connecting';
-      health.dataset.state = view.failed ? 'warn' : '';
-      statusLine.textContent = view.failed ? 'Retrying connection' : '';
+      dial.dataset.health = view.failed ? 'warn' : '';
+      rim.style.setProperty('--sweep', '0deg');
+      statusLine.textContent = view.failed ? 'Unavailable · retrying' : snapshot ? 'Setup needed' : 'Connecting';
       return;
     }
 
     const rows = view.ready ? snapshot.storage : snapshot.nodes;
-    const ready = item => view.ready ? item.state === view.ready : item.online;
-    const online = rows.filter(ready).length;
-    health.textContent = view.failed ? 'Data stale' : online + ' / ' + rows.length;
-    health.dataset.state = !view.failed && rows.length && online === rows.length ? 'ok' : 'warn';
-    statusLine.textContent = view.failed ? 'Last reading · retrying' :
-      snapshot.demo ? 'Sample data' : view.state;
+    const online = rows.filter(item => view.ready ? item.state === view.ready : item.online).length;
+    dial.dataset.health = view.failed || !rows.length || online < rows.length ? 'warn' : 'ok';
+    const sweep = rows.length && !view.failed ? 120 * online / rows.length : 0;
+    rim.style.setProperty('--sweep', sweep + 'deg');
+    statusLine.textContent = view.failed ? 'Data stale · retrying' : online + ' of ' + rows.length + ' ' + view.state;
 
-    if (rows.length) addRow(view.headings, true);
     const pages = Math.max(1, Math.ceil(rows.length / perPage));
     page %= pages;
-    rows.slice(page * perPage, (page + 1) * perPage).forEach(item => {
-      const values = view.ready ? [item.name, item.state, format(item.used)] :
-        [item.name, item.online ? format(item.cpu) : 'Down', format(item.memory)];
-      addRow(values, false, !ready(item));
-    });
+    rows.slice(page * perPage, (page + 1) * perPage).forEach(item => addResource(item, view.ready));
     if (snapshot.guests) {
       const {qemu, lxc} = snapshot.guests;
       guests.textContent = qemu.running + '/' + qemu.total + ' VMs  ·  ' +
@@ -128,7 +153,8 @@
       guests.textContent = 'No visible ' + (view.ready === 'Ready' ? 'datastores' : 'pools');
     }
     more.hidden = pages <= 1;
-    more.textContent = 'Rows ' + (page + 1) + '/' + pages + ' ›';
+    more.textContent = 'More ' + (page + 1) + '/' + pages;
+    more.setAttribute('aria-label', 'More resources, page ' + (page + 1) + ' of ' + pages);
   }
 
   function advance() {
