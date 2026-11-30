@@ -45,6 +45,13 @@ class StorageStatusTests(unittest.TestCase):
         self.assertEqual(sources["/status/truenas"](), {"configured": False})
         self.assertEqual(sources["/status/gpu"](), {"configured": False})
 
+    @patch.dict(os.environ, {"SPOT_DASHBOARD_SSH_CONFIG": "/opt/spot-dashboard/ssh_config"})
+    @patch("server.subprocess.run")
+    def test_collector_can_use_its_own_ssh_config(self, run):
+        run.return_value.stdout = b"NVIDIA RTX 5050, 1, 2, 3, 4, 100"
+        self.assertEqual(read_gpu("nas-gpu")["devices"][0]["decode"], 3)
+        self.assertEqual(run.call_args.args[0][:3], ["ssh", "-F", "/opt/spot-dashboard/ssh_config"])
+
     @patch("server.subprocess.run")
     def test_gpu_keeps_idle_distinct_from_unsupported_and_reads_each_card(self, run):
         run.return_value.stdout = (

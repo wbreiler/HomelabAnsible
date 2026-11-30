@@ -36,9 +36,8 @@ the variables below. Use `spot_dashboard_ca_bundle` for any private CA
 certificates and point the CA variables to `/opt/spot-dashboard/trust.pem`.
 If the guest cannot resolve the hostname in the PBS certificate, set
 `spot_dashboard_pbs_host_entry` to the address and that hostname.
-Keep an SSH collector on a host with an already authorized connection, or
-arrange dedicated access, before enabling TrueNAS and GPU collectors on a
-new guest.
+For dedicated TrueNAS and GPU access, use the [TrueNAS monitoring account
+playbook](../../../truenas/README.md#echo-spot-monitoring-account).
 
 ### Configure the read-only API
 
@@ -105,6 +104,19 @@ readings show combined activity from Plex, Tdarr, and any other processes on
 that GPU. The view cannot identify which app produced the load. An em dash
 means the driver did not provide that metric. A zero means the driver
 reported no load for that sample.
+
+### Dedicated SSH access from the LXC
+
+Set `spot_dashboard_nas_ssh` in the protected guest variables. Set its
+`host` and `port` to the TrueNAS SSH endpoint. Set `host_key` to the
+Ed25519 host public key obtained through a trusted connection. Apply the
+guest playbook to generate `nas-pool.pub` and `nas-gpu.pub` under
+`/etc/spot-dashboard-ssh` in the guest.
+
+Pass those public keys to the TrueNAS access playbook. Then set
+`TRUENAS_SSH=nas-pool` and `GPU_SSH=nas-gpu` in the private dashboard
+environment and reapply the guest playbook. The private keys stay inside the
+LXC. Systemd supplies them to the dashboard service as credentials.
 
 ## Open at startup on the Spot
 

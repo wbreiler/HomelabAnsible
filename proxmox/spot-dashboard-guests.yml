@@ -28,9 +28,7 @@
   tasks:
     - name: Install Python and system certificate trust
       ansible.builtin.apt:
-        name:
-          - python3
-          - ca-certificates
+        name: "{{ ['python3', 'ca-certificates'] + (['openssh-client'] if spot_dashboard_nas_ssh is defined else []) }}"
         state: present
         update_cache: true
         cache_valid_time: 3600
@@ -53,6 +51,57 @@
       loop:
         - server.py
         - index.html
+      notify: Restart Spot dashboard
+
+    - name: Create the dedicated collector credentials directory
+      ansible.builtin.file:
+        path: /etc/spot-dashboard-ssh
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      when: spot_dashboard_nas_ssh is defined
+
+    - name: Generate two private keys in this guest
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, '', -f, "/etc/spot-dashboard-ssh/{{ item }}"]
+        creates: "/etc/spot-dashboard-ssh/{{ item }}"
+      loop: [nas-pool, nas-gpu]
+      when: spot_dashboard_nas_ssh is defined
+      notify: Restart Spot dashboard
+
+    - name: Pin the collector SSH host key
+      ansible.builtin.copy:
+        dest: /opt/spot-dashboard/ssh_known_hosts
+        owner: root
+        group: root
+        mode: '0644'
+        content: "[{{ spot_dashboard_nas_ssh.host }}]:{{ spot_dashboard_nas_ssh.port }} {{ spot_dashboard_nas_ssh.host_key }}\n"
+      when: spot_dashboard_nas_ssh is defined
+      notify: Restart Spot dashboard
+
+    - name: Configure the read-only collector SSH destinations
+      ansible.builtin.copy:
+        dest: /opt/spot-dashboard/ssh_config
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          Host nas-pool
+            IdentityFile /run/credentials/spot-dashboard.service/nas-pool
+          Host nas-gpu
+            IdentityFile /run/credentials/spot-dashboard.service/nas-gpu
+          Host nas-pool nas-gpu
+            HostName {{ spot_dashboard_nas_ssh.host }}
+            Port {{ spot_dashboard_nas_ssh.port }}
+            User spot_dashboard
+            UserKnownHostsFile /opt/spot-dashboard/ssh_known_hosts
+            GlobalKnownHostsFile /dev/null
+            IdentityAgent none
+            IdentitiesOnly yes
+            PasswordAuthentication no
+            KbdInteractiveAuthentication no
+      when: spot_dashboard_nas_ssh is defined
       notify: Restart Spot dashboard
 
     - name: Install the dashboard trust bundle
@@ -98,6 +147,11 @@
           [Service]
           DynamicUser=yes
           EnvironmentFile=/etc/spot-dashboard.env
+          {% if spot_dashboard_nas_ssh is defined %}
+          Environment=SPOT_DASHBOARD_SSH_CONFIG=/opt/spot-dashboard/ssh_config
+          LoadCredential=nas-pool:/etc/spot-dashboard-ssh/nas-pool
+          LoadCredential=nas-gpu:/etc/spot-dashboard-ssh/nas-gpu
+          {% endif %}
           ExecStart=/usr/bin/python3 /opt/spot-dashboard/server.py --bind 0.0.0.0 --port {{ spot_dashboard_port | int }}{{ spot_dashboard_mode_arg }}
           Restart=on-failure
           RestartSec=3

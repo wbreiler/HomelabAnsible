@@ -107,8 +107,10 @@ def summarize_gpu(output, demo):
 
 
 def ssh_read(destination, command):
+    config = os.environ.get("SPOT_DASHBOARD_SSH_CONFIG")
+    config_args = ["-F", config] if config else []
     result = subprocess.run(
-        ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        ["ssh", *config_args, "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
          "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
          "-o", "ForwardX11=no", "-o", "ConnectTimeout=4",
          "--", destination, command],
