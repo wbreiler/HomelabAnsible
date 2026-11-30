@@ -30,6 +30,21 @@ for storage, Docker socket permissions, backup, and verification requirements.
 self-checks. The Docker socket remains privileged. Read the
 [permission and deployment guide](../proxmox/docs/app-observer.md) before use.
 
+## Echo Spot monitoring account
+
+`playbooks/spot-dashboard-access.yml` creates a dedicated account for
+pool health and NVIDIA utilization. Each public key accepts connections
+from the dashboard LXC only. One key runs `midclt call pool.query` through
+an exact sudo rule. The other key runs a fixed `nvidia-smi` query as the
+unprivileged account. OpenSSH disables interactive shells, forwarding,
+and other commands for both keys.
+
+Back up the TrueNAS configuration first. Provide `spot_dashboard_access`
+in a protected extra-vars file with `source`, an existing `home_parent`,
+`pool_key`, and `gpu_key`. Run the access playbook with `--check`, then
+apply with `truenas_allow_changes=true`. The account gets a private home
+directory under `home_parent`. See the [dashboard guest setup](../proxmox/files/spot-dashboard/README.md#dedicated-ssh-access-from-the-lxc).
+
 ## Target
 
 | Setting | Value |

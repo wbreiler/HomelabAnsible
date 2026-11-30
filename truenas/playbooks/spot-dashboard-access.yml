@@ -1,0 +1,24 @@
+---
+- name: Configure dedicated TrueNAS reads for the Spot dashboard
+  hosts: truenas
+  gather_facts: false
+  vars:
+    truenas_allow_changes: false
+  tasks:
+    - name: Require the approved account setup and a single TrueNAS target
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_check_mode or truenas_allow_changes | bool
+
+    - name: Configure the source-restricted pool and GPU keys
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('file', playbook_dir + '/../files/spot-dashboard-access.py') }}"
+        stdin: "{{ spot_dashboard_access | combine({'check': ansible_check_mode}) | to_json }}"
+      check_mode: false
+      register: spot_dashboard_access_result
+      changed_when: (spot_dashboard_access_result.stdout | from_json).changed
+      no_log: true

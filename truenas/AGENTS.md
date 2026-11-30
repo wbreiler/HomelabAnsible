@@ -104,6 +104,11 @@ edits to the appliance filesystem or database.
   expose Docker operations or app credentials to the model. See
   [application observations](../proxmox/docs/app-observer.md).
 
+- `playbooks/spot-dashboard-access.yml` owns only the dedicated dashboard
+  account. Keep the two forced commands, source restriction, and exact sudo
+  permission for the pool query. Use the protected backup and check-mode
+  procedure in the [monitoring account guide](README.md#echo-spot-monitoring-account).
+
 For Zipline clips, export only the opt-in `Shared` directory read-only to the cluster nodes. Keep its containing SMB share out of the publisher. See [the publishing guide](../proxmox/docs/zipline.md#publish-a-clip-from-the-nas).
 
 ## Validation
