@@ -23,7 +23,6 @@ DEMO_PVE = [
 DEMO_PBS = [{"store": "mneme", "used": 62, "total": 100}]
 DEMO_TRUENAS = [
     {"name": "gaia", "status": "ONLINE", "healthy": True, "allocated": 71, "size": 100},
-    {"name": "apps", "status": "ONLINE", "healthy": True, "allocated": 37, "size": 100},
 ]
 
 
