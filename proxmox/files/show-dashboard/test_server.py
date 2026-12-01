@@ -1,12 +1,46 @@
 import unittest
 from datetime import datetime
-from unittest.mock import patch
+from importlib.util import find_spec
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
+from live import icloud_events
 from server import HomeAssistant, agenda
 
 
 class DashboardTests(unittest.TestCase):
+    @unittest.skipUnless(find_spec("caldav"), "requires python3-caldav")
+    def test_icloud_reads_the_selected_calendar_and_formats_events(self):
+        from icalendar import Calendar
+
+        now = datetime(2026, 7, 8, 10, tzinfo=ZoneInfo("America/Chicago"))
+        payload = Calendar.from_ical(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+            "BEGIN:VEVENT\r\nUID:day\r\nDTSTART;VALUE=DATE:20260708\r\n"
+            "SUMMARY:All day\r\nDESCRIPTION:Private details\r\nEND:VEVENT\r\n"
+            "BEGIN:VEVENT\r\nUID:timed\r\nDTSTART:20260709T123000Z\r\n"
+            "DURATION:PT1H\r\nSUMMARY:Next\r\nEND:VEVENT\r\n"
+            "BEGIN:VEVENT\r\nUID:cancelled\r\nDTSTART:20260708T140000Z\r\n"
+            "STATUS:CANCELLED\r\nSUMMARY:Cancelled\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        with patch("caldav.DAVClient") as factory:
+            client = factory.return_value.__enter__.return_value
+            other, selected = Mock(), Mock()
+            client.principal.return_value.calendars.return_value = [other, selected]
+            other.get_display_name.return_value = "Other"
+            selected.get_display_name.return_value = "Personal"
+            selected.search.return_value = [SimpleNamespace(icalendar_instance=payload)]
+
+            result = icloud_events(now, "test@example.com", "example", "Personal")
+
+        other.search.assert_not_called()
+        self.assertTrue(selected.search.call_args.kwargs["expand"])
+        self.assertEqual([event["title"] for event in result["today"]], ["All day"])
+        self.assertTrue(result["today"][0]["all_day"])
+        self.assertEqual(result["next"]["start"], "2026-07-09T07:30:00-05:00")
+        self.assertNotIn("Private details", repr(result))
+
     def test_agenda_handles_exclusive_all_day_end_and_local_midnight(self):
         now = datetime(2026, 7, 8, 10, tzinfo=ZoneInfo("America/Chicago"))
         events = [

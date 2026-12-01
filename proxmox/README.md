@@ -298,7 +298,7 @@ pvecm nodes
 
 The [Echo Spot dashboard](files/spot-dashboard/README.md) can run in a dedicated LXC and rotates through PVE, PBS, TrueNAS, and NVIDIA GPU usage.
 
-The [Echo Show desk dashboard](files/show-dashboard/README.md) displays weather, the moon phase, and an iCloud agenda through Home Assistant.
+The [Echo Show desk dashboard](files/show-dashboard/README.md) displays Gallatin weather, the moon phase, and an iCloud agenda on an existing Debian guest.
 
 Four opt-in roles cover complementary monitoring concerns:
 

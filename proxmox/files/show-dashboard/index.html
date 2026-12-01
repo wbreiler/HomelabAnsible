@@ -206,6 +206,7 @@
     set('phase', phase[1]);
 
     const weather = data.weather;
+    set('weather-title', weather && weather.location ? 'Weather · ' + weather.location : 'Weather');
     const condition = weather && conditions[weather.condition];
     element('reading').hidden = !weather;
     set('temperature', weather && weather.temperature != null ? Math.round(weather.temperature) : '—');

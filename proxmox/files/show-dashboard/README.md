@@ -15,35 +15,46 @@ python3 proxmox/files/show-dashboard/server.py --demo
 Open <http://127.0.0.1:8766/>. The preview uses sample events and requires no
 credentials. Set `SHOW_TIMEZONE` to change the preview time zone.
 
-## Connect live data
+## Install on a Debian 13 LXC
 
-This version uses an existing Home Assistant instance. Add
-[CalDAV](https://www.home-assistant.io/integrations/caldav/) with
-`https://caldav.icloud.com/`, your Apple Account address, and an
-[Apple app-specific password](https://support.apple.com/en-us/102654). Select
-the calendar you want to show. Add the
-[Moon](https://www.home-assistant.io/integrations/moon/) integration and select
-a [weather integration](https://www.home-assistant.io/integrations/weather/)
-with a daily forecast.
+Use an existing Terraform-managed guest. Add the guest to the
+`show_dashboard_guests` inventory group and set `terraform_guest_name` to its
+hostname. From `proxmox/`, run:
 
-On a host with Python 3.11 or newer, set these environment variables in the
-service configuration. Store the token in a protected local file or your
-secret store. Use a dedicated non-admin Home Assistant account for the token.
+```sh
+ansible-playbook show-dashboard-guests.yml --limit <guest>
+```
 
-| Variable | Example |
-| --- | --- |
-| `SHOW_HA_URL` | `https://assistant.example.net` |
-| `SHOW_HA_TOKEN` | Long-lived Home Assistant access token |
-| `SHOW_CALENDAR` | `calendar.personal` |
-| `SHOW_WEATHER` | `weather.home` |
-| `SHOW_MOON` | `sensor.moon_phase` |
-| `SHOW_TIMEZONE` | `America/Chicago` |
+The service starts with live Gallatin weather and moon data. It uses Open-Meteo
+and the U.S. Naval Observatory. The calendar appears after you configure iCloud.
 
-Run `python3 proxmox/files/show-dashboard/server.py` without `--demo`. The
-server listens on loopback port 8766. Use a private HTTPS reverse proxy with
-authentication to give the Show access. The proxy upstream is
-`http://127.0.0.1:8766` on the dashboard host. Titles and times go to the
-browser. Calendar descriptions, locations, and credentials stay on the server.
+Create a dedicated [Apple app-specific password](https://support.apple.com/en-us/102654).
+Put the following values in `/etc/show-dashboard.env` on the guest. Give root
+ownership of the file and set its mode to `0600`. Enter the values in a local
+editor so the password stays out of shell history.
+
+```ini
+SHOW_ICLOUD_USER="your Apple Account address"
+SHOW_ICLOUD_PASSWORD="your app-specific password"
+SHOW_ICLOUD_CALENDAR="the exact iCloud calendar name"
+```
+
+Restart `show-dashboard.service`. The service reads the selected calendar
+directly from iCloud. It sends event titles and times to the browser. Calendar
+descriptions, locations, and credentials stay out of the dashboard response.
+
+Keep the service on loopback port 8766. Put an authenticated HTTPS reverse
+proxy on the same guest to give the Show access. Set the proxy upstream to
+`http://127.0.0.1:8766`.
+
+### Existing Home Assistant installations
+
+The Home Assistant configuration remains available. Set `SHOW_HA_URL` to its
+HTTPS origin and `SHOW_HA_TOKEN` to a dedicated non-admin token. Set
+`SHOW_CALENDAR`, `SHOW_WEATHER`, and `SHOW_MOON` to the entity IDs.
+Configure the weather entity for Gallatin and include a daily forecast.
+Set `SHOW_TIMEZONE` if the dashboard uses a time zone other than
+`America/Chicago`.
 
 ## Display on the Show
 

@@ -4,49 +4,17 @@ import argparse
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from live import PHASES, agenda, icloud_events, snapshot as live_snapshot
+
 PAGE = Path(__file__).with_name("index.html")
-PHASES = (
-    "new_moon", "waxing_crescent", "first_quarter", "waxing_gibbous",
-    "full_moon", "waning_gibbous", "last_quarter", "waning_crescent",
-)
-
-
-def agenda(events, now):
-    today = now.date()
-    midnight = datetime.combine(today, time.min, now.tzinfo)
-    today_events = []
-    next_event = None
-
-    def local_time(value):
-        if "date" in value:
-            return datetime.combine(date.fromisoformat(value["date"]), time.min, now.tzinfo)
-        return datetime.fromisoformat(value["dateTime"]).astimezone(now.tzinfo)
-
-    for event in sorted(events, key=lambda item: local_time(item["start"])):
-        start = local_time(event["start"])
-        end = local_time(event["end"])
-        if start < midnight and end <= midnight:
-            continue
-        all_day = "date" in event["start"]
-        item = {
-            "title": event.get("summary") or "Untitled event",
-            "start": start.isoformat(),
-            "all_day": all_day,
-            "continues": start.date() < today,
-        }
-        if start.date() <= today:
-            today_events.append(item)
-        else:
-            next_event = item
-            break
-    return {"today": today_events, "next": next_event}
 
 
 def sample(now):
@@ -165,6 +133,10 @@ class Dashboard(BaseHTTPRequestHandler):
         return
 
 
+def no_calendar(now):
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true")
@@ -172,12 +144,12 @@ def main():
     args = parser.parse_args()
 
     try:
-        zone = ZoneInfo(os.environ.get("SHOW_TIMEZONE", "America/Chicago" if args.demo else ""))
+        zone = ZoneInfo(os.environ.get("SHOW_TIMEZONE", "America/Chicago"))
     except (ZoneInfoNotFoundError, ValueError):
         parser.error("Set SHOW_TIMEZONE to an IANA time zone")
 
     snapshot = sample
-    if not args.demo:
+    if not args.demo and os.environ.get("SHOW_HA_URL"):
         origin = os.environ.get("SHOW_HA_URL", "").rstrip("/")
         address = urlsplit(origin)
         token = os.environ.get("SHOW_HA_TOKEN")
@@ -192,6 +164,17 @@ def main():
             if prefix != domain or not name or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in name):
                 parser.error("Set SHOW_CALENDAR, SHOW_WEATHER and SHOW_MOON to their entity IDs")
         snapshot = HomeAssistant(origin, token, calendar, weather, moon).snapshot
+    elif not args.demo:
+        credentials = tuple(os.environ.get(name) for name in (
+            "SHOW_ICLOUD_USER", "SHOW_ICLOUD_PASSWORD", "SHOW_ICLOUD_CALENDAR",
+        ))
+        if any(credentials) and not all(credentials):
+            parser.error("Set SHOW_ICLOUD_USER, SHOW_ICLOUD_PASSWORD and SHOW_ICLOUD_CALENDAR together")
+        calendar_source = no_calendar
+        if all(credentials):
+            username, password, calendar_name = credentials
+            calendar_source = partial(icloud_events, username=username, password=password, calendar_name=calendar_name)
+        snapshot = partial(live_snapshot, calendar_source=calendar_source)
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Dashboard) as server:
         server.page = PAGE.read_bytes()
