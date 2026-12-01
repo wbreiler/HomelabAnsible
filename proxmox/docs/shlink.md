@@ -33,11 +33,11 @@ the values in the application variables.
 
 ## Connect the web client
 
-On the guest, run this command in a private terminal:
+Run this command as root on the guest in a private terminal:
 
 ```sh
 cd /opt/shlink/shlink5.1.9_php8.4_dist
-sudo -u shlink php bin/cli api-key:generate
+runuser -u shlink -- php bin/cli api-key:generate
 ```
 
 Save the key in your password manager. Open the web client and select

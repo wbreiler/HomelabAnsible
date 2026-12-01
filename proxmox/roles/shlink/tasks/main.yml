@@ -46,10 +46,8 @@
     state: started
 
 - name: Create the Shlink database and peer-authenticated role
-  become: true
-  become_user: postgres
   ansible.builtin.command:
-    argv: [psql, -X, --no-password, --set=ON_ERROR_STOP=1, postgres]
+    argv: [runuser, -u, postgres, --, psql, -X, --no-password, --set=ON_ERROR_STOP=1, postgres]
     stdin: |
       SELECT 'CREATE ROLE shlink LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'shlink') \gexec
       SELECT 'CREATE DATABASE shlink OWNER shlink' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'shlink') \gexec
@@ -122,10 +120,8 @@
   when: not ansible_check_mode
 
 - name: Initialize the Shlink schema and ORM
-  become: true
-  become_user: shlink
   ansible.builtin.command:
-    argv: [php, vendor/bin/shlink-installer, init, --no-interaction, --skip-download-geolite]
+    argv: [runuser, -u, shlink, --, php, vendor/bin/shlink-installer, init, --no-interaction, --skip-download-geolite]
     chdir: "{{ shlink_release_dir }}"
     creates: "{{ shlink_release_dir }}/.initialized"
   register: shlink_initialize
