@@ -120,6 +120,13 @@ class WorkflowTests(unittest.TestCase):
         groups = deploy.inventory(profile, directory)['all']['children']
         self.assertEqual(set(groups), {'shlink_guests'})
 
+    def test_show_dashboard_routes_only_to_its_guest_playbook(self):
+        _, profile, directory, calls, execute = self.harness(app='show_dashboard')
+        execute()
+        self.assertEqual(calls[-1][-1], 'show-dashboard-guests.yml')
+        groups = deploy.inventory(profile, directory)['all']['children']
+        self.assertEqual(set(groups), {'show_dashboard_guests'})
+
     def test_native_vlan_uses_an_untagged_interface(self):
         profile = deploy.validate(dict(example(), vlan_id=0))
         self.assertEqual(profile['vlan_id'], 0)

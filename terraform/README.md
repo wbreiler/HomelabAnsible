@@ -251,6 +251,7 @@ Supported applications use their existing Ansible roles:
 | `apt_cacher_ng` | Apt-Cacher NG, from signed OS repositories | `proxmox/apt-cacher-ng-guests.yml` |
 | `librespeed` | LibreSpeed LAN bandwidth test | `proxmox/librespeed-guests.yml` |
 | `spot_dashboard` | Echo Spot homelab dashboard | `proxmox/spot-dashboard-guests.yml` |
+| `show_dashboard` | Echo Show desk dashboard | `proxmox/show-dashboard-guests.yml` |
 | `shlink` | Private URL shortener and web client | `proxmox/shlink-guests.yml` |
 
 For Shlink, see the [private HTTPS and API key procedure](../proxmox/docs/shlink.md).
