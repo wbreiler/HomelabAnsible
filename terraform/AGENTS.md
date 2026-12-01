@@ -38,6 +38,11 @@ Save plans with the ignored `.tfplan` extension. Git is not a state backup.
 
 ## Guest workflow
 
+For the RE VM, follow the [Windows RE guide](README.md#use-the-windows-re-vm).
+Use the `rea-re-win` MCP server for Windows paths. Use the pinned SSH profile
+for file transfer and CLI checks. Preserve the guest firewall and keep local
+connection details in the ignored deployment directory.
+
 `scripts/deploy_guest.py PROFILE` applies infrastructure and runs Ansible.
 It is not a diagnostic command. Use it only within an authorized deployment.
 For a preview, use `python3 scripts/deploy_guest.py PROFILE --plan-only`.

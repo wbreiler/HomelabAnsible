@@ -18,6 +18,39 @@ The optional Minecraft router uses [its own guest and firewall](proxmox/mc-route
 Follow the [Arvoris staging guide](../minecraft/README.md#stage-an-arvoris-origin)
 for its shared local input, stopped-guest plan, and Ansible entry point.
 
+## Use the Windows RE VM
+
+`re-win` is the Windows 11 x64 workstation for local app analysis. On the
+deployment Mac, start a fresh Codex session and ask “Use REA to analyze App X
+in the RE VM.” Name the installed app or give its Windows path. Codex uses
+`rea-re-win` for guest paths and SSH to list or transfer files. Open the
+Proxmox console for interactive Windows desktop work.
+
+Run these commands from `terraform/proxmox/`.
+
+```sh
+ssh -F artifacts/deploy/re-win/ssh-config re-win hostname
+sftp -F artifacts/deploy/re-win/ssh-config re-win
+ssh -F artifacts/deploy/re-win/ssh-config re-win 'C:\RETools\rea.cmd --version'
+```
+
+Use `/C:/Analysis` for artifacts sent by SFTP. REA, Node.js, Ghidra, and the
+JDK run inside the guest. Keep the SSH files in the ignored deployment
+directory. If the DHCP address changes, verify the new address and SSH host
+key through the Proxmox guest agent before changing the local SSH config.
+
+The guest uses a standard Windows account for SSH. The SSH profile binds to
+the Mac's LAN address. The Proxmox firewall permits that address and DHCP.
+It blocks new outbound
+connections by default. Stage installers and updates through SFTP. When a
+target requires a desktop session, start it through the Proxmox console.
+Check [REA's Windows provider scope](https://github.com/morluto/rea/blob/main/docs/providers/windows-ghidra-p0.md)
+for the analysis operations available for the target.
+
+For an XP-era app, supply its installer or executable. Start with static
+analysis of the extracted app. If the task needs to reproduce behavior that
+depends on Windows XP, use a separate offline XP guest for that runtime test.
+
 ## Historical adoption baseline — 2026-10-26
 
 The adoption baseline tracked 32 guests:
