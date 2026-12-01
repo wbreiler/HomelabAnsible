@@ -694,6 +694,14 @@ Use `../terraform/README.md` for provisioning and media management.
   Validate DNS and TLS from each calling application, not only the browser.
   Keep proxy upstreams on infrastructure addresses to avoid a proxy loop.
 
+### Shlink
+
+* `shlink-guests.yml` targets a dedicated Debian 13 guest. Terraform owns the
+  guest. Preserve the pinned releases and PostgreSQL data when updating.
+* Keep the API and web client on private HTTPS routes. The guest listeners
+  accept the private proxy address and loopback. Keep API keys out of web
+  client assets. See [Shlink](docs/shlink.md).
+
 ### PXE network boot
 
 * `pxe-guests.yml` configures the existing PXE guest with signed iPXE, TFTP,

@@ -1,0 +1,12 @@
+---
+shlink_release_dir: "/opt/shlink/shlink{{ shlink_version }}_php8.4_dist"
+shlink_web_dir: "/opt/shlink/shlink-web-client_{{ shlink_web_version }}_dist"
+shlink_releases:
+  - repo: shlink
+    archive: "{{ shlink_release_dir | basename }}"
+    version: "{{ shlink_version }}"
+    checksum: "{{ shlink_checksum }}"
+  - repo: shlink-web-client
+    archive: "{{ shlink_web_dir | basename }}"
+    version: "{{ shlink_web_version }}"
+    checksum: "{{ shlink_web_checksum }}"

@@ -1399,6 +1399,11 @@ The Ansible entry point can also use the private inventory in
 web interface, worker scripts, and ping/download endpoints after installation.
 It starts nginx and PHP FPM automatically after a guest reboot.
 
+## Shlink URL shortener
+
+`shlink-guests.yml` configures Shlink and its web client in a dedicated Debian
+13 guest. See [Shlink](docs/shlink.md) for private HTTPS, API keys, and recovery.
+
 ## Homebridge discovery
 
 `homebridge-discovery.yml` publishes existing, paired HomeKit bridges on one

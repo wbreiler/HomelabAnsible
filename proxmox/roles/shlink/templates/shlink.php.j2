@@ -1,0 +1,13 @@
+<?php
+
+return [
+    'DEFAULT_DOMAIN' => '{{ shlink_domain }}',
+    'IS_HTTPS_ENABLED' => true,
+    'DB_DRIVER' => 'postgres',
+    'DB_HOST' => '/var/run/postgresql',
+    'DB_NAME' => 'shlink',
+    'DB_USER' => 'shlink',
+    'CORS_ALLOW_ORIGIN' => 'https://{{ shlink_web_domain }}',
+    'AUTO_RESOLVE_TITLES' => false,
+    'DEFAULT_BASE_URL_REDIRECT' => 'https://{{ shlink_web_domain }}/',
+];

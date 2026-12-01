@@ -1,0 +1,192 @@
+---
+- name: Validate the Shlink guest, release pins, and private ingress
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.distribution_major_version == '13'
+      - shlink_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - shlink_web_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - shlink_checksum is match('^sha256:[0-9a-f]{64}$')
+      - shlink_web_checksum is match('^sha256:[0-9a-f]{64}$')
+      - shlink_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+      - shlink_web_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+      - shlink_domain != shlink_web_domain
+      - shlink_proxy_address is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+      - shlink_proxy_address.split('.') | map('int') | max <= 255
+
+- name: Install Shlink runtime packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - nginx
+      - php8.4-apcu
+      - php8.4-bcmath
+      - php8.4-curl
+      - php8.4-fpm
+      - php8.4-gd
+      - php8.4-intl
+      - php8.4-pgsql
+      - php8.4-xml
+      - postgresql
+      - unzip
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the Shlink system account
+  ansible.builtin.user:
+    name: shlink
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Enable PostgreSQL
+  ansible.builtin.systemd_service:
+    name: postgresql
+    enabled: true
+    state: started
+
+- name: Create the Shlink database and peer-authenticated role
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv: [psql, -X, --no-password, --set=ON_ERROR_STOP=1, postgres]
+    stdin: |
+      SELECT 'CREATE ROLE shlink LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'shlink') \gexec
+      SELECT 'CREATE DATABASE shlink OWNER shlink' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'shlink') \gexec
+  register: shlink_database
+  changed_when: "'CREATE ' in shlink_database.stdout"
+  when: not ansible_check_mode
+
+- name: Create the release parent directory
+  ansible.builtin.file:
+    path: /opt/shlink
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download pinned Shlink releases
+  ansible.builtin.get_url:
+    url: "https://github.com/shlinkio/{{ item.repo }}/releases/download/v{{ item.version }}/{{ item.archive }}.zip"
+    checksum: "{{ item.checksum }}"
+    dest: "/var/cache/{{ item.archive }}.zip"
+    mode: "0644"
+  loop: "{{ shlink_releases }}"
+  loop_control:
+    label: "{{ item.archive }}"
+
+- name: Extract pinned Shlink releases
+  ansible.builtin.unarchive:
+    src: "/var/cache/{{ item.archive }}.zip"
+    dest: /opt/shlink
+    remote_src: true
+    owner: root
+    group: root
+    creates: "/opt/shlink/{{ item.archive }}/.extracted"
+  loop: "{{ shlink_releases }}"
+  loop_control:
+    label: "{{ item.archive }}"
+  when: not ansible_check_mode
+
+- name: Record verified release extraction
+  ansible.builtin.copy:
+    content: "{{ item.checksum }}\n"
+    dest: "/opt/shlink/{{ item.archive }}/.extracted"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ shlink_releases }}"
+  loop_control:
+    label: "{{ item.archive }}"
+  when: not ansible_check_mode
+
+- name: Allow the service to write its runtime files
+  ansible.builtin.file:
+    path: "{{ shlink_release_dir }}/data"
+    state: directory
+    owner: shlink
+    group: shlink
+    recurse: true
+  when: not ansible_check_mode
+
+- name: Configure Shlink
+  ansible.builtin.template:
+    src: shlink.php.j2
+    dest: "{{ shlink_release_dir }}/config/params/homelab.php"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Clear cached Shlink app configuration
+    - Reload Shlink PHP FPM
+  when: not ansible_check_mode
+
+- name: Initialize the Shlink schema and ORM
+  become: true
+  become_user: shlink
+  ansible.builtin.command:
+    argv: [php, vendor/bin/shlink-installer, init, --no-interaction, --skip-download-geolite]
+    chdir: "{{ shlink_release_dir }}"
+    creates: "{{ shlink_release_dir }}/.initialized"
+  register: shlink_initialize
+  when: not ansible_check_mode
+
+- name: Record successful initialization
+  ansible.builtin.copy:
+    content: "{{ shlink_version }}\n"
+    dest: "{{ shlink_release_dir }}/.initialized"
+    owner: root
+    group: root
+    mode: "0644"
+  when: shlink_initialize.changed and not ansible_check_mode
+
+- name: Configure the dedicated PHP FPM pool
+  ansible.builtin.template:
+    src: pool.conf.j2
+    dest: /etc/php/8.4/fpm/pool.d/shlink.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Shlink PHP FPM
+
+- name: Disable the default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Shlink nginx
+
+- name: Configure the Shlink API and web client listeners
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/conf.d/shlink.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Shlink nginx
+
+- name: Enable the Shlink web services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [php8.4-fpm, nginx]
+
+- name: Apply web service configuration before health checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the Shlink API and its PostgreSQL connection
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/rest/health
+  register: shlink_health
+  until: shlink_health.status == 200 and shlink_health.json.status == 'pass'
+  retries: 10
+  delay: 2
+  when: not ansible_check_mode
+
+- name: Verify the Shlink web client
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8081/
+    return_content: true
+  register: shlink_web_health
+  failed_when: shlink_web_health.status != 200 or 'Shlink' not in shlink_web_health.content
+  when: not ansible_check_mode
