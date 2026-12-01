@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131f32">
+<title>Desk dashboard</title>
+<style>
+  :root {
+    font-family: system-ui, sans-serif;
+    color: #f7f3e9;
+    background: #131f32;
+    --secondary: #cad7e8;
+    --moonlight: #ffddab;
+    --line: #607088;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 92% 0%, #343348, transparent 54%),
+                linear-gradient(150deg, #131f32 35%, #20364a);
+  }
+  main {
+    max-width: 1050px;
+    margin: auto;
+    padding: clamp(16px, 3vh, 28px) clamp(18px, 4vw, 42px);
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    padding-bottom: 19px;
+    border-bottom: 1px solid var(--line);
+  }
+  .date, .forecast, .condition, .event time, .muted { color: var(--secondary); }
+  .date { margin: 0 0 2px; font-size: clamp(15px, 2.3vw, 22px); }
+  .clock, .temperature {
+    font-family: Georgia, serif;
+    font-weight: 400;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: -.06em;
+  }
+  .clock { font-size: clamp(48px, 9vw, 94px); line-height: 1; }
+  .period { font-size: .33em; letter-spacing: 0; padding-left: .22em; }
+  .lunar { display: flex; align-items: center; gap: clamp(7px, 2vw, 22px); }
+  .lunar p { margin: 0; color: var(--secondary); font-size: clamp(13px, 2vw, 19px); }
+  .lunar strong { color: var(--moonlight); font-size: clamp(15px, 2.6vw, 25px); }
+  .moon {
+    display: grid;
+    place-items: center;
+    width: clamp(43px, 9vw, 86px);
+    aspect-ratio: 1;
+    border: 1px solid #7c715f;
+    border-radius: 50%;
+    color: var(--moonlight);
+    background: #292b3c;
+    font-size: clamp(23px, 5vw, 45px);
+    font-variant-emoji: text;
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+    margin-top: 20px;
+  }
+  .weather { padding-right: clamp(14px, 3vw, 32px); }
+  .agenda { border-left: 1px solid var(--line); padding-left: clamp(14px, 3vw, 32px); }
+  h2 { font-size: clamp(17px, 2.8vw, 27px); font-weight: 650; margin: 0 0 10px; }
+  .reading { display: flex; align-items: center; gap: 13px; }
+  .temperature { font-size: clamp(42px, 8vw, 84px); line-height: 1.1; }
+  .unit { font-size: .43em; letter-spacing: 0; }
+  .weather-symbol { color: var(--moonlight); font-size: clamp(25px, 4.8vw, 54px); }
+  .condition { margin: 0 0 8px; font-size: clamp(15px, 2.5vw, 24px); }
+  .forecast, .muted { margin: 0; font-size: clamp(13px, 2vw, 18px); }
+  .forecast strong { color: #f7f3e9; font-weight: 600; }
+  .event-list { list-style: none; margin: 0; padding: 0; }
+  .event {
+    display: grid;
+    grid-template-columns: 5.6em minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 0;
+    font-size: clamp(13px, 2.2vw, 21px);
+    align-items: baseline;
+  }
+  .event time { font-size: .88em; font-variant-numeric: tabular-nums; }
+  .event span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .next { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 9px; }
+  .next h2 { color: var(--moonlight); font-size: clamp(14px, 2vw, 20px); margin-bottom: 4px; }
+  .next .event { grid-template-columns: 7.5em minmax(0, 1fr); padding-top: 0; }
+  footer { margin-top: 13px; color: var(--secondary); font-size: 12px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 440px) and (orientation: portrait) {
+    .columns { grid-template-columns: 1fr; gap: 18px; }
+    .agenda { border-left: 0; border-top: 1px solid var(--line); padding: 14px 0 0; }
+  }
+  @media (max-height: 320px) and (orientation: landscape) {
+    main { padding-block: 6px; line-height: 1.2; }
+    header { padding-bottom: 6px; }
+    .clock { font-size: clamp(36px, 8vw, 60px); }
+    .columns, footer { margin-top: 6px; }
+    h2 { margin-bottom: 4px; }
+    .event { padding-block: 1px; }
+    .next { margin-top: 4px; padding-top: 4px; }
+  }
+</style>
+<main>
+  <header>
+    <div>
+      <p class="date" id="date"></p>
+      <div class="clock"><time id="clock"></time><span class="period" id="period"></span></div>
+    </div>
+    <div class="lunar">
+      <span class="moon" id="moon" aria-hidden="true">○</span>
+      <div><p>Moon phase</p><strong id="phase">Awaiting data</strong></div>
+    </div>
+  </header>
+  <div class="columns">
+    <section class="weather" aria-labelledby="weather-title">
+      <h2 id="weather-title">Weather</h2>
+      <div class="reading" id="reading" hidden>
+        <div class="temperature"><span id="temperature"></span><span class="unit" id="unit"></span></div>
+        <span class="weather-symbol" id="weather-symbol" aria-hidden="true"></span>
+      </div>
+      <p class="condition" id="condition">Awaiting data</p>
+      <p class="forecast" id="forecast" hidden>
+        <span id="forecast-day"></span> <strong id="forecast-range"></strong>
+      </p>
+    </section>
+    <section class="agenda" aria-labelledby="agenda-title">
+      <h2 id="agenda-title">Today’s agenda</h2>
+      <ul class="event-list" id="events"></ul>
+      <p class="muted" id="agenda-note">Awaiting data</p>
+      <div class="next" id="next" hidden>
+        <h2>Next after today</h2>
+        <div id="next-event"></div>
+      </div>
+    </section>
+  </div>
+  <footer id="status" role="status"></footer>
+</main>
+<script>
+  const element = id => document.getElementById(id);
+  const set = (id, value) => { element(id).textContent = value; };
+  const phases = {
+    new_moon: ['○', 'New moon'], waxing_crescent: ['☽', 'Waxing crescent'],
+    first_quarter: ['◑', 'First quarter'], waxing_gibbous: ['🌔︎', 'Waxing gibbous'],
+    full_moon: ['●', 'Full moon'], waning_gibbous: ['🌖︎', 'Waning gibbous'],
+    last_quarter: ['◐', 'Last quarter'], waning_crescent: ['☾', 'Waning crescent']
+  };
+  const conditions = {
+    'clear-night': ['☾', 'Clear night'], sunny: ['☀', 'Sunny'],
+    partlycloudy: ['⛅︎', 'Partly cloudy'], cloudy: ['☁', 'Cloudy'],
+    rainy: ['☂', 'Rain'], pouring: ['☂', 'Heavy rain'], snowy: ['❄', 'Snow'],
+    'snowy-rainy': ['❄', 'Wintry mix'], fog: ['≋', 'Fog'], windy: ['≋', 'Windy'],
+    'windy-variant': ['≋', 'Windy'], lightning: ['ϟ', 'Thunder'],
+    'lightning-rainy': ['ϟ', 'Thunderstorms'], hail: ['❄', 'Hail'],
+    exceptional: ['!', 'Severe conditions']
+  };
+  let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const format = (value, options) => new Intl.DateTimeFormat('en-US', {
+    ...options, timeZone: timezone
+  }).format(value);
+  const dayLabel = value => new Intl.DateTimeFormat('en-US', {
+    weekday: 'short', timeZone: 'UTC'
+  }).format(new Date(value + 'T00:00:00Z'));
+  const localDate = value => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      year: 'numeric', month: '2-digit', day: '2-digit', timeZone: timezone
+    }).formatToParts(value);
+    const get = type => parts.find(part => part.type === type).value;
+    return [get('year'), get('month'), get('day')].join('-');
+  };
+
+  function clock() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric', minute: '2-digit', hour12: true, timeZone: timezone
+    }).formatToParts(now);
+    set('clock', parts.filter(part => part.type !== 'dayPeriod').map(part => part.value).join('').trim());
+    set('period', parts.find(part => part.type === 'dayPeriod').value);
+    set('date', format(now, {weekday: 'long', month: 'long', day: 'numeric'}));
+  }
+
+  function eventRow(event, next = false) {
+    const row = document.createElement(next ? 'div' : 'li');
+    row.className = 'event';
+    const time = document.createElement('time');
+    time.dateTime = event.all_day ? event.start.slice(0, 10) : event.start;
+    const start = new Date(event.start);
+    const label = event.all_day ? 'All day' : event.continues ? 'Ongoing' :
+      format(start, {hour: 'numeric', minute: '2-digit'});
+    time.textContent = next ? format(start, {weekday: 'short'}) + ' ' + label : label;
+    const title = document.createElement('span');
+    title.textContent = event.title;
+    title.title = event.title;
+    row.append(time, title);
+    return row;
+  }
+
+  function render(data) {
+    timezone = data.timezone;
+    clock();
+    const phase = phases[data.moon] || ['○', 'Unavailable'];
+    set('moon', phase[0]);
+    set('phase', phase[1]);
+
+    const weather = data.weather;
+    const condition = weather && conditions[weather.condition];
+    element('reading').hidden = !weather;
+    set('temperature', weather && weather.temperature != null ? Math.round(weather.temperature) : '—');
+    set('unit', weather ? weather.unit : '');
+    set('weather-symbol', condition ? condition[0] : '');
+    set('condition', weather ? (condition ? condition[1] : weather.condition) : 'Weather unavailable');
+    const forecast = weather && weather.forecast;
+    element('forecast').hidden = !forecast;
+    if (forecast) {
+      set('forecast-day', forecast.date === localDate(new Date()) ? 'Today' : dayLabel(forecast.date));
+      const degrees = value => value == null ? '—' : Math.round(value) + '°';
+      set('forecast-range', 'High ' + degrees(forecast.high) + ' / Low ' + degrees(forecast.low));
+    }
+
+    const agenda = data.agenda;
+    const shown = agenda ? agenda.today.slice(0, 3) : [];
+    const list = element('events');
+    list.textContent = '';
+    shown.forEach(event => list.appendChild(eventRow(event)));
+    const omitted = agenda ? agenda.today.length - shown.length : 0;
+    set('agenda-note', !agenda ? 'Calendar unavailable' : !shown.length ? 'No events today' :
+      omitted ? '+' + omitted + ' more today' : '');
+    element('next').hidden = !agenda || !agenda.next;
+    if (agenda && agenda.next) {
+      element('next-event').textContent = '';
+      element('next-event').appendChild(eventRow(agenda.next, true));
+    }
+    set('status', data.demo ? 'Sample data' : '');
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch('/status', {cache: 'no-store'});
+      if (!response.ok) throw new Error('Dashboard unavailable');
+      render(await response.json());
+    } catch (error) {
+      set('status', 'Connection lost. Retrying…');
+    } finally {
+      setTimeout(refresh, 60000);
+    }
+  }
+
+  clock();
+  setInterval(clock, 1000);
+  refresh();
+</script>
+</html>

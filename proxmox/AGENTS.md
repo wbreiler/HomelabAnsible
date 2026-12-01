@@ -155,6 +155,8 @@ namespace in the ignored Terraform deployment instead.
 
 The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens. It reads TrueNAS and NVIDIA GPU status with fixed commands over SSH. Keep credentials on the LAN service host.
 
+The [Echo Show desk dashboard](files/show-dashboard/README.md) reads selected Home Assistant entities. Keep the token server-side and require private authenticated access for the live agenda.
+
 * **Secrets Management**: NEVER commit sensitive files. Use the provided `.example` files as templates.
 * **Idempotency**: Ensure all tasks are idempotent. The playbook should be safely runnable multiple times.
 * **Privilege Escalation**: The playbook runs with `become: true` by default (sudo to root).

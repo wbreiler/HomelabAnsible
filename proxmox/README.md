@@ -298,6 +298,8 @@ pvecm nodes
 
 The [Echo Spot dashboard](files/spot-dashboard/README.md) can run in a dedicated LXC and rotates through PVE, PBS, TrueNAS, and NVIDIA GPU usage.
 
+The [Echo Show desk dashboard](files/show-dashboard/README.md) displays weather, the moon phase, and an iCloud agenda through Home Assistant.
+
 Four opt-in roles cover complementary monitoring concerns:
 
 - **`healthcheck_reminder`** (`healthcheck_reminder_enabled: true`) — no new service. Installs a systemd timer on the cluster master node only (checks are cluster-wide via `pvesh get /cluster/resources`, so running it on both nodes would duplicate alerts). Every 5 minutes by default, it flags any Proxmox node that isn't `online` and any LXC/VM that isn't `running` (skip intentionally-stopped guests via `healthcheck_reminder_skip_vmids`), and sends a Discord alert. Re-notifies immediately if the set of down items changes, otherwise backs off for `healthcheck_reminder_repeat_after_minutes` (default 30) so an ongoing outage doesn't spam.
