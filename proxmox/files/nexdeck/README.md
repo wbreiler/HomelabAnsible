@@ -16,7 +16,7 @@ The Live page uses NexDeck widgets and existing integrations:
 
 - A clock, search targets, and an icon grid for everyday favorites.
 - Plex streams with backdrop artwork and a moving strip of recent additions.
-- **In motion** tabs for SABnzbd, Sonarr, and Radarr queues.
+- **In motion** queue tabs for configured SABnzbd, Sonarr, and Radarr endpoints.
 - A combined homelab map, TrueNAS pool capacity, backup activity, and Tdarr workers.
 
 **Your homelab, alive** shows Proxmox hosts and guests alongside TrueNAS apps
@@ -29,9 +29,9 @@ Click a host to open its management dashboard. Atlas and Prometheus open
 their respective Proxmox summaries. Click an app to open its web UI in a new
 tab. Guests without a web dashboard have explicit links to their Proxmox
 guest summaries. Keyboard users can focus a node with Tab and open it with
-Enter. Both LANCache nodes open the LANCache dashboard. Storage nodes open
-their TrueNAS pool device page or PBS datastore Summary tab. Unconfigured
-nodes remain status displays.
+Enter. Storage nodes open their TrueNAS pool device page or PBS datastore
+Summary tab. Unconfigured nodes remain status displays. The old LANCache
+links belong to the [retired deployment](../../docs/lancache.md).
 
 Hover over a node for its full name and details. Status
 colors come from the existing adapters, including system alerts. A red TrueNAS

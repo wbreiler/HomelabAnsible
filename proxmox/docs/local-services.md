@@ -111,8 +111,8 @@ ansible-lint
 
 Clients must use UniFi DNS, directly or through a resolver that forwards these
 names to it. Browser secure DNS or an unrelated VPN resolver can bypass local
-records. LANCache's upstream resolver must also preserve this path. DNS cannot
-remove arbitrary non-HTTP service ports; these proxy routes cover web services.
+records. If you redeploy LANCache, point its upstream resolver at UniFi DNS
+so clients can still resolve these names. These proxy routes cover web services.
 
 The ignored `local-services.urls.md` contains links for the current deployment.
 The HTTP `graf-nash` compatibility route remains owned by `centralized_logging`.

@@ -41,10 +41,9 @@ not automatically become an outage. Unexpected activity becomes `needs_review`.
 A missing endpoint, authentication failure, or invalid response remains unknown.
 
 At the 2026-11-10 deployment, the private registry contained 27 Linux app entries
-and 12 TrueNAS app entries. These counts describe a snapshot, not automatic
-coverage of every future guest. Some entries intentionally report missing checks.
-LANCache internals and several utility guests still need dedicated functional
-checks. No agent or command executor was installed in those guests.
+and 12 TrueNAS app entries. Some entries reported missing functional checks.
+That deployment installed no agent or command executor in those guests.
+Check the current registry when assessing coverage after a guest retirement.
 
 The Minecraft adapter uses only a fixed private IP and port. It sends a status
 handshake and status request, with an eight-second deadline and 1 MiB read cap.

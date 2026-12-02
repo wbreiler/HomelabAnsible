@@ -1,5 +1,9 @@
 # LANCache on a Proxmox SSD
 
+VM 134 was retired on 2026-12-02. The system backup remains in PBS. The
+disposable cache disk was excluded from backup. Use the steps below for an
+explicit redeployment. Verify the DNS and address assignments before reusing them.
+
 Terraform owns the Debian VM and its disks. The guest playbook installs Docker,
 mounts the disposable disk, and runs the pinned cache, DNS, and manager images.
 An additional pinned HAProxy container pools upstream HTTP/1.1 connections.

@@ -258,11 +258,11 @@ The four legacy roles (`pbs_storage`, `pbs_backup_job`, `manage_isos`, and
 `download_templates`) are not invoked by `site.yml`. Direct invocation fails.
 Their old enable flags and configuration examples are historical reference.
 
-Terraform tracks existing ISO/boot files without replacing them. Cached LXC
-source URLs and hashes are pinned. There is no automatic latest-template
-selection, bulk pruning, network-share mount, or download cancellation job.
-New images require a reviewed source and checksum. Unknown ISO sources and
-custom boot media require an operator-supplied recovery source or backup.
+On this cluster, both nodes use `erebus-media` for the shared ISO and CT
+template library. Follow the [Erebus storage guide](../terraform/README.md#erebus-storage)
+for Terraform ownership and new media. New downloads require a reviewed source
+and checksum. Unknown ISO sources and custom boot media require an
+operator-supplied recovery source or backup.
 
 ### Cluster Setup
 
@@ -722,8 +722,10 @@ Prereleases, downgrades, and unrecognized version formats do not install.
 The updater resolves exact artifact checksums and container digests before
 deployment. It uses repository-owned URL templates and verifies downloads.
 
-Every actual app update requires a new, successful PBS snapshot backup.
-Existing Terraform backup schedules and retention remain unchanged.
+Every actual app update requests a fresh PBS backup in snapshot mode and
+requires it to succeed. A CT on shared LVM can pause during
+[backup fallback](../pbs/README.md#guest-backups-on-shared-lvm).
+Terraform owns backup schedules and retention.
 The updater discovers only running local guests and shares the OS updater's
 lock. It never changes guest power, guest hardware, or host packages.
 Application updates can restart services and migrate application databases.
@@ -1474,6 +1476,5 @@ root. The guest's original VLAN interface and routes remain unchanged.
 
 ## LANCache VM
 
-Use the guest-only [SSD cache workflow](docs/lancache.md). Terraform owns both disks.
-Keep game data separate from the backed-up dashboard and check ownership of
-the service addresses before cutover.
+LANCache VM 134 was retired on 2026-12-02. The [SSD cache workflow](docs/lancache.md)
+covers a future deployment with a backed-up system disk and a separate cache disk.

@@ -496,8 +496,10 @@ Use `../terraform/README.md` for provisioning and media management.
 * Runs weekly on each PVE node without a controller or Codex dependency.
 * Selects stable releases within the installed major, or minor for 0.x.
   Rejects downgrades, prereleases, and releases younger than 72 hours.
-* Creates a fresh PBS snapshot backup before each application deployment.
-  Reuses managed roles or bounded native adapters. Never invokes remote hooks.
+* Requires a fresh PBS backup before each application deployment. The requested
+  snapshot mode can [fall back to suspend](../pbs/README.md#guest-backups-on-shared-lvm)
+  for shared LVM containers. Reuses managed roles or bounded native adapters.
+  Never invokes remote hooks.
 * Saves successful pins in `/etc/pve/priv/homelab-app-updates`. Shared bootstrap
   loads these pins during later ordinary role runs. Explicit extra vars win.
 * Failed deployments require inspection and explicit `--retry-failed`.
@@ -690,8 +692,8 @@ Use `../terraform/README.md` for provisioning and media management.
 * `files/local_dns.py` adds records through UniFi's integration API over SSH.
   It rejects conflicts and never deletes records. Keep API keys and the real
   DNS JSON outside Git. See `docs/local-services.md` for checks and recovery.
-* LibreSpeed uses direct DNS rather than the proxy. LANCache must forward to
-  the local resolver for private names to work on its clients.
+* LibreSpeed uses direct DNS. For a LANCache redeployment, forward its ordinary
+  queries to the local resolver so private names work on cache clients.
 * TrueNAS routes require `scheme: https` and `require_tls_upstream: true`.
   Validate DNS and TLS from each calling application, not only the browser.
   Keep proxy upstreams on infrastructure addresses to avoid a proxy loop.
@@ -722,7 +724,8 @@ Use `../terraform/README.md` for provisioning and media management.
 
 ## LANCache VM
 
-Use the guest-only [SSD cache workflow](docs/lancache.md). Terraform owns both disks.
+LANCache VM 134 was retired on 2026-12-02. For a new deployment, use the
+guest-only [SSD cache workflow](docs/lancache.md). Terraform owns both disks.
 Keep game data separate from the backed-up dashboard and check ownership of
 the service addresses before cutover.
 Keep DNS and the upstream proxy on the `on-failure` restart policy so
