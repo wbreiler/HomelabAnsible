@@ -164,7 +164,9 @@ the Seerr compatibility alias, and the DHCP/retirement follow-up. Five obsolete
 aliases were removed. The user confirmed that Gallery and Cobbleverse are no
 longer live, resolving the final two uncertain entries. Deluge
 uses the TrueNAS app address `10.10.20.3`. The Erebus management alias uses
-`10.10.10.7`.
+`10.10.10.7`. The hosts task still includes the legacy `sabnzbd-nash` alias.
+[SABnzbd CT 109 was retired](../terraform/README.md#retired-guests). Confirm the
+address before reusing that alias.
 
 The main role replaces `~/.ssh/config` with a backup and preserves
 `~/.config/1Password`. It requires App Store sign-in for MAS apps.
