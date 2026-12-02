@@ -130,7 +130,9 @@ The PVE HA service still owns runtime placement and guest power decisions.
 
 **CurseForge provisioning** in the role delegates to `update-modpack.sh --no-wait` rather than reimplementing the API logic. The script and its config are deployed in step 5 (before the download steps) for this reason.
 
-**Backup job**: Existing Minecraft backup settings remain untouched. Ansible
+**Storage and backups**: Keep Minecraft on local SSDs. Review the
+[placement and backup record](README.md#ha-placement) before changing storage or
+adding a guest to the dedicated backup job. Ansible
 `site.yml` and the `provision.yml` alias never merge new VMIDs into backup jobs.
 Before deploying a new server, arrange backup coverage in Terraform. Do not
 rename or recreate the existing `Minecraft Server Backups` job during adoption.

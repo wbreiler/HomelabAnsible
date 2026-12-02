@@ -194,6 +194,12 @@ not active desired state. Existing node priorities, strictness, failback, and
 rebalancing settings remain unchanged. Review policy changes in
 [Terraform](../terraform/README.md). The PVE HA service retains runtime control.
 
+On 2026-12-02, Atlas ran Minecraft CTs 113, 115, 116, 120, and 124 on its local
+`helios` SSD pool. Proxmox replicated them to Prometheus every 15 minutes.
+The dedicated PBS job backs them up hourly. The general guest backup job
+excludes those five CTs. Keep Minecraft disks local when moving other guests
+to [Erebus](../terraform/README.md#erebus-storage).
+
 ## Pack management
 
 For Modrinth and CurseForge sources, the role deploys
