@@ -14,6 +14,18 @@ Native IDrive e2 storage, encryption, and push sync have separate
 [configuration](CLOUD-BACKUP.md) and [recovery](RESTORE.md) guides. The local
 datastore role does not reconcile that cloud configuration.
 
+## Guest backups on shared LVM
+
+Proxmox can fall back to suspend mode when it cannot snapshot an LXC on
+[shared LVM](../terraform/README.md#erebus-storage). On 2026-12-02, this fallback
+paused Loki for about three minutes during a successful PBS backup. Check the
+task log for the actual mode and verify the service has resumed. Allow for a
+pause when scheduling backups or app updates that request a fresh backup.
+
+The five local Minecraft containers use their own
+[hourly PBS job](../minecraft/README.md#ha-placement). Review guest selection in
+Terraform and the backup task result in Proxmox.
+
 ## Features
 
 - ✅ Removes stale PBS/Proxmox enterprise and no-subscription source files
