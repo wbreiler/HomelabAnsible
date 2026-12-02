@@ -38,10 +38,9 @@ Save plans with the ignored `.tfplan` extension. Git is not a state backup.
 
 ## Guest workflow
 
-For the RE VM, follow the [Windows RE guide](README.md#use-the-windows-re-vm).
-Use the `rea-re-win` MCP server for Windows paths. Use the pinned SSH profile
-for file transfer and CLI checks. Preserve the guest firewall and keep local
-connection details in the ignored deployment directory.
+Check the [retired guest record](README.md#retired-guests) before reusing old
+deployment notes. For current datastore IDs, media content types, and ownership
+rules, follow the [Erebus storage guide](README.md#erebus-storage).
 
 `scripts/deploy_guest.py PROFILE` applies infrastructure and runs Ansible.
 It is not a diagnostic command. Use it only within an authorized deployment.
@@ -118,7 +117,7 @@ For changes to the application handoff, also validate the affected Proxmox
 Ansible entry point from `../../proxmox/`. After an authorized live run,
 verify guest identity, application health, and Terraform convergence separately.
 
-For the SSD LANCache VM, use the lower-level installation map with its optional
+For a new SSD LANCache deployment, use the lower-level installation map with its optional
 cache disk. Keep the rebuildable data disk out of backup and replication.
 See the [guest deployment guide](../proxmox/docs/lancache.md).
 For an installed PXE VM, use `runtime_node_name` for a reviewed migration.

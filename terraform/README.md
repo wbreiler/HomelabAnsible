@@ -4,7 +4,7 @@
 
 Terraform owns guest provisioning and hardware. Ansible owns host configuration
 and guest software. Use the [guest workflow](#create-a-guest-and-install-its-application)
-for a new Gatus, Apt-Cacher NG, LibreSpeed, or Echo Spot dashboard guest.
+for the supported application profiles.
 
 The independent observer uses a console-based installer and a dedicated
 [Terraform template](proxmox/offsite-observer.tf.example). Follow its
@@ -18,38 +18,14 @@ The optional Minecraft router uses [its own guest and firewall](proxmox/mc-route
 Follow the [Arvoris staging guide](../minecraft/README.md#stage-an-arvoris-origin)
 for its shared local input, stopped-guest plan, and Ansible entry point.
 
-## Use the Windows RE VM
+## Retired guests
 
-`re-win` is the Windows 11 x64 workstation for local app analysis. On the
-deployment Mac, start a fresh Codex session and ask “Use REA to analyze App X
-in the RE VM.” Name the installed app or give its Windows path. Codex uses
-`rea-re-win` for guest paths and SSH to list or transfer files. Open the
-Proxmox console for interactive Windows desktop work.
-
-Run these commands from `terraform/proxmox/`.
-
-```sh
-ssh -F artifacts/deploy/re-win/ssh-config re-win hostname
-sftp -F artifacts/deploy/re-win/ssh-config re-win
-ssh -F artifacts/deploy/re-win/ssh-config re-win 'C:\RETools\rea.cmd --version'
-```
-
-Use `/C:/Analysis` for artifacts sent by SFTP. REA, Node.js, Ghidra, and the
-JDK run inside the guest. Keep the SSH files in the ignored deployment
-directory. If the DHCP address changes, verify the new address and SSH host
-key through the Proxmox guest agent before changing the local SSH config.
-
-The guest uses a standard Windows account for SSH. The SSH profile binds to
-the Mac's LAN address. The Proxmox firewall permits that address and DHCP.
-It blocks new outbound
-connections by default. Stage installers and updates through SFTP. When a
-target requires a desktop session, start it through the Proxmox console.
-Check [REA's Windows provider scope](https://github.com/morluto/rea/blob/main/docs/providers/windows-ghidra-p0.md)
-for the analysis operations available for the target.
-
-For an XP-era app, supply its installer or executable. Start with static
-analysis of the extracted app. If the task needs to reproduce behavior that
-depends on Windows XP, use a separate offline XP guest for that runtime test.
+On 2026-12-02, the cluster retired LANCache (VM 134), the Mineways Windows
+guest (VM 135), and the Windows RE workstation (VM 138). PBS retains their
+system backups. The LANCache data disk held rebuildable cache data and was
+excluded from backup. The Windows RE connector and SSH workflow belonged to
+the retired VM. SABnzbd (CT 109) was also retired, with its PBS backup and
+shared NFS downloads retained.
 
 ## Historical adoption baseline — 2026-10-26
 
@@ -340,13 +316,13 @@ recreated the removed `gatus-vm-test` (VM 133) using its unchanged retained ISO.
 Both installed Gatus, passed dashboard and local-monitoring health checks,
 and passed repeat workflow and Ansible dry-runs with zero changes. The VM
 verified UEFI, Secure Boot, enrolled keys, kernel lockdown, and system health.
-The 32 baseline guests and all 56 media files remain unchanged.
+The test preserved all 32 baseline guests and 56 media files.
 
 After explicit approval, a reviewed Terraform plan removed both validation
-guests, their disks, and their readiness record. All 32 baseline guests and
-56 media files remain unchanged. The reusable workflow, Ansible support,
-private profiles, installation media, and archived guest definition remain
-available. The final plan has no changes, and deletion guards are restored.
+guests, their disks, and their readiness record. The cleanup preserved the
+reusable workflow, Ansible support, private profiles, installation media, and
+archived guest definition. The final plan had no changes and restored the
+deletion guards.
 Evidence and the applied plan remain under
 `artifacts/workflow-validation-2026-10-26/`.
 The installed Terraform binary is cached under ignored `terraform/.tools/`,
@@ -583,6 +559,38 @@ require a no-change ordinary scoped plan. Preserve the unprivileged guest.
 
 ## Platform policy and media
 
+### Erebus storage
+
+The following storage layout was verified on Atlas and Prometheus on 2026-12-02.
+
+| Proxmox storage | Backend | Contents |
+|---|---|---|
+| `erebus-shared` | Shared LVM over the native `erebus-iscsi` target | VM disks and LXC root volumes (`images,rootdir`) |
+| `erebus-media` | Shared NFS export from Erebus | ISO images and CT templates (`iso,vztmpl`) |
+| `helios` | Node-local ZFS on SSDs | Minecraft root volumes, replicated from Atlas to Prometheus |
+
+A guest can use Erebus for its disk while continuing to run on its original
+Proxmox node. Check each external mount separately during a disk move. For
+example, Zipline's clips use a separate read-only NFS mount.
+
+The media migration imported 36 unique files into Terraform. It removed 62
+local copies and freed 153.8 GiB on the node boot pools. Each shared file
+has one Terraform owner. Use `erebus-media:vztmpl/<filename>` for LXC
+templates. Point one designated download node at the shared datastore when
+adding a shared download. Keep the datastore's scoped media permission and
+review the saved plan for one intended file and no deletions.
+
+For the Erebus deployment, `iso_library.datastore_id` is `erebus-media` and
+`cached_files = []` disables the legacy per-node ISO downloads. The
+[TrueNAS ISO web server](../truenas/files/iso-server/SETUP.md) remains the
+HTTP import source. The PXE guest publishes its own installation library.
+
+For a guest-disk move, take a fresh PBS backup and verify the service on
+the new disk before removing authorized local copies. Confirm storage and
+placement in Proxmox and reconcile the Terraform configuration. Check the
+[shared LVM backup notes](../pbs/README.md#guest-backups-on-shared-lvm) before
+scheduling LXC maintenance.
+
 ### PXE service and library
 
 The PXE guest stores the ISO library under `/srv/pxe/iso` and serves it directly
@@ -606,16 +614,17 @@ operation removes original NAS files, cached Proxmox files, or older PXE files.
 The publisher can use direct guest SSH, or `container_id` with the hosting node's
 SSH address for an existing Proxmox LXC.
 
-Set `cached_files = []` for a new PXE-only deployment. Existing deployments must
-list every previously managed Proxmox ISO in `cached_files` to preserve those
-resources. Omitting this field retains the legacy behavior of caching all images
-on every selected node. Do not remove existing cache resources as migration cleanup.
-The node set still bounds where installation VMs can run.
+Set `cached_files = []` when PXE or [shared storage](#erebus-storage) supplies
+the media. If Terraform still manages legacy cache copies, preserve their
+resource addresses until a reviewed adoption or cleanup plan accounts for them.
+Omitting `cached_files` caches every image on every selected node. The node set
+still bounds where installation VMs can run.
 
 ### Retained Proxmox ISO caches
 
-`proxmox/iso.tf` retains existing checksum-pinned caches and their resource
-addresses. These files remain recovery media. New PXE VMs do not attach them.
+`proxmox/iso.tf` supports checksum-pinned caches and retains their resource
+addresses when configured. This is the legacy per-node workflow. For
+cluster-wide media on Erebus, follow the [shared library guide](#erebus-storage).
 
 Each new ISO has `overwrite = false`, `overwrite_unmanaged = false`, and
 `prevent_destroy = true`. Source URLs and checksums are creation metadata,
@@ -628,10 +637,9 @@ These resources prepare installers. They do not attach media, change boot
 order, boot an installer, or install an operating system inside a VM.
 
 The nodes download directly from the ISO server using `proxmox_download_file`.
-The existing token already has the required storage permission and root-scope
-`Sys.Audit`/`Sys.Modify` privileges used by platform policy. No additional grants
-are needed. Use `terraform apply -parallelism=2 reviewed.tfplan` to limit
-simultaneous transfers. See the pinned provider's
+Verify that the Terraform identity has media permissions on the selected
+datastore. Platform policy separately uses root-scope `Sys.Audit` and `Sys.Modify`.
+Use `terraform apply -parallelism=2 reviewed.tfplan` to limit simultaneous transfers. See the pinned provider's
 [download resource documentation](https://github.com/bpg/terraform-provider-proxmox/blob/v0.118.0/docs/resources/download_file.md).
 
 Before applying, require a saved plan that only adds expected ISO resources.
@@ -876,7 +884,8 @@ it was not applied. The file resource then produced a 69-object import-only
 plan. Completed imports and protected before/after snapshots are archived
 under `artifacts/`.
 
-Permissions for the infrastructure token now also include:
+The adoption plan used these infrastructure token grants. For current media,
+use the scoped datastore grant in the [Erebus storage guide](#erebus-storage).
 
 | Scope | Role | Purpose |
 |---|---|---|
