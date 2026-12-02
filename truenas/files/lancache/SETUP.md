@@ -1,9 +1,9 @@
 # LANCache
 
-For a migrated cache, see the [Proxmox guest workflow](../../../proxmox/docs/lancache.md).
-Set `lancache_hosting: proxmox` in the ignored TrueNAS host variables once the VM owns
-the service addresses. Both TrueNAS deployment playbooks check this setting.
-The rest of this guide describes the NAS deployment and its rollback services.
+The [Proxmox LANCache guest](../../../proxmox/docs/lancache.md) was retired on
+2026-12-02. Keep `lancache_hosting: proxmox` in the ignored TrueNAS host
+variables until a deliberate redeployment. Both TrueNAS playbooks use this
+guard to prevent address reuse. The steps below document the retained NAS workflow.
 
 The scoped `playbooks/lancache.yml` installs a TrueNAS custom app with
 digest-pinned LANCache monolithic and DNS images. Monolithic handles HTTP
@@ -32,8 +32,8 @@ The cache starts eviction below 100 GiB of filesystem free space.
 Use the local DNS resolver as `lancache_upstream_dns` when it owns private
 service names. A public resolver bypasses those records for LANCache clients.
 The local resolver must forward to independent upstream servers, not back to
-LANCache. Confirm both paths before changing this setting. The current
-deployment forwards ordinary queries to UniFi while retaining LANCache's game
+LANCache. Confirm both paths before changing this setting. The former NAS
+deployment forwarded ordinary queries to UniFi while retaining LANCache's game
 download overrides. The setting applies to both DNS and monolithic services.
 
 ## Deploy

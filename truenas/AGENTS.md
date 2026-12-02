@@ -141,6 +141,6 @@ Syntax checks use the ignored local inventory and variables. If they have not
 been created from the tracked examples, report that prerequisite instead of
 weakening inventory, authentication, or host-key checking.
 
-Use `lancache_hosting: proxmox` on a migrated NAS host to prevent the two
-LANCache deployment playbooks from reclaiming the VM addresses. See the
-[LANCache migration and rollback guide](../proxmox/docs/lancache.md).
+Keep `lancache_hosting: proxmox` after the Proxmox LANCache retirement.
+Both TrueNAS deployment playbooks use this guard to prevent address reuse.
+Review the [LANCache deployment guide](files/lancache/SETUP.md) before changing it.

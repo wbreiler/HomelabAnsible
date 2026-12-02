@@ -5,6 +5,9 @@ deployment file selects a dedicated macvlan address on Erebus's existing storage
 interface. The app serves an existing ISO directory read-only through nginx on
 port 80. Host addresses, routes, and all ten existing ISO files were unchanged.
 
+This server provides the HTTP import source. Proxmox reads its shared ISO
+and CT template library from the separate [Erebus NFS export](../../../terraform/README.md#erebus-storage).
+
 ## Configuration
 
 Copy `vars.yml.example` to the ignored `vars.yml` and review the address,

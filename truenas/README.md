@@ -313,10 +313,12 @@ to make it pass.
 - [Deluge with ProtonVPN](files/deluge/SETUP.md) — local torrent storage,
   isolated VPN networking, NAT-PMP synchronization, and arr access.
 
-- [LANCache](files/lancache/SETUP.md) — dedicated macvlan cache/DNS, manager
-  prefill routing, and a dashboard with a reserved private address. After
-  migration, the [Proxmox guest workflow](../proxmox/docs/lancache.md) owns
-  service startup and the TrueNAS deployment guard prevents address conflicts.
+- [Proxmox shared storage](../terraform/README.md#erebus-storage) covers the
+  Erebus iSCSI target for guest disks and the separate NFS export for ISOs and
+  CT templates. The [ISO web server](files/iso-server/SETUP.md) serves the HTTP source.
+- [LANCache](files/lancache/SETUP.md) documents the retained NAS workflow. The
+  [Proxmox LANCache guest](../proxmox/docs/lancache.md) was retired on 2026-12-02.
+  Keep the TrueNAS deployment guard in place until an explicit redeployment.
 
 - [FastChannels](files/fastchannels/SETUP.md) — channel aggregator with dedicated
   appdata and a required HTTPS public origin in local variables.
