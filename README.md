@@ -6,11 +6,10 @@ monitoring, and workstation provisioning.
 
 ## Documentation verification
 
-The 2026-11-02 documentation review uses Git history through `1baea75` and
-the tracked implementation. It does not recheck live hosts. See
-[LIVE_AUDIT.md](LIVE_AUDIT.md) for the separate 2026-10-02 live check.
-Historical audits, handoffs, and deployment counts remain dated records.
-Role defaults and examples are not live inventory.
+The 2026-12-02 documentation review checked the tracked implementation and
+verified storage registration, Minecraft backup selection, and retired VMIDs
+on Proxmox. See [LIVE_AUDIT.md](LIVE_AUDIT.md) for the 2026-10-02 environment audit.
+Historical audits, handoffs, and deployment counts describe their recorded dates.
 
 ## Projects
 
@@ -34,7 +33,8 @@ because the projects target different machines with different credentials.
 
 ## Current workflow guides
 
-- [Guest deployment](terraform/README.md#create-a-guest-and-install-its-application): Terraform provisioning followed by Gatus, Apt-Cacher NG, or LibreSpeed configuration.
+- [Guest deployment](terraform/README.md#create-a-guest-and-install-its-application) covers Terraform provisioning and the supported Ansible application profiles.
+- [Erebus storage](terraform/README.md#erebus-storage) covers shared guest disks, ISO and template storage, and local Minecraft placement.
 - [LXC maintenance](proxmox/README.md#system-updates): guarded OS/application updates, backups, and Discord results.
 - [Private HTTPS and DNS](proxmox/docs/local-services.md), [Homebridge discovery](proxmox/README.md#homebridge-discovery), and [NexDeck](proxmox/files/nexdeck/README.md).
 - [TrueNAS cloud backups](truenas/files/cloud-backup/SETUP.md): encrypted data, consistent SQLite copies, and a media catalog. Media contents remain excluded.

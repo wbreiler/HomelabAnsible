@@ -107,6 +107,7 @@ together. Dated audits and validation reports remain historical evidence.
 Do not present their versions, counts, addresses, or successful checks as a
 fresh live assessment. Never copy ignored inventories or credentials into docs.
 
+For shared storage and media, see [Erebus storage](terraform/README.md#erebus-storage).
 Recent workflows have dedicated guides: `terraform/README.md`,
 `proxmox/docs/local-services.md`, `proxmox/files/nexdeck/README.md`, and
 `truenas/files/cloud-backup/SETUP.md`. Prefer links over duplicate procedures.
