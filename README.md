@@ -42,6 +42,12 @@ because the projects target different machines with different credentials.
 
 ## Quick start
 
+For remote work over SSH, use Tailscale by default. If the work could interrupt
+Tailscale, use the local IP over a verified LAN route from the start. Use the
+first SSH commands to check for a reusable socket or create one with a 12-hour
+idle timeout. Use that socket for subsequent SSH, Ansible, and SSH-based helper
+commands. See [persistent SSH sessions](AGENTS.md#persistent-ssh-sessions).
+
 ```bash
 # Proxmox cluster
 cd proxmox && ansible-playbook -i inventory.yml site.yml --ask-vault-pass

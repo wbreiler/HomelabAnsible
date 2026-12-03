@@ -132,26 +132,46 @@ Verify live state before infrastructure changes. These addresses are references.
 
 ## Persistent SSH sessions
 
-Before long infrastructure work, establish or reuse an SSH control socket for
-each required host. Keep one socket path across SSH, Ansible, and helper scripts
-so they share the authenticated connection. Do not ask for another 1Password
-unlock until checking whether an existing master still works.
+Use the first SSH commands for each host to reuse or establish a control
+socket. Set `ControlPersist=12h` for each new master. The 12-hour timer starts
+when the last SSH session closes.
 
-1. Inspect `ssh -G user@host` for `controlpath` and check that master with
-   `ssh -O check user@host`. Use `-S` when selecting a different socket path.
-2. If no master exists, create it once with `ssh -MNf
-   -S ~/.ssh/sockets/%r@%h:%p -o ControlMaster=auto
-   -o ControlPersist=24h -o ServerAliveInterval=30 -o ServerAliveCountMax=4
-   user@host`. Add the appropriate public-key selector with `-i` when needed.
-   Preserve the host-key policy and use this same `-S` path in later commands
-   if it differs from `ssh -G` or the Ansible connection configuration.
-   Use a TTY for the initial authentication when the SSH agent requires one.
-3. Verify reuse with `ssh -o BatchMode=yes -o IdentityAgent=none user@host true`.
-   Keep the socket directory private (`0700`). Do not replace a working master
-   or let an Ansible-specific path silently create a second connection.
-4. During an unattended Mac session, use a task-owned `caffeinate -i` guard.
-   Release only that guard when finished. Leave reusable masters available.
-   Network loss or a host reboot can still require new authentication.
+1. **Choose the route.** Use Tailscale by default. Use the host's Tailscale
+   address or its private IP through a Tailscale subnet route. If the request
+   could interrupt Tailscale, use the local IP over a verified LAN route from
+   the first SSH command. This includes work on the subnet router, its host,
+   or network settings it depends on. A private IP can still route through
+   Tailscale. Check the route from the controller (`route -n get <ip>` on macOS).
+2. **Check for a master.** Inspect `ssh -G user@host` for the effective host,
+   port, and `controlpath`. Set `socket` to that path. If SSH has no control
+   path, use `$HOME/.ssh/sockets/%r@%h:%p`. When both routes use the same SSH
+   address, use a separate LAN socket such as `$HOME/.ssh/sockets/lan-%r@%h:%p`.
+   Check the socket with `ssh -S "$socket" -O check user@host`. Use the same
+   `-p` option on every command for a nonstandard port. Reuse a working master
+   on the selected route before asking for another 1Password unlock.
+3. **Create a master if needed.**
+
+   ```sh
+   mkdir -p -m 0700 "$HOME/.ssh/sockets"
+   ssh -MNf -S "$socket" -o ControlMaster=auto -o ControlPersist=12h \
+     -o ServerAliveInterval=30 -o ServerAliveCountMax=4 user@host
+   ```
+
+   Keep the socket directory private (`0700`). Preserve the host-key policy.
+   Supply the required port with `-p` and public-key selector with `-i`.
+   Use a terminal if the SSH agent needs an interactive approval.
+4. **Verify and reuse the socket.** Use the same host, user, port, and control
+   path for later SSH commands, Ansible, and SSH-based helpers. Verify with
+   `ssh -S "$socket" -o ControlMaster=no -o BatchMode=yes -o IdentityAgent=none
+   -o PreferredAuthentications=none user@host true`. For Ansible's OpenSSH
+   connection, match `ansible_host`, `ansible_user`, and `ansible_port` to the
+   master. Set `ansible_control_path` in the local inventory if its control
+   path differs. Use the absolute socket path or double the `%` signs in an
+   OpenSSH path template for Ansible (for example, `%%r@%%h:%%p`).
+
+During unattended Mac work, use a task-owned `caffeinate -i` guard. Release
+only that guard when finished. Leave reusable masters available. Network loss
+or a host reboot can still require new authentication.
 
 When access fails, check the socket and connection first. Send a requested
 webhook notification only when user action is actually required. Never print
