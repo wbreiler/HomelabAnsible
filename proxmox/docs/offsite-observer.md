@@ -76,12 +76,13 @@ in `/etc/ssh/sshd_config.d/00-homelab-admin.conf`. Verify the effective settings
 with `sshd -t` and `sshd -T` before unmasking and enabling `ssh.service`.
 Keep socket activation disabled when using the service directly.
 
-Create a 24-hour control socket using the repository's persistent-session
-procedure. Verify a command through that socket with `BatchMode=yes` and
-`IdentityAgent=none`. Require a no-change Terraform plan afterward. Confirm
-that the observer timer retains its previous state; SSH access does not
-authorize application activation. If the management route changes, review
-both the firewall source and the key's `from` restriction before reconnecting.
+Use the [persistent SSH procedure](../../AGENTS.md#persistent-ssh-sessions) for
+the first authorized SSH commands. Reuse a working socket or create one with a
+12-hour idle timeout. Verify a command through that socket. Require a no-change
+Terraform plan afterward. Confirm that the observer timer retains its previous
+state. SSH access does not authorize application activation. If the management
+route changes, review the firewall source and the key's `from` restriction
+before reconnecting.
 
 ### Guest mount checks
 
