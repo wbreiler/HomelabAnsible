@@ -161,13 +161,10 @@ configured SSH agent. The Mac profiles select 1Password when its socket exists
 and otherwise preserve the default or forwarded agent. Do not copy private
 keys or API credentials into this repository.
 
-Ansible will use the agent:
-
-```sh
-ssh -p 2747 root@10.10.10.7
-```
-
-The SSH agent can require approval when the key is first used.
+Follow the [persistent SSH procedure](../AGENTS.md#persistent-ssh-sessions) on
+the first connection. Use port `2747`, user `root`, and the public key selector
+above. The TrueNAS private IP is `10.10.10.7`. Use Tailscale by default, or
+verify a LAN route to that IP if the work could interrupt Tailscale.
 
 ## Local Configuration
 
@@ -213,14 +210,8 @@ inventory, roles, filter plugins, and SSH settings. Its control path matches
 the user's SSH configuration, allowing Ansible to reuse an already approved
 agent-authenticated connection.
 
-If no reusable connection exists and a headless Ansible process cannot trigger
-the biometric prompt, establish one in a separate Terminal using the socket
-path configured in `ansible.cfg`:
-
-```sh
-mkdir -p ~/.ssh/sockets
-ssh -MNf -p 2747 root@10.10.10.7
-```
+Verify socket reuse before running Ansible. If the SSH agent requires an
+interactive prompt, use a terminal to create the master.
 
 Run read-only discovery:
 
