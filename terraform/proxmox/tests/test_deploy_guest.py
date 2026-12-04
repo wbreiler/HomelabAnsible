@@ -127,6 +127,13 @@ class WorkflowTests(unittest.TestCase):
         groups = deploy.inventory(profile, directory)['all']['children']
         self.assertEqual(set(groups), {'show_dashboard_guests'})
 
+    def test_qwen_server_routes_only_to_its_guest_playbook(self):
+        _, profile, directory, calls, execute = self.harness(app='qwen_server')
+        execute()
+        self.assertEqual(calls[-1][-1], 'qwen-server-guests.yml')
+        groups = deploy.inventory(profile, directory)['all']['children']
+        self.assertEqual(set(groups), {'qwen_server_guests'})
+
     def test_native_vlan_uses_an_untagged_interface(self):
         profile = deploy.validate(dict(example(), vlan_id=0))
         self.assertEqual(profile['vlan_id'], 0)

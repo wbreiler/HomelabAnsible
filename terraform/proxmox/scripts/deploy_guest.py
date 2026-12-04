@@ -25,6 +25,7 @@ APPS = {
     "spot_dashboard": ("spot-dashboard-guests.yml", "spot_dashboard_guests"),
     "show_dashboard": ("show-dashboard-guests.yml", "show_dashboard_guests"),
     "shlink": ("shlink-guests.yml", "shlink_guests"),
+    "qwen_server": ("qwen-server-guests.yml", "qwen_server_guests"),
 }
 
 
