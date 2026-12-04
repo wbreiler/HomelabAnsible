@@ -251,6 +251,9 @@ ansible-playbook site.yml --limit "atlas,prometheus"
 
 ### PBS connection, backup jobs, and images
 
+To reproduce the host defaults, follow [Stage LXC backups on Helios](docs/backup-staging.md).
+The guide covers ACLs, job overrides, and a backup test on the guest's current node.
+
 These definitions now live in [Terraform](../terraform/README.md). Import
 existing settings before any change. The PBS connection's current namespace,
 certificate fingerprint, credentials, and retention defaults are preserved.

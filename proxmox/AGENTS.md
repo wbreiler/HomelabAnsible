@@ -272,6 +272,9 @@ Use `../terraform/README.md` for provisioning and media management.
 
 ### pbs_backup_job
 
+* For host-level `vzdump` staging, follow the [Helios setup and verification](docs/backup-staging.md).
+  Verify the child dataset supports POSIX ACLs before changing the node default.
+
 * Retired. Terraform owns backup jobs, schedules, selection, and retention. Preserve existing jobs during adoption.
 
 ### cluster_setup
