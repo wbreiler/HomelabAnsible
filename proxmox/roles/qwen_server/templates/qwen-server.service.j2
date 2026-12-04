@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen4 inference server
+
+[Service]
+DynamicUser=yes
+ExecStart=/opt/qwen-server/llama-{{ qwen_server_release }}/llama-server --model /var/lib/qwen-server/{{ qwen_server_model_name }} --alias qwen4 --host 127.0.0.1 --port 8080 --n-gpu-layers 0 --ctx-size 8192 --parallel 1 --jinja
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

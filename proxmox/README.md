@@ -1481,3 +1481,24 @@ root. The guest's original VLAN interface and routes remain unchanged.
 
 LANCache VM 134 was retired on 2026-12-02. The [SSD cache workflow](docs/lancache.md)
 covers a future deployment with a backed-up system disk and a separate cache disk.
+
+## Qwen4 inference server
+
+Terraform provisions a dedicated Debian 13 LXC with 16 vCPUs, 32 GiB RAM,
+and a 48 GiB disk. Use `app: qwen_server` in the private guest profile.
+The role installs a pinned llama.cpp release and the 24.23 GB AtomicChat
+AD-IQ2_XS model. The service uses the CPU, one request slot, and an
+8,192-token context. Provisioning time depends on the model download speed.
+
+From the client, open an SSH tunnel to the guest:
+
+```sh
+ssh -N -i ~/.ssh/lxc.pub -L 127.0.0.1:8080:127.0.0.1:8080 root@<guest-address>
+```
+
+Open http://127.0.0.1:8080 for the web UI. The OpenAI-compatible API is at
+`http://127.0.0.1:8080/v1` and the model alias is `qwen4`.
+
+Check `/health` for readiness. POST to `/v1/chat/completions` to verify
+inference. The service journal is available with
+`journalctl -u qwen-server` on the guest.

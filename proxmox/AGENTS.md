@@ -709,6 +709,13 @@ Use `../terraform/README.md` for provisioning and media management.
   accept the private proxy address and loopback. Keep API keys out of web
   client assets. See [Shlink](docs/shlink.md).
 
+### Qwen4
+
+* `qwen-server-guests.yml` targets a dedicated Debian 13 guest. Terraform owns
+  the guest. Keep the llama.cpp release and model revision checksum-pinned.
+* The server listens on loopback. Use the SSH tunnel in the
+  [Qwen4 guide](README.md#qwen4-inference-server) for the API and web UI.
+
 ### PXE network boot
 
 * `pxe-guests.yml` configures the existing PXE guest with signed iPXE, TFTP,

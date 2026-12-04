@@ -1,0 +1,72 @@
+---
+- name: Install the llama.cpp runtime libraries
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - libgomp1
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create directories for the runtime and model
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/qwen-server
+    - /var/lib/qwen-server
+
+- name: Download the pinned llama.cpp release
+  ansible.builtin.get_url:
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/{{ qwen_server_release }}/llama-{{ qwen_server_release }}-bin-ubuntu-x64.tar.gz"
+    dest: "/opt/qwen-server/{{ qwen_server_release }}.tar.gz"
+    checksum: "sha256:{{ qwen_server_release_sha256 }}"
+    mode: "0644"
+
+- name: Extract the llama.cpp runtime
+  ansible.builtin.unarchive:
+    src: "/opt/qwen-server/{{ qwen_server_release }}.tar.gz"
+    dest: /opt/qwen-server
+    remote_src: true
+    creates: "/opt/qwen-server/llama-{{ qwen_server_release }}/llama-server"
+
+- name: Download and verify the model weights
+  ansible.builtin.get_url:
+    url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/{{ qwen_server_model_revision }}/{{ qwen_server_model_name }}"
+    dest: "/var/lib/qwen-server/{{ qwen_server_model_name }}"
+    checksum: "sha256:{{ qwen_server_model_sha256 }}"
+    tmp_dest: /var/lib/qwen-server
+    timeout: 120
+    mode: "0644"
+  register: qwen_server_model_download
+  retries: 2
+  delay: 5
+  until: qwen_server_model_download is succeeded
+  notify: Restart Qwen server
+
+- name: Install the Qwen server unit
+  ansible.builtin.template:
+    src: qwen-server.service.j2
+    dest: /etc/systemd/system/qwen-server.service
+    mode: "0644"
+  notify: Restart Qwen server
+
+- name: Apply Qwen server changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the Qwen server
+  ansible.builtin.systemd_service:
+    name: qwen-server
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Wait for the model to load
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/health
+  register: qwen_server_health
+  until: qwen_server_health.status == 200
+  retries: 90
+  delay: 5
+  when: not ansible_check_mode

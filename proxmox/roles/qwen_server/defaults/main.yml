@@ -1,0 +1,6 @@
+---
+qwen_server_release: b12973
+qwen_server_release_sha256: ab43171d0d7abe93d89c5eb87f4e0979ed1f576a151e60ffda3562d6fd347b04
+qwen_server_model_revision: 8162ae889e6501b6af95ed811c1abc5e55d9291f
+qwen_server_model_name: Qwen4-35B-A3B-Uncensored-AD-IQ2_XS.gguf
+qwen_server_model_sha256: 4a25098b480a78b6d3e6da14a8e0612217b36c590114fe45dc25255ad6c2eac0

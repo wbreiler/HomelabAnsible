@@ -1,0 +1,7 @@
+---
+- name: Restart Qwen server
+  ansible.builtin.systemd_service:
+    name: qwen-server
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode
