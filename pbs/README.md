@@ -16,6 +16,9 @@ datastore role does not reconcile that cloud configuration.
 
 ## Guest backups on shared LVM
 
+Configure the temporary copy on each PVE node using the
+[Helios backup staging guide](../proxmox/docs/backup-staging.md).
+
 Proxmox can fall back to suspend mode when it cannot snapshot an LXC on
 [shared LVM](../terraform/README.md#erebus-storage). On 2026-12-02, this fallback
 paused Loki for about three minutes during a successful PBS backup. Check the
