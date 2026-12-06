@@ -90,3 +90,45 @@ test('does not budget audio streams removed by an earlier flow stage', async () 
     '9087k',
   ]);
 });
+
+test('keeps eligible HEVC frames on the GPU without removing the Main 10 profile or bitrate', async () => {
+  const args = buildArgs({ audioStream: { codec_type: 'audio', bit_rate: 128000 } });
+  const command = args.variables.ffmpegCommand;
+  command.hardwareDecoding = true;
+  command.overallInputArguments = [];
+  const video = command.streams[0];
+  Object.assign(video, {
+    codec_name: 'hevc',
+    pix_fmt: 'yuv420p10le',
+    outputArgs: ['-c:{outputIndex}', 'av1_nvenc', '-profile:v:{outputTypeIndex}', 'main10',
+      '-pix_fmt:v:{outputTypeIndex}', 'p010le'],
+  });
+
+  await setSourceRelativeVideoBitrate(args);
+
+  assert.deepEqual(command.overallInputArguments, ['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda']);
+  assert.deepEqual(video.outputArgs, [
+    '-c:{outputIndex}', 'av1_nvenc', '-profile:v:{outputTypeIndex}', 'main10',
+    '-b:v:{outputTypeIndex}', '8991k',
+  ]);
+  await setSourceRelativeVideoBitrate(args);
+  assert.equal(command.overallInputArguments.length, 4);
+});
+
+test('retains the existing software pixel format for an untested codec or an explicit decoder', async () => {
+  for (const [codec, inputArguments] of [['vp9', []], ['hevc', ['-hwaccel', 'auto']]]) {
+    const args = buildArgs({ audioStream: { codec_type: 'audio', bit_rate: 128000 } });
+    const command = args.variables.ffmpegCommand;
+    command.hardwareDecoding = true;
+    command.overallInputArguments = [...inputArguments];
+    const video = command.streams[0];
+    Object.assign(video, {
+      codec_name: codec,
+      pix_fmt: 'yuv420p10le',
+      outputArgs: ['-c:{outputIndex}', 'av1_nvenc', '-pix_fmt:v:{outputTypeIndex}', 'p010le'],
+    });
+    await setSourceRelativeVideoBitrate(args);
+    assert.deepEqual(command.overallInputArguments, inputArguments);
+    assert.ok(video.outputArgs.includes('p010le'));
+  }
+});

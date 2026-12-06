@@ -40,6 +40,11 @@ edits to the appliance filesystem or database.
 
 ## Repository Conventions
 
+- For Tdarr AV1 changes, keep the flow code in
+  [files/tdarr](files/tdarr/SETUP.md). Test HDR metadata before widening the
+  CUDA decode path. Back up the affected flows and update them through the
+  Tdarr API.
+
 - Local inventory belongs in ignored `inventory/hosts.yml`; keep only the
   sanitized `inventory/hosts.yml.example` tracked.
 - Global gates belong in ignored `group_vars/truenas.yml`. Appliance desired

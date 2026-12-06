@@ -151,6 +151,11 @@ Use these stages:
    neither scanner supplies one. Do not use **Set Video Bitrate** with
    **Use percentage of input bitrate**: that plugin reads optional Matroska
    `BPS` tags, which can be stale and produce grossly oversized outputs.
+   This function also adds CUDA decode for a single 10-bit HEVC video stream
+   on the HDR-to-AV1 NVENC branch. The stock AV1 encoder plugin supplies no
+   decoder arguments. The function retains 10-bit CUDA frames through encoding
+   and removes the software `p010le` override. Other inputs use the existing
+   decode path. Confirm the CUDA arguments before `-i` in the job report.
 11. Add **Custom Arguments** with these output arguments:
 
    ```text

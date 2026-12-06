@@ -1,3 +1,25 @@
+function useCudaDecode(command) {
+  const video = command.streams.filter((stream) => stream.codec_type === 'video' && !stream.removed);
+  if (!command.hardwareDecoding || video.length !== 1 || command.inputFiles?.length
+    || command.overallInputArguments?.length || command.streams.some((stream) => stream.inputArgs?.length)) {
+    return false;
+  }
+
+  const [stream] = video;
+  const pixelFormat = stream.outputArgs.indexOf('-pix_fmt:v:{outputTypeIndex}');
+  // shortcut: enable only the tested 10-bit HEVC path until other input formats are validated.
+  if (stream.codec_name !== 'hevc' || stream.pix_fmt !== 'yuv420p10le'
+    || !stream.outputArgs.includes('av1_nvenc') || pixelFormat < 0
+    || stream.outputArgs[pixelFormat + 1] !== 'p010le') {
+    return false;
+  }
+
+  // CUDA frames already carry the 10-bit format. The explicit software format forces a conversion.
+  stream.outputArgs.splice(pixelFormat, 2);
+  command.overallInputArguments.push('-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda');
+  return true;
+}
+
 module.exports = async (args) => {
   const fs = require('fs');
 
@@ -69,6 +91,9 @@ module.exports = async (args) => {
       + `${missingAudioBitrateCount > 0 ? ' (includes fallback estimate)' : ''}; `
       + `target video bitrate ${targetKbps}k`,
   );
+  if (useCudaDecode(args.variables.ffmpegCommand)) {
+    args.jobLog('Enabled CUDA decode with GPU-resident 10-bit frames for HEVC to AV1 NVENC');
+  }
 
   return {
     outputFileObj: args.inputFileObj,
