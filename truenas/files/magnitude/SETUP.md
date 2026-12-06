@@ -1,0 +1,59 @@
+# Magnitude on Erebus
+
+Magnitude serves local models through a web app and an OpenAI-compatible API.
+The TrueNAS app uses a pinned image and the selected NVIDIA GPU. It reads
+existing GGUF files from the models dataset through a read-only mount. Its
+Docker volume keeps downloaded models, settings, and caches.
+
+## Connect from a Mac
+
+1. Open a tunnel to Erebus.
+
+   ```sh
+   ssh -N -p 2747 -i ~/.ssh/erebus.pub \
+     -L 127.0.0.1:10100:127.0.0.1:10100 root@10.10.10.7
+   ```
+
+2. Open [the Magnitude web app](http://127.0.0.1:10100).
+3. Sign in with the Magnitude network key.
+
+The OpenAI base URL is `http://127.0.0.1:10100/inference/v1`. Use the same
+network key as the API key. Use the model ID from `GET /models`. The old
+llama.cpp URL and model alias differ from the Magnitude URL and model IDs.
+
+## Deploy or reapply
+
+Use the existing TrueNAS inventory. Store the variables in Ansible Vault or
+an ignored, mode-`0600` file such as `artifacts/magnitude-vars.json`.
+
+| Variable | Value |
+| --- | --- |
+| `magnitude_models_dir` | Existing models directory, such as `/mnt/gaia/models` |
+| `magnitude_gpu_id` | GPU UUID from `nvidia-smi -L` |
+| `magnitude_network_key` | Stable secret from `openssl rand -hex 32` |
+
+1. Back up the TrueNAS configuration with `playbooks/backup.yml`.
+2. Run the check command from `truenas/`.
+3. Apply the app with the mutation gate.
+4. Repeat the apply command and check for `changed=0`.
+5. Verify a chat completion through the tunnel.
+
+```sh
+ansible-playbook playbooks/magnitude.yml -e @artifacts/magnitude-vars.json --check
+ansible-playbook playbooks/magnitude.yml -e @artifacts/magnitude-vars.json -e truenas_allow_changes=true
+```
+
+On Erebus, check the selected GPU and imported files with these commands.
+
+```sh
+docker exec ix-magnitude-magnitude-1 magnitude hardware
+docker exec ix-magnitude-magnitude-1 magnitude models list --all
+```
+
+The first request can take several minutes while Magnitude prepares kernels.
+On Erebus, the Qwen3-14B file is truncated. The Qwen2.5-Coder file has
+inconsistent GGUF split metadata. Magnitude skips both files.
+
+Use **Apps → Magnitude → Stop** in TrueNAS to stop inference and preserve
+the app volume. If you need the Proxmox fallback, use the
+[Qwen4 guide](../../../proxmox/README.md#qwen4-inference-server).

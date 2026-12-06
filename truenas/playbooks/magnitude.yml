@@ -1,0 +1,74 @@
+---
+- name: Deploy the private Magnitude inference app
+  hosts: truenas
+  gather_facts: false
+  tasks:
+    - name: Validate the deployment scope and secret
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - magnitude_models_dir is match('^/mnt/[^/]+/models$')
+          - magnitude_gpu_id is match('^GPU-[0-9a-f-]{36}$')
+          - magnitude_network_key is match('^[0-9a-f]{64}$')
+      no_log: true
+
+    - name: Inspect the existing GGUF directory
+      ansible.builtin.stat:
+        path: '{{ magnitude_models_dir }}'
+      register: magnitude_models
+
+    - name: Require the existing GGUF directory
+      ansible.builtin.assert:
+        that:
+          - magnitude_models.stat.isdir | default(false)
+          - not magnitude_models.stat.islnk | default(false)
+
+    - name: Read only the Magnitude application
+      ansible.builtin.command:
+        argv: [midclt, call, app.query, '[["name","=","magnitude"]]', '{"extra":{"retrieve_config":true}}']
+      register: magnitude_existing_app
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: Reconcile Magnitude through TrueNAS middleware
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/app.yml
+      vars:
+        truenas_entities_apps: '{{ magnitude_existing_app.stdout | from_json }}'
+        desired_app:
+          name: magnitude
+          custom_app: true
+          state: RUNNING
+          custom_compose_config: "{{ lookup('ansible.builtin.template', '../files/magnitude/docker-compose.yml.j2') | from_yaml }}"
+      no_log: true
+
+    - name: Wait for the authenticated local inference API
+      ansible.builtin.uri:
+        url: http://127.0.0.1:10100/inference/v1/models
+        headers:
+          Authorization: 'Bearer {{ magnitude_network_key }}'
+      register: magnitude_api
+      until: magnitude_api.status | default(0) == 200
+      retries: 30
+      delay: 4
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Read Magnitude's external model folders
+      ansible.builtin.command:
+        argv: [docker, exec, ix-magnitude-magnitude-1, magnitude, models, folders, list, --json]
+      register: magnitude_folders
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Register the read-only GGUF mount
+      ansible.builtin.command:
+        argv: [docker, exec, ix-magnitude-magnitude-1, magnitude, models, folders, add, /models/gguf]
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - >-
+          '/models/gguf' not in
+          (magnitude_folders.stdout | from_json).locations |
+          selectattr('enabled') | map(attribute='paths') | flatten |
+          map(attribute='path') | list

@@ -23,6 +23,11 @@ Use `playbooks/netdata.yml` with `-e @group_vars/truenas.yml` and the normal
 mutation gate. Read the [deployment and permission guide](../proxmox/docs/netdata.md)
 for storage, Docker socket permissions, backup, and verification requirements.
 
+## Magnitude inference
+
+Magnitude runs as a private TrueNAS app on Erebus. It uses the NVIDIA GPU
+and reads existing GGUF files in place. See the [deployment and access guide](files/magnitude/SETUP.md).
+
 ## Application observations
 
 `playbooks/app-observer.yml` deploys the separate, explicitly approved

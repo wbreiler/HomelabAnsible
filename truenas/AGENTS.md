@@ -80,6 +80,10 @@ edits to the appliance filesystem or database.
 
 - Use the scoped playbooks under `playbooks/` for custom apps. Inspect their
   own gates before invocation. A `site.yml` tag does not deploy every custom app.
+- `playbooks/magnitude.yml` owns the Magnitude app. Preserve its image digest,
+  loopback listener, read-only model mount, and protected network key.
+  Verify a real completion before changing clients. See the
+  [Magnitude guide](files/magnitude/SETUP.md).
 - Review spotDL's version-checked web launcher with each image update. Preserve
   the server-controlled download directory and verify a real download.
 - `playbooks/cloud-backup.yml` configures native encrypted backup tasks and
