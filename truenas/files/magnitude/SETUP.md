@@ -20,6 +20,7 @@ Docker volume keeps downloaded models, settings, and caches.
 The OpenAI base URL is `http://127.0.0.1:10100/inference/v1`. Use the same
 network key as the API key. Use the model ID from `GET /models`. The old
 llama.cpp URL and model alias differ from the Magnitude URL and model IDs.
+Erebus serves Qwen4 as `local:qwen4-35b-a3b-uncensored-v2-iq2_xs:54ee070d2697`.
 
 ## Deploy or reapply
 
@@ -53,6 +54,30 @@ docker exec ix-magnitude-magnitude-1 magnitude models list --all
 The first request can take several minutes while Magnitude prepares kernels.
 On Erebus, the Qwen3-14B file is truncated. The Qwen2.5-Coder file has
 inconsistent GGUF split metadata. Magnitude skips both files.
+
+### Qwen4 model storage
+
+The existing Proxmox Qwen4 model needs storage calibration on Erebus.
+Magnitude could not create its calibration lock in the read-only folder.
+Use a writable folder in the app volume for this model.
+
+1. Obtain the GGUF and verify its SHA-256 against the [Proxmox model pin](../../../proxmox/roles/qwen_server/defaults/main.yml).
+2. Copy the verified GGUF into `/data/local-gguf` as UID 1000.
+3. Register this folder with Magnitude.
+
+   ```sh
+   docker exec ix-magnitude-magnitude-1 magnitude models folders add /data/local-gguf
+   ```
+
+4. Verify that `magnitude models list` finds one copy of Qwen4.
+5. Verify a Qwen4 completion before stopping the Proxmox service.
+
+The app volume must persist across app updates. Keep the original model
+available for recovery if you recreate the volume.
+
+On 2026-12-06, Qwen3.5 4B, Qwen3.5 9B, and Qwen4 35B returned chat
+completions over the SSH tunnel. Qwen4 took about six minutes on its first
+successful load. It also returned a completion after the Proxmox service stopped.
 
 Use **Apps → Magnitude → Stop** in TrueNAS to stop inference and preserve
 the app volume. If you need the Proxmox fallback, use the
