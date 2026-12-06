@@ -713,6 +713,8 @@ Use `../terraform/README.md` for provisioning and media management.
 
 * `qwen-server-guests.yml` targets a dedicated Debian 13 guest. Terraform owns
   the guest. Keep the llama.cpp release and model revision checksum-pinned.
+* [Magnitude on Erebus](../truenas/files/magnitude/SETUP.md) serves Qwen4 as
+  the primary endpoint. Retain this playbook for recovery.
 * The server listens on loopback. Use the SSH tunnel in the
   [Qwen4 guide](README.md#qwen4-inference-server) for the API and web UI.
 

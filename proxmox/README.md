@@ -1484,6 +1484,10 @@ covers a future deployment with a backed-up system disk and a separate cache dis
 
 ## Qwen4 inference server
 
+The [Magnitude app on Erebus](../truenas/files/magnitude/SETUP.md) is the
+primary Qwen4 endpoint. To activate the Proxmox fallback, run
+`systemctl enable --now qwen-server` inside the guest.
+
 Terraform provisions a dedicated Debian 13 LXC with 16 vCPUs, 32 GiB RAM,
 and a 48 GiB disk. Use `app: qwen_server` in the private guest profile.
 The role installs a pinned llama.cpp release and the 24.23 GB AtomicChat
