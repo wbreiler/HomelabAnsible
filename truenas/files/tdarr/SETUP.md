@@ -159,12 +159,18 @@ Use these stages:
 11. Add **Custom Arguments** with these output arguments:
 
    ```text
-   -rc vbr -preset p7 -tune hq -multipass fullres -spatial-aq 1 -temporal-aq 1 -rc-lookahead 32
+   -rc vbr -preset p7 -tune hq -multipass qres -spatial-aq 1 -temporal-aq 1 -rc-lookahead 32
    ```
 
    Tdarr 2.86.01's Set Video Encoder flow plugin intentionally omits `-preset`
    when the target codec is AV1, even when the preset switch is enabled, so the
    explicit P7 argument is required.
+   Quarter-resolution multipass analyzes the first pass at quarter
+   resolution and encodes the second pass at full resolution.
+   On 2026-12-06, it raised throughput from 50.0 to 59.9 FPS across three
+   4K HDR scenes on Erebus. Mean SSIM was 0.952150 before and 0.952062 after.
+   The 10-bit color signaling and static HDR metadata matched. A synthetic
+   1080p SDR test rose from 148.1 to 195.1 FPS.
    On the Anime flow, append
    `-disposition:a:0 +default -disposition:s:0 +default` so the first retained
    Japanese audio and English subtitle streams are defaults without clearing
