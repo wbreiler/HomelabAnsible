@@ -191,7 +191,7 @@ install_gatus: false
 # gatus_vmid: ""  # empty selects the next available managed-app VMID
 # gatus_hostname: "gatus-nash"
 # gatus_version: "5.36.0"
-# gatus_discord_webhook_url: ""  # store the real value in vault-encrypted group_vars
+# gatus_hermes_relay_url: ""  # store the real value in vault-encrypted group_vars
 # gatus_extra_endpoints:
 #   - name: "My other service"
 #     url: "http://10.10.40.x:port/health"
@@ -202,8 +202,7 @@ install_diun: false
 # diun_hostname: "diun-nash"
 # diun_version: "4.33.0"
 # diun_schedule: "0 */6 * * *"  # cron; default checks every 6 hours
-# diun_discord_webhook_url: ""  # store the real value in vault-encrypted group_vars
-# diun_discord_mentions: []
+# diun_hermes_relay_url: ""  # store the real value in vault-encrypted group_vars
 # diun_watch_images:
 #   - name: "ghcr.io/example/app:1.2.3"
 #     watch_repo: true       # also detect newer version tags, not just digest drift
@@ -259,7 +258,7 @@ lxc_app_updates_minimum_age_hours: 72
 lxc_app_updates_exclude: []  # Catalog application names.
 # Optional shared destination for OS/app completion and failure notifications.
 # Keep the webhook in ignored variables or Vault. Empty disables notifications.
-# lxc_update_discord_webhook_url: "{{ diun_discord_webhook_url }}"
+# lxc_update_hermes_relay_url: "{{ diun_hermes_relay_url }}"
 lxc_app_updates_native_guests: {}  # Optional existing guest hostnames, for example:
 #  nginx_proxy_manager: npm-example
 #  sabnzbd: sabnzbd-example
@@ -279,7 +278,7 @@ update_reboot_if_required: false  # Auto-reboot if kernel updated
 # Send independent Discord reminders from each Proxmox host. Store the real
 # webhook URL only in the Vault-encrypted group_vars/proxmox_cluster.yml.
 update_reminder_enabled: false
-# update_reminder_discord_webhook_url: "https://discord.com/api/webhooks/..."
+# update_reminder_hermes_relay_url: "https://proxy.example:9443/events/REPLACE_ME"
 update_reminder_schedule: "*-*-* 09:00:00"
 update_reminder_randomized_delay: "1h"
 update_reminder_package_threshold: 1
@@ -291,7 +290,7 @@ update_reminder_include_lxcs: true
 # Runs on the cluster master node only (checks are cluster-wide via pvesh).
 # Alerts to Discord when a node goes offline or a guest stops unexpectedly.
 healthcheck_reminder_enabled: false
-# healthcheck_reminder_discord_webhook_url: "https://discord.com/api/webhooks/..."
+# healthcheck_reminder_hermes_relay_url: "https://proxy.example:9443/events/REPLACE_ME"
 healthcheck_reminder_schedule: "*:0/5"
 healthcheck_reminder_randomized_delay: "10s"
 healthcheck_reminder_repeat_after_minutes: 30
@@ -470,9 +469,9 @@ speedtest_tracker_node: "atlas"
 speedtest_tracker_vmid: "130"
 speedtest_tracker_schedule: "17 * * * *"
 # Optional Discord delivery through a private Apprise container in the same LXC.
-speedtest_tracker_discord_enabled: false
+speedtest_tracker_hermes_enabled: false
 # Keep the real webhook in ignored or Vault-encrypted variables.
-# speedtest_tracker_discord_webhook_url: "{{ diun_discord_webhook_url }}"
+# speedtest_tracker_hermes_relay_url: "{{ diun_hermes_relay_url }}"
 speedtest_tracker_download_threshold: 1000  # Mbps
 speedtest_tracker_upload_threshold: 250     # Mbps
 

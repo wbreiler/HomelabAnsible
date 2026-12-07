@@ -30,7 +30,7 @@ gatus_install_dir: "/opt/gatus"
 gatus_data_dir: "/var/lib/gatus"
 gatus_port: 8080
 gatus_check_interval: "60s"
-gatus_discord_webhook_url: ""
+gatus_hermes_relay_url: ""
 
 # Extra endpoints Gatus should probe beyond the Proxmox nodes, PBS server,
 # and managed app LXCs that already expose a "<role>_health_url" default.

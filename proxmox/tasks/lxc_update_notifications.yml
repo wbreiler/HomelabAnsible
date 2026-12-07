@@ -3,8 +3,8 @@
   ansible.builtin.assert:
     that:
       - >-
-        lxc_update_discord_webhook_url | default('') | length == 0 or
-        lxc_update_discord_webhook_url is match('^https://(canary\.|ptb\.)?discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$')
+        lxc_update_hermes_relay_url | default('') | length == 0 or
+        lxc_update_hermes_relay_url is match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
   no_log: true
 
 - name: Install maintenance notification helper
@@ -17,7 +17,7 @@
 
 - name: Store maintenance notification credentials
   ansible.builtin.copy:
-    content: "{{ {'webhook_url': lxc_update_discord_webhook_url | default('')} | to_nice_json }}"
+    content: "{{ {'webhook_url': lxc_update_hermes_relay_url | default('')} | to_nice_json }}"
     dest: /etc/lxc-update-notifications.json
     owner: root
     group: root

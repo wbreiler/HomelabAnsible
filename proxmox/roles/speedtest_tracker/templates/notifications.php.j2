@@ -4,17 +4,14 @@ require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 try {
-    $webhook = json_decode(base64_decode('{{ speedtest_tracker_discord_webhook_url | to_json | b64encode }}'), true, 512, JSON_THROW_ON_ERROR);
-    if (!preg_match('~^https://discord\.com/api/webhooks/([0-9]+)/([A-Za-z0-9_-]+)$~D', $webhook, $parts)) {
-        throw new RuntimeException('Invalid Discord webhook');
-    }
+    $webhook = json_decode(base64_decode('{{ speedtest_tracker_hermes_relay_url | to_json | b64encode }}'), true, 512, JSON_THROW_ON_ERROR);
     $desired = [
         'apprise_enabled' => true,
         'apprise_server_url' => 'http://apprise:8000/notify/',
         'apprise_verify_ssl' => true,
         'apprise_on_speedtest_run' => false,
         'apprise_on_threshold_failure' => true,
-        'apprise_channel_urls' => [['channel_url' => "discord://{$parts[1]}/{$parts[2]}?avatar=no"]],
+        'apprise_channel_urls' => [['channel_url' => preg_replace('~^https:~', 'jsons:', $webhook)]],
         'discord_enabled' => false,
     ];
     $groups = [

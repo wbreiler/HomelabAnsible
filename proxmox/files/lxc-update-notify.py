@@ -16,7 +16,7 @@ JOBS = {
     'os': ('lxc-auto-update.service', '/var/lib/lxc-auto-update/last-run.json'),
     'apps': ('lxc-app-updates.service', '/var/lib/homelab-app-updates/last-run.json'),
 }
-WEBHOOK = re.compile(r'https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+')
+WEBHOOK = re.compile(r'https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -126,7 +126,7 @@ def summary(kind, result, report, invocation, node):
 
 def send(url, message):
     if not WEBHOOK.fullmatch(url):
-        raise ValueError('invalid Discord webhook destination')
+        raise ValueError('invalid Hermes relay destination')
     payload = json.dumps({'embeds': [message], 'allowed_mentions': {'parse': []}}).encode()
     request = urllib.request.Request(url + '?wait=true', data=payload, headers={
         'Content-Type': 'application/json', 'User-Agent': 'HomelabAnsible-maintenance',
@@ -136,7 +136,7 @@ def send(url, message):
         try:
             with opener.open(request, timeout=15) as response:
                 if response.status != 200 or not json.load(response).get('id'):
-                    raise ValueError('Discord did not confirm message delivery')
+                    raise ValueError('Hermes relay did not accept the notification')
             return
         except urllib.error.HTTPError as error:
             if error.code != 429 and error.code < 500:
@@ -159,7 +159,7 @@ def main():
     try:
         config = json.loads(Path('/etc/lxc-update-notifications.json').read_text())
         if not config['webhook_url']:
-            print('Discord maintenance notifications are disabled')
+            print('Hermes maintenance notifications are disabled')
             return 0
         node = socket.gethostname().split('.')[0]
         if args.test:
@@ -184,11 +184,11 @@ def main():
             message = summary(args.kind, os.environ.get('SERVICE_RESULT', 'unknown'), report,
                               os.environ.get('INVOCATION_ID', ''), node)
         send(config['webhook_url'], message)
-        print('Discord maintenance notification delivered')
+        print('Hermes relay accepted the maintenance notification')
         return 0
     except Exception as error:
         # urllib exceptions can contain the entire credential-bearing URL.
-        print(f'Discord maintenance notification failed ({type(error).__name__}); credentials omitted')
+        print(f'Hermes maintenance notification failed ({type(error).__name__}); credentials omitted')
         return 1
 
 

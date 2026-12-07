@@ -1,0 +1,17 @@
+[Unit]
+Description=Private Hermes notification queue
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=hermes-relay
+LoadCredential=keys:/etc/hermes-relay.json
+ExecStart=/usr/bin/python3 /usr/local/lib/hermes-relay.py
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

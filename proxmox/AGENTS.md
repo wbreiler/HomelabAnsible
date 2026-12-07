@@ -515,7 +515,7 @@ Use `../terraform/README.md` for provisioning and media management.
   auxiliary database images, and build-tool upgrades remain separate work.
 * Both update services share `files/lxc-update-notify.py` through systemd
   `ExecStopPost`. Preserve invocation-ID checks, credential redaction, and
-  disabled mentions. The optional `lxc_update_discord_webhook_url` belongs in
+  disabled mentions. The optional `lxc_update_hermes_relay_url` belongs in
   ignored variables or Vault. Test delivery without running guest updates.
 
 ### update_reminder

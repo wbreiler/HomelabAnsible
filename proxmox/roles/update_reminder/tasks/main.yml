@@ -2,16 +2,16 @@
 - name: Validate update reminder configuration
   ansible.builtin.assert:
     that:
-      - update_reminder_discord_webhook_url | length > 0
+      - update_reminder_hermes_relay_url | length > 0
       - >-
-        update_reminder_discord_webhook_url is
-        match('^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/')
+        update_reminder_hermes_relay_url is
+        match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
       - update_reminder_package_threshold | int >= 1
       - update_reminder_repeat_after_days | int >= 1
       - update_reminder_schedule | length > 0
       - update_reminder_randomized_delay | length > 0
     fail_msg: >-
-      Configure a Discord HTTPS webhook and positive reminder thresholds in
+      Configure a private Hermes relay URL and positive reminder thresholds in
       the Vault-encrypted group variables.
   no_log: true
 

@@ -15,8 +15,8 @@ speedtest_tracker_port: 80
 speedtest_tracker_schedule: "17 * * * *"
 speedtest_tracker_timezone: America/Chicago
 speedtest_tracker_admin_email: admin@example.com
-speedtest_tracker_discord_enabled: false
-speedtest_tracker_discord_webhook_url: ""
+speedtest_tracker_hermes_enabled: false
+speedtest_tracker_hermes_relay_url: ""
 speedtest_tracker_apprise_image: >-
   docker.io/caronc/apprise:2.0.1@sha256:0b2913b15c8eb47c25345722985ffbfae701326edde21909c205d296d62dd52c
 speedtest_tracker_download_threshold: 1000

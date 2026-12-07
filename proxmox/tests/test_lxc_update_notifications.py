@@ -12,7 +12,7 @@ SOURCE = Path(__file__).resolve().parents[1] / 'files/lxc-update-notify.py'
 SPEC = importlib.util.spec_from_file_location('notify', SOURCE)
 notify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(notify)
-URL = 'https://discord.com/api/webhooks/123/example-test-token'
+URL = 'https://proxy.example:9443/events/' + 'a' * 64
 
 
 class Notifications(unittest.TestCase):

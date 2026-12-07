@@ -6,14 +6,14 @@
       - diun_release_url | length > 0
       - diun_release_checksum is match('^sha256:[0-9a-f]{64}$')
       - diun_schedule | length > 0
-      - diun_discord_webhook_url | length > 0
+      - diun_hermes_relay_url | length > 0
       - >-
-        diun_discord_webhook_url is
-        match('^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/')
+        diun_hermes_relay_url is
+        match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
       - diun_watch_images | length > 0
     fail_msg: >-
-      Diun requires a pinned version with a SHA-256 checksum, a Discord HTTPS
-      webhook, and at least one image in diun_watch_images.
+      Diun requires a pinned version with a SHA-256 checksum, a private Hermes
+      relay URL, and at least one image in diun_watch_images.
     quiet: true
   no_log: true
 

@@ -23,7 +23,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-{% if speedtest_tracker_discord_enabled | bool %}
+{% if speedtest_tracker_hermes_enabled | bool %}
   apprise:
     image: {{ speedtest_tracker_apprise_image }}
     container_name: speedtest-apprise

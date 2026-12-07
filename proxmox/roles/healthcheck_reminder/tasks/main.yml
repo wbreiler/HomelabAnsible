@@ -4,15 +4,15 @@
 - name: Validate healthcheck reminder configuration
   ansible.builtin.assert:
     that:
-      - healthcheck_reminder_discord_webhook_url | length > 0
+      - healthcheck_reminder_hermes_relay_url | length > 0
       - >-
-        healthcheck_reminder_discord_webhook_url is
-        match('^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/')
+        healthcheck_reminder_hermes_relay_url is
+        match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
       - healthcheck_reminder_repeat_after_minutes | int >= 1
       - healthcheck_reminder_schedule | length > 0
       - healthcheck_reminder_randomized_delay | length > 0
     fail_msg: >-
-      Configure a Discord HTTPS webhook and a positive repeat interval in
+      Configure a private Hermes relay URL and a positive repeat interval in
       the Vault-encrypted group variables.
     quiet: true
   no_log: true

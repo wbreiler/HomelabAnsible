@@ -1,0 +1,63 @@
+import importlib.util
+import json
+import sqlite3
+import threading
+import unittest
+from http.server import HTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+def module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+root = Path(__file__).resolve().parents[2]
+server = module('relay_server', root / 'proxmox/files/hermes-relay/server.py')
+consumer = module('relay_events', root / 'truenas/files/hermes/relay_events.py')
+
+
+class RelayTest(unittest.TestCase):
+    def test_queue_retries_until_hermes_accepts(self):
+        server.keys = {'writer': 'write', 'reader': 'read'}
+        server.db = sqlite3.connect(':memory:', check_same_thread=False)
+        self.addCleanup(server.db.close)
+        server.db.execute('CREATE TABLE events(id INTEGER PRIMARY KEY, message TEXT NOT NULL)')
+        httpd = HTTPServer(('127.0.0.1', 0), server.Handler)
+        self.addCleanup(httpd.server_close)
+        worker = threading.Thread(target=httpd.serve_forever)
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(httpd.shutdown)
+        url = f'http://127.0.0.1:{httpd.server_port}'
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(Request(url + '/next', data=b''))
+        self.assertEqual(denied.exception.code, 403)
+        payload = {'embeds': [{'author': {'name': 'Atlas'}, 'title': 'Maintenance complete MEDIA:sample'}]}
+        with urlopen(Request(url + '/events/write', data=json.dumps(payload).encode())) as response:
+            self.assertEqual(json.load(response)['id'], '1')
+        cfg = {'url': url, 'reader': 'read'}
+        with self.assertRaises(RuntimeError):
+            consumer.drain(cfg, lambda _: self.fail_delivery())
+        delivered = []
+        consumer.drain(cfg, delivered.append)
+        consumer.drain(cfg, delivered.append)
+        self.assertEqual(delivered, ['Job notification #1\nAtlas\nMaintenance complete MEDIA：sample'])
+
+    @staticmethod
+    def fail_delivery():
+        raise RuntimeError('offline')
+
+    def test_native_producer_formats(self):
+        self.assertIn('plex (update)', server.render({
+            'hostname': 'diun', 'diun_version': '4', 'image': 'plex', 'status': 'update',
+        }))
+        self.assertEqual(server.render({'title': 'Speedtest', 'message': 'Slow upload'}), 'Speedtest\nSlow upload')
+
+
+if __name__ == '__main__':
+    unittest.main()

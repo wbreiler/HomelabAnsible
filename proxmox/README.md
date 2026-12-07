@@ -376,7 +376,7 @@ Debian 13's RAM-backed `/tmp` cannot hold this source build. Compilation uses
 bounded parallelism, and the build directory is removed after success or failure.
 
 `gatus_extra_endpoints` provides explicit checks when the inventory has no
-Proxmox or PBS groups. An empty `gatus_discord_webhook_url` disables notifications.
+Proxmox or PBS groups. An empty `gatus_hermes_relay_url` disables notifications.
 The existing node/pct workflow remains the default for `site.yml`; its task body
 is preserved in `roles/gatus/tasks/lxc.yml`.
 
@@ -601,13 +601,13 @@ install_gatus: true
 gatus_node: "atlas"
 gatus_vmid: ""  # legacy field; bootstrap resolves the existing guest by hostname
 gatus_version: "5.36.0"
-gatus_discord_webhook_url: ""  # set in vault-encrypted group_vars
+gatus_hermes_relay_url: ""  # set in vault-encrypted group_vars
 
 install_diun: true
 diun_node: "atlas"
 diun_vmid: ""  # legacy field; bootstrap resolves the existing guest by hostname
 diun_version: "4.33.0"
-diun_discord_webhook_url: ""  # set in vault-encrypted group_vars
+diun_hermes_relay_url: ""  # set in vault-encrypted group_vars
 diun_watch_images:
   - name: "example/app:1.2.3"
     watch_repo: true
@@ -615,7 +615,7 @@ diun_watch_images:
     max_tags: 3  # cap tracked tag history — keeps re-baselines quiet
 
 healthcheck_reminder_enabled: true
-healthcheck_reminder_discord_webhook_url: ""  # set in vault-encrypted group_vars
+healthcheck_reminder_hermes_relay_url: ""  # set in vault-encrypted group_vars
 ```
 
 ```bash
@@ -770,10 +770,10 @@ artifact caches require occasional disk-space review.
 Disable the schedule with `lxc_app_updates_enabled: false` and redeploy the
 role. Use `lxc_app_updates_exclude` for individual catalog applications.
 
-#### Discord maintenance notifications
+#### Hermes maintenance notifications
 
-Set `lxc_update_discord_webhook_url` in ignored group variables or Vault.
-It can reference an existing webhook, such as `"{{ diun_discord_webhook_url }}"`.
+Set `lxc_update_hermes_relay_url` in ignored group variables or Vault.
+It can reference an existing webhook, such as `"{{ diun_hermes_relay_url }}"`.
 An empty value disables notifications. Deploy the `lxc_auto_update` and
 `lxc_app_updates` tags after changing this setting.
 
@@ -801,10 +801,9 @@ and status colors, including a simulated app failure, without running maintenanc
 The systemd completion hook checks the current invocation ID so an old report
 cannot hide a new failure. It sends only selected status fields, never logs,
 exception details, or credentials. The webhook remains in a root-only file
-and outside command arguments. Mentions are disabled, and Discord must confirm
-message creation. Bounded delivery retries never repeat application updates.
+and outside command arguments. The relay confirms queue insertion and Hermes delivers pending events every five minutes. Bounded delivery retries never repeat application updates.
 Notification delivery failures fail the service and remain visible in its journal.
-The webhook behavior follows the [Discord API documentation](https://docs.discord.com/developers/resources/webhook#execute-webhook).
+See the [relay deployment guide](docs/hermes-relay.md).
 
 ```bash
 # On each node: a labeled delivery test, without guest updates.
@@ -876,8 +875,8 @@ Store the webhook only in the Vault-encrypted
 
 ```yaml
 update_reminder_enabled: true
-update_reminder_discord_webhook_url: >-
-  https://discord.com/api/webhooks/REPLACE_WITH_REAL_SECRET
+update_reminder_hermes_relay_url: >-
+  https://proxy.example:9443/events/REPLACE_WITH_RELAY_KEY
 update_reminder_schedule: "*-*-* 09:00:00"
 update_reminder_randomized_delay: "1h"
 update_reminder_package_threshold: 1
@@ -918,8 +917,8 @@ Store the webhook only in the Vault-encrypted
 
 ```yaml
 healthcheck_reminder_enabled: true
-healthcheck_reminder_discord_webhook_url: >-
-  https://discord.com/api/webhooks/REPLACE_WITH_REAL_SECRET
+healthcheck_reminder_hermes_relay_url: >-
+  https://proxy.example:9443/events/REPLACE_WITH_RELAY_KEY
 healthcheck_reminder_schedule: "*:0/5"
 healthcheck_reminder_randomized_delay: "10s"
 healthcheck_reminder_repeat_after_minutes: 30
@@ -1318,8 +1317,8 @@ The role preserves the encryption key, password, and database on repeat runs.
 
 Discord notifications use an optional digest-pinned Apprise container inside
 this same LXC. No extra LXC or published Apprise port is needed. Set
-`speedtest_tracker_discord_enabled: true` and
-`speedtest_tracker_discord_webhook_url` in ignored or Vault-encrypted variables,
+`speedtest_tracker_hermes_enabled: true` and
+`speedtest_tracker_hermes_relay_url` in ignored or Vault-encrypted variables,
 then apply the `speedtest_tracker` tag. The webhook passes through stdin with
 `no_log`, never through process arguments or tracked files.
 

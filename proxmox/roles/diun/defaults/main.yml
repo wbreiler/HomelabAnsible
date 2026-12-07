@@ -35,8 +35,7 @@ diun_schedule: "0 */6 * * *"
 diun_first_check_notif: true
 
 # Discord notification (set in vault-encrypted group_vars).
-diun_discord_webhook_url: ""
-diun_discord_mentions: []
+diun_hermes_relay_url: ""
 
 # Static list of images to watch — no live Docker/API access to the target
 # host required. Each entry: name (registry/path:tag, required), and

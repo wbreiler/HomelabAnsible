@@ -48,13 +48,13 @@ print("\n".join(sorted(down)))
 '
 }
 
-send_discord_message() {
+send_hermes_message() {
   local message="$1"
-  local webhook_url="${DISCORD_WEBHOOK_URL}"
+  local webhook_url="${HERMES_RELAY_URL}"
   local payload_file
   local curl_status
 
-  unset DISCORD_WEBHOOK_URL
+  unset HERMES_RELAY_URL
   payload_file="$(mktemp)"
   trap 'rm -f "${payload_file}"' RETURN
 
@@ -86,8 +86,8 @@ main() {
   local now
   local message
 
-  if [[ ! "${DISCORD_WEBHOOK_URL:-}" =~ ^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/ ]]; then
-    log_error "Refusing to use an invalid Discord webhook URL"
+  if [[ ! "${HERMES_RELAY_URL:-}" =~ ^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$ ]]; then
+    log_error "Refusing to use an invalid Hermes relay URL"
     return 1
   fi
 
@@ -119,11 +119,11 @@ main() {
 
   printf -v message '🔴 Homelab health check failed:\n\n%s' "${down_items}"
 
-  if send_discord_message "${message}"; then
+  if send_hermes_message "${message}"; then
     printf '%s\n' "${signature}" >"${LAST_SIGNATURE_FILE}"
     printf '%s\n' "${now}" >"${LAST_NOTIFIED_FILE}"
   else
-    log_error "Discord notification failed"
+    log_error "Hermes relay notification failed"
     return 1
   fi
 }
