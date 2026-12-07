@@ -141,7 +141,14 @@ def apps(observer):
             state = 'degraded'
         else:
             state = 'unavailable'
-        return result(key, title, state, f'observer reports {status}')
+        detail = f'observer reports {status}'
+        if state == 'degraded' and any(
+            container.get('OOMKilled') is True and container.get('Status') == 'running'
+            and container.get('healthcheck') == 'healthy'
+            for container in row.get('checks', {}).get('containers', [])
+        ):
+            detail += ' · container running, Docker health check passes, out-of-memory flag recorded'
+        return result(key, title, state, detail)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         return [recovered_source(label), *pool.map(read_app, observer['apps'])]

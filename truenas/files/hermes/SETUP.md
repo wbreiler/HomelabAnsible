@@ -48,6 +48,10 @@ check totals and up to three issues. Send **How's my homelab? Detailed**
 for totals by category and all current issues. The configured Discord user
 allowlist applies. The home channel accepts requests without an @mention.
 
+Ask **How's Plex?**, **Is Minecraft ATM10 up?**, or **Status of prowlarr**
+for a particular service. The reply lists the checks that match the service
+name and their results. It reports when the latest sample has no matching check.
+
 The reply uses the latest completed monitor sample. It shows the sample age
 and reports current health as unknown when the sample is over 15 minutes old.
 The reply does not call the model, run a new probe, or change alert state.

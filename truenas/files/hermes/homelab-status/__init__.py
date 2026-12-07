@@ -1,4 +1,4 @@
-"""Reply to a homelab status request with the most recent scheduled sample."""
+"""Reply to lab and service status requests from the latest scheduled sample."""
 
 import json
 import re
@@ -13,20 +13,59 @@ PROMPT = re.compile(
     r"[?!.]*(?:[\s,;:.–—-]+(concise|brief|detailed|full)(?: (?:status )?report)?)?[?!.]*",
     re.IGNORECASE,
 )
+SERVICE_PROMPT = re.compile(
+    r"(?:(?:how(?:['’]s| is)|what(?:['’]s| is) (?:up|going on) with|status (?:of|for)|check) (?P<ask>.+?)(?: doing)?"
+    r"|is (?P<up>.+?) (?:up|running|healthy|down|working)|(?P<status>.+?) status)[?!.]*",
+    re.IGNORECASE,
+)
 GROUPS = {
     'pve': 'Proxmox', 'storage': 'Storage', 'pbs': 'Backups',
     'app': 'Apps', 'web': 'HTTPS', 'dns': 'DNS', 'tcp': 'Network', 'source': 'Data sources',
 }
 
 
-def format_report(sample, detailed, now):
+def service_checks(checks, name):
+    name = re.sub(r'[^a-z0-9]+', '', name.casefold())
+    if name == 'plexmediaserver':
+        name = 'plex'
+    for key, row in checks.items():
+        kind, _, target = key.partition(':')
+        aliases = {row['label']}
+        if kind == 'app':
+            aliases.add(target.rsplit(':', 1)[-1])
+        elif kind == 'web':
+            aliases.update((target, target.split('.', 1)[0]))
+        elif kind in {'pve', 'storage'}:
+            subject, separator, metric = target.partition(':')
+            if separator:
+                aliases.add(metric if subject == 'node' else subject)
+        for alias in tuple(aliases):
+            aliases.add(alias.removesuffix('-nash').removesuffix('-nas'))
+        if name and any(re.sub(r'[^a-z0-9]+', '', alias.casefold()) == name for alias in aliases):
+            yield row
+
+
+def check_line(row):
+    detail = row.get('detail')
+    if 'age_hours' in row:
+        age_hours = row['age_hours']
+        detail = 'No usable snapshot' if age_hours is None else f'Latest snapshot {age_hours:.1f} hours old'
+    return f'- **{row["label"]}** ({row["state"]})' + (f' · {detail}' if detail else '')
+
+
+def format_report(sample, detailed, now, service=None):
     checks = sample['checks']
     if not checks:
         raise ValueError('Empty status sample')
     stamp = sample['time']
     age = now - stamp
     if age > MAX_AGE or age < 0:
-        return f'**Homelab status is stale.** Last sample <t:{stamp}:R>. Current health is unknown.'
+        return f'**Monitor sample is stale.** Last sample <t:{stamp}:R>. Current health is unknown.'
+    if service:
+        matches = list(service_checks(checks, service))
+        if not matches:
+            return 'The latest sample has no check for that name. Try the service name from the homelab report.'
+        return '\n'.join([f'**Service status** · checked <t:{stamp}:R>', *(check_line(row) for row in matches)])
 
     healthy = sum(row['state'] == 'healthy' for row in checks.values())
     issues = sorted(
@@ -49,12 +88,7 @@ def format_report(sample, detailed, now):
             if key.startswith(('pve:', 'storage:')) and row['state'] == 'healthy' and row.get('detail'):
                 lines.append(f'- **{row["label"]}** · {row["detail"]}')
 
-    for row in issues if detailed else issues[:3]:
-        detail = row.get('detail')
-        if 'age_hours' in row:
-            age_hours = row['age_hours']
-            detail = 'No usable snapshot' if age_hours is None else f'Latest snapshot {age_hours:.1f} hours old'
-        lines.append(f'- **{row["label"]}** ({row["state"]})' + (f' · {detail}' if detail else ''))
+    lines.extend(check_line(row) for row in (issues if detailed else issues[:3]))
     if not detailed and len(issues) > 3:
         lines.append(f'{len(issues) - 3} more. Ask **Homelab status detailed** to see them.')
     return '\n'.join(lines)
@@ -63,12 +97,16 @@ def format_report(sample, detailed, now):
 def reply_for(platform, source, text, channel):
     if platform != 'discord' or not channel or source.get('chat_id') != channel or source.get('is_bot'):
         return None
-    match = PROMPT.fullmatch(' '.join(text.split()))
-    if not match:
+    prompt = ' '.join(text.split())
+    match = PROMPT.fullmatch(prompt)
+    service_match = SERVICE_PROMPT.fullmatch(prompt) if not match else None
+    if not (match or service_match):
         return None
+    service = next(filter(None, service_match.groups())) if service_match else None
     try:
         sample = json.loads(STATUS.read_text())
-        reply = format_report(sample, (match[1] or '').lower() in {'detailed', 'full'}, time.time())
+        detailed = bool(match and (match[1] or '').lower() in {'detailed', 'full'})
+        reply = format_report(sample, detailed, time.time(), service)
     except (OSError, ValueError, KeyError, TypeError):
         reply = '**Homelab status is unavailable.** The monitor has no readable sample.'
     return {'action': 'handled', 'reply': reply}
