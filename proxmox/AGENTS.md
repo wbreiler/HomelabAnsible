@@ -154,6 +154,8 @@ namespace in the ignored Terraform deployment instead.
 ## Development Conventions
 
 The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens. It reads TrueNAS and NVIDIA GPU status with fixed commands over SSH. Keep credentials on the LAN service host.
+The PVE panel lists offline nodes first and names a single offline node in the status line.
+Keep the four-panel rotation at 10 seconds per panel.
 
 The [Echo Show desk dashboard](files/show-dashboard/README.md) can read iCloud directly from an existing Debian guest. Keep calendar credentials server-side and require private authenticated access for the agenda.
 

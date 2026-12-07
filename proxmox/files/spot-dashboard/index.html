@@ -170,14 +170,19 @@
 
     const rows = view.ready ? snapshot.storage : snapshot.nodes;
     const online = rows.filter(item => view.ready ? item.state === view.ready : item.online).length;
+    const offlineNodes = view.id === 'pve' ? rows.filter(node => !node.online) : [];
     dial.dataset.health = view.failed || !rows.length || online < rows.length ? 'warn' : 'ok';
     const sweep = rows.length && !view.failed ? 120 * online / rows.length : 0;
     rim.style.setProperty('--sweep', sweep + 'deg');
-    statusLine.textContent = view.failed ? 'Data stale · retrying' : online + ' of ' + rows.length + ' ' + view.state;
+    let status = online + ' of ' + rows.length + ' ' + view.state;
+    if (offlineNodes.length === 1) status = offlineNodes[0].name + ' offline';
+    if (offlineNodes.length > 1) status = offlineNodes.length + ' nodes offline';
+    statusLine.textContent = view.failed ? 'Data stale · retrying' : status;
 
     const pages = Math.max(1, Math.ceil(rows.length / perPage));
     page %= pages;
-    rows.slice(page * perPage, (page + 1) * perPage).forEach(item => addResource(item, view.ready));
+    const orderedRows = offlineNodes.length ? [...offlineNodes, ...rows.filter(node => node.online)] : rows;
+    orderedRows.slice(page * perPage, (page + 1) * perPage).forEach(item => addResource(item, view.ready));
     if (snapshot.guests) {
       const {qemu, lxc} = snapshot.guests;
       guests.textContent = qemu.running + '/' + qemu.total + ' VMs  ·  ' +

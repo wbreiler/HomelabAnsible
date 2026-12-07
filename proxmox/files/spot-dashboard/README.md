@@ -8,6 +8,8 @@ PVE, PBS, and TrueNAS refresh every 30 seconds. GPU usage refreshes every
 10 seconds. Each view marks old readings as stale if its connection fails.
 
 - **PVE** shows node availability, CPU and RAM, and running VM and LXC counts.
+  It names a single offline node in the status line and lists offline nodes
+  before reachable nodes.
 - **PBS** shows datastore availability and capacity in use. A selected datastore can show its active backup count.
 - **TrueNAS** shows pool health and capacity in use.
 - **GPU usage** shows NVIDIA GPU load, video encode and decode load, and VRAM use.
