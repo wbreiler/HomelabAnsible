@@ -17,6 +17,12 @@ SERVICE_PROMPT = re.compile(
     r"|is (?P<up>.+?) (?:up|running|healthy|down|working)|(?P<status>.+?) status)[?!.]*",
     re.IGNORECASE,
 )
+RESOURCE_PROMPT = re.compile(
+    r"\b(?:running (?:low on|out of)|resource (?:usage|headroom|pressure|status)|"
+    r"(?:disk|storage) (?:space|capacity)|(?:memory|cpu) (?:usage|pressure)|"
+    r"(?:free|available) (?:disk|storage|memory|ram)|(?:disk|storage|memory|ram) (?:free|available))\b",
+    re.IGNORECASE,
+)
 GROUPS = {
     'pve': 'Proxmox', 'storage': 'Storage', 'pbs': 'Backups',
     'app': 'Apps', 'web': 'HTTPS', 'dns': 'DNS', 'tcp': 'Network', 'source': 'Data sources',
@@ -59,11 +65,21 @@ def read_live_report():
     ))
 
 
-def format_report(sample, detailed, service=None):
+def format_report(sample, detailed, service=None, resources=False):
     checks = sample['checks']
     if not checks:
         raise ValueError('Empty status sample')
     stamp = sample['time']
+    if resources:
+        rows = [row for key, row in checks.items()
+                if (key.startswith('pve:') and key.endswith((':cpu', ':memory')))
+                or (key.startswith('storage:') and key.endswith(':space'))
+                or (row['state'] == 'unavailable' and key in {
+                    'source:Proxmox cluster API', 'source:mneme storage monitor', 'source:gaia storage monitor',
+                })]
+        headline = f'**Resource headroom** · checked <t:{stamp}:R>'
+        scope = 'Scope: Proxmox CPU and RAM, PBS datastore, and Erebus data pool.'
+        return '\n'.join([headline, *(check_line(row) for row in rows), scope])
     if service:
         matches = list(service_checks(checks, service))
         if not matches:
@@ -102,14 +118,15 @@ def reply_for(platform, source, text, channel):
         return None
     prompt = ' '.join(text.split())
     match = PROMPT.fullmatch(prompt)
-    service_match = SERVICE_PROMPT.fullmatch(prompt) if not match else None
-    if not (match or service_match):
+    resources = RESOURCE_PROMPT.search(prompt) is not None
+    service_match = SERVICE_PROMPT.fullmatch(prompt) if not (match or resources) else None
+    if not (match or service_match or resources):
         return None
     service = next(filter(None, service_match.groups())) if service_match else None
     try:
         sample = read_live_report()
         detailed = bool(match and (match[1] or '').lower() in {'detailed', 'full'})
-        reply = format_report(sample, detailed, service)
+        reply = format_report(sample, detailed, service, resources)
     except subprocess.TimeoutExpired:
         reply = '**Live check timed out.** Current health is unknown.'
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):

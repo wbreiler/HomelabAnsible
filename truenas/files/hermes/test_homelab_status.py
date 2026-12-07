@@ -12,6 +12,21 @@ spec.loader.exec_module(status)
 
 
 class HomelabStatusTest(unittest.TestCase):
+    def test_resource_question_reports_live_capacity_and_unavailable_sources(self):
+        sample = {'time': 1000, 'checks': {
+            'storage:gaia:space': {'label': 'gaia storage capacity', 'state': 'healthy', 'detail': '37% used'},
+            'source:mneme storage monitor': {'label': 'mneme storage monitor', 'state': 'unavailable'},
+            'pve:atlas:memory': {'label': 'atlas memory', 'state': 'healthy', 'detail': '26% used'},
+            'app:TrueNAS apps:plex': {'label': 'plex', 'state': 'healthy'},
+        }}
+        with patch.object(status, 'read_live_report', return_value=sample):
+            reply = status.reply_for('discord', {'chat_id': '123'},
+                                     'Am I "running out of" any resource?', '123')['reply']
+        self.assertIn('gaia storage capacity** (healthy) · 37% used', reply)
+        self.assertIn('atlas memory** (healthy) · 26% used', reply)
+        self.assertIn('mneme storage monitor** (unavailable)', reply)
+        self.assertNotIn('plex', reply)
+
     def test_service_question_selects_only_matching_checks(self):
         sample = {'time': 1000, 'checks': {
             'app:TrueNAS apps:plex': {'label': 'TrueNAS apps / plex', 'state': 'degraded'},

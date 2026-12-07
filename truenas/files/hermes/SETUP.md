@@ -51,6 +51,8 @@ allowlist applies. The home channel accepts requests without an @mention.
 Ask **How's Plex?**, **Is Minecraft ATM10 up?**, or **Status of prowlarr**
 for a particular service. The reply lists the checks that match the service
 name and their results. It reports when the live check returns no match.
+Ask **Am I running out of any resource?** for live Proxmox CPU and RAM,
+PBS datastore capacity, and Erebus data pool capacity.
 
 Each request runs a fresh read-only monitor pass and shows when it finished.
 If the pass times out, the reply reports current health as unknown.
