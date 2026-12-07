@@ -34,7 +34,7 @@ proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SE
 Hermes runs on Erebus and uses Magnitude for inference. Its script-only lab
 monitor sends host, storage, backup and service alerts to Discord. Ask
 **How's my homelab?** or **How's Plex?** in the alert channel. See the
-[Hermes and Discord guide](files/hermes/SETUP.md) for setup and verification.
+[Hermes and Discord guide](files/hermes/SETUP.md) for setup, media and Minecraft status questions, and verification.
 
 ## Application observations
 

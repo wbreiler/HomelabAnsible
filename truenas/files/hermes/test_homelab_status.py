@@ -24,6 +24,18 @@ class HomelabStatusTest(unittest.TestCase):
         self.assertNotIn('Gateway DNS', report)
         self.assertNotIn('Homestead', status.format_report(sample, 'Is ATM10 up?'))
 
+    def test_media_group_includes_app_and_https_checks(self):
+        sample = {'time': 1000, 'checks': {
+            'app:TrueNAS apps:plex': {'label': 'Plex', 'state': 'degraded'},
+            'web:sabnzbd-nas.example': {'label': 'SAB route', 'state': 'healthy'},
+            'web:other.example': {'label': 'Other route', 'state': 'healthy'},
+        }}
+        report = status.format_report(sample, 'How are the media services?')
+        self.assertIn('Plex** (degraded)', report)
+        self.assertIn('SAB route** (healthy)', report)
+        self.assertNotIn('Other route', report)
+        self.assertNotIn('SAB route', status.format_report(sample, 'Is Plex Media Server up?'))
+
     def test_resource_question_reports_live_capacity_and_unavailable_sources(self):
         sample = {'time': 1000, 'checks': {
             'storage:gaia:space': {'label': 'gaia storage capacity', 'state': 'healthy', 'detail': '37% used'},

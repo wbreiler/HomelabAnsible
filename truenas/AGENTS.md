@@ -94,6 +94,7 @@ edits to the appliance filesystem or database.
   retryable incident log. Keep the inventories and observer access current.
   Discord status replies run a fresh read-only monitor pass. Keep the reply
   hook limited to the allowlisted Discord home channel and model tools disabled.
+  Keep media service aliases aligned with the monitored app and HTTPS inventories.
   Test with simulated events before schedule changes.
 - Review spotDL's version-checked web launcher with each image update. Preserve
   the server-controlled download directory and verify a real download.

@@ -96,8 +96,7 @@ def main():
     result['finished'] = datetime.now(timezone.utc).isoformat()
     (ROOT / 'clips-restore-test.json').write_text(json.dumps(result, indent=2) + '\n')
     print(message, flush=True)
-    webhook = json.loads((ROOT / 'discord.json').read_text())['webhook']
-    notify(webhook, message)
+    notify(message)
     if not result['passed']:
         raise SystemExit(1)
 

@@ -38,9 +38,18 @@ def words(text):
     return ' '.join(re.findall(r'[a-z0-9]+', text.casefold()))
 
 
+MEDIA_SERVICES = {
+    'plex', 'prowlarr', 'seerr', 'sonarr', 'radarr', 'jellyfin', 'tdarr',
+    'threadfin', 'fastchannels', 'deluge', 'sabnzbd', 'cobalt', 'pinchflat', 'spotdl',
+}
+
+
 def service_checks(checks, question):
     question = f' {words(question)} '
     minecraft = []
+    media = []
+    minecraft_names = {words(key.removeprefix('tcp:Minecraft '))
+                       for key in checks if key.startswith('tcp:Minecraft ')}
     matches = {}
     for key, row in checks.items():
         kind, _, target = key.partition(':')
@@ -56,12 +65,20 @@ def service_checks(checks, question):
         elif kind == 'tcp' and target.startswith('Minecraft '):
             minecraft.append(key)
             aliases.add(target.removeprefix('Minecraft '))
+        if kind in {'web', 'app'}:
+            names = {a.removesuffix('-nas').removesuffix('-nash') for a in aliases}
+            if names & MEDIA_SERVICES:
+                media.append(key)
+            if 'bluemap' in names or minecraft_names.intersection(map(words, names)):
+                minecraft.append(key)
         for alias in tuple(aliases):
             aliases.add(alias.removesuffix('-nash').removesuffix('-nas'))
         if any(clean and f' {clean} ' in question for clean in map(words, aliases)):
             matches[key] = row
     if ' minecraft ' in question and (' all ' in question or not matches.keys() & set(minecraft)):
         matches.update((key, checks[key]) for key in minecraft)
+    if ' media ' in question and (' all ' in question or not matches.keys() & set(media)):
+        matches.update((key, checks[key]) for key in media)
     return matches.values()
 
 

@@ -6,10 +6,8 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import re
+import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 ROOT = Path('/mnt/gaia/appdata/_cloud-backup')
 SCOPES = ('system-config', 'app-settings', 'appdata', 'clips', 'archive')
@@ -55,18 +53,12 @@ def run_backups(client, initial=False):
     return completed
 
 
-def notify(webhook, content):
-    request = urllib.request.Request(
-        webhook, method='POST',
-        data=json.dumps({'username': 'TrueNAS Backups', 'content': content, 'allowed_mentions': {'parse': []}}).encode(),
-        headers={'Content-Type': 'application/json', 'User-Agent': 'TrueNAS-Cloud-Backup/1.0'},
+def notify(content):
+    subprocess.run(
+        ['/usr/bin/docker', 'exec', '-i', '--user', 'hermes', 'ix-hermes-hermes-1',
+         'hermes', 'send', '--to', 'discord', '--file', '-', '--quiet'],
+        input=content, text=True, check=True, timeout=60, capture_output=True,
     )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            response.read()
-    except Exception as error:
-        # Never log the access-bearing webhook URL or request details.
-        raise RuntimeError('Discord delivery failed: ' + type(error).__name__) from None
 
 
 def main():
@@ -76,12 +68,9 @@ def main():
     parser.add_argument('--initial', action='store_true')
     parser.add_argument('--test-notification', action='store_true')
     args = parser.parse_args()
-    webhook = json.loads((ROOT / 'discord.json').read_text())['webhook']
-    if not re.fullmatch(r'https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+', webhook):
-        raise RuntimeError('Invalid Discord webhook configuration')
     if args.test_notification:
-        notify(webhook, 'TrueNAS IDrive backup notifications are configured. This is a delivery test; no full backup has completed yet.')
-        print('Discord test notification delivered', flush=True)
+        notify('TrueNAS IDrive backup notifications are configured. This is a Hermes delivery test.')
+        print('Hermes accepted the test notification', flush=True)
         return
     with (ROOT / 'run.lock').open('a') as lock:
         try:
@@ -110,7 +99,7 @@ def main():
             message = 'TrueNAS IDrive backup FAILED. Check Data Protection → Cloud Backup Tasks on erebus.'
             if args.initial:
                 message += ' The initial run did not complete; nightly backups remain disabled.'
-        notify(webhook, message)
+        notify(message)
         if not result['passed']:
             sys.exit(1)
 

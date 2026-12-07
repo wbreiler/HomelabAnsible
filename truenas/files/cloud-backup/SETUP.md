@@ -198,10 +198,7 @@ Each scope must finish before the next starts. It waits for multi-hour native
 jobs without a short client timeout.
 
 The success-gated schedule logic has automated checks for both complete
-success and a failed intermediate scope. A live Discord test delivered
-successfully using the same destination as Proxmox/PBS. The webhook is stored
-in the encrypted controller vault artifact and in root-only `discord.json`
-on TrueNAS. It never enters command arguments or logs. A compact success or
+success and a failed intermediate scope. The local runner sends through the Hermes container with its configured Discord destination. A compact success or
 failure message covers the whole run, rather than sending five separate
 messages. Discord delivery errors are reported separately from the persisted
 backup result; notification delivery does not undo completed backups.
