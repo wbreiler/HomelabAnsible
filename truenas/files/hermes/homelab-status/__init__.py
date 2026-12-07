@@ -40,6 +40,8 @@ def words(text):
 
 def service_checks(checks, question):
     question = f' {words(question)} '
+    minecraft = []
+    matches = {}
     for key, row in checks.items():
         kind, _, target = key.partition(':')
         aliases = {row['label']}
@@ -51,10 +53,16 @@ def service_checks(checks, question):
             subject, separator, metric = target.partition(':')
             if separator:
                 aliases.add(metric if subject == 'node' else subject)
+        elif kind == 'tcp' and target.startswith('Minecraft '):
+            minecraft.append(key)
+            aliases.add(target.removeprefix('Minecraft '))
         for alias in tuple(aliases):
             aliases.add(alias.removesuffix('-nash').removesuffix('-nas'))
         if any(clean and f' {clean} ' in question for clean in map(words, aliases)):
-            yield row
+            matches[key] = row
+    if ' minecraft ' in question and (' all ' in question or not matches.keys() & set(minecraft)):
+        matches.update((key, checks[key]) for key in minecraft)
+    return matches.values()
 
 
 def check_line(row):

@@ -51,6 +51,7 @@ Discord user allowlist applies. The home channel accepts requests without an
 Name one or more services, or ask about a monitored topic such as backups or
 storage. The reply shows matching measurements and states when it cannot verify
 the question. The home channel uses only monitor data for these replies.
+Ask about **all Minecraft servers** to see every configured Minecraft TCP check.
 
 Each request runs a fresh read-only monitor pass and shows when it finished.
 If the pass times out, the reply reports current health as unknown.

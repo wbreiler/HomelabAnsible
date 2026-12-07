@@ -12,6 +12,18 @@ spec.loader.exec_module(status)
 
 
 class HomelabStatusTest(unittest.TestCase):
+    def test_minecraft_group_question_lists_every_configured_listener(self):
+        sample = {'time': 1000, 'checks': {
+            'tcp:Minecraft ATM10': {'label': 'Minecraft ATM10', 'state': 'healthy', 'detail': 'TCP port reachable'},
+            'tcp:Minecraft Homestead': {'label': 'Minecraft Homestead', 'state': 'unavailable'},
+            'tcp:Gateway DNS': {'label': 'Gateway DNS', 'state': 'healthy'},
+        }}
+        report = status.format_report(sample, "What's the current status of the Minecraft servers? All of them")
+        self.assertIn('Minecraft ATM10** (healthy) · TCP port reachable', report)
+        self.assertIn('Minecraft Homestead** (unavailable)', report)
+        self.assertNotIn('Gateway DNS', report)
+        self.assertNotIn('Homestead', status.format_report(sample, 'Is ATM10 up?'))
+
     def test_resource_question_reports_live_capacity_and_unavailable_sources(self):
         sample = {'time': 1000, 'checks': {
             'storage:gaia:space': {'label': 'gaia storage capacity', 'state': 'healthy', 'detail': '37% used'},
