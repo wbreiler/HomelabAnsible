@@ -5,7 +5,18 @@ The TrueNAS app uses a pinned image and the selected NVIDIA GPU. It reads
 existing GGUF files from the models dataset through a read-only mount. Its
 Docker volume keeps downloaded models, settings, and caches.
 
-## Connect from a Mac
+## Connect from another device
+
+On the private network, open the configured Magnitude HTTPS name in your
+browser. Sign in with the existing Magnitude network key. The OpenAI API uses
+the same hostname with the path `/inference/v1`.
+
+To deploy this route, set both proxy variables below, then reapply the app.
+Add the private app address and port `10100` to the
+[local HTTPS proxy and DNS configuration](../../../proxmox/docs/local-services.md).
+Use the HTTPS name on your devices so the browser encrypts the sign-in key.
+
+## Connect through SSH
 
 1. Open a tunnel to Erebus.
 
@@ -32,6 +43,8 @@ an ignored, mode-`0600` file such as `artifacts/magnitude-vars.json`.
 | `magnitude_models_dir` | Existing models directory, such as `/mnt/gaia/models` |
 | `magnitude_gpu_id` | GPU UUID from `nvidia-smi -L` |
 | `magnitude_network_key` | Stable secret from `openssl rand -hex 32` |
+| `magnitude_proxy_bind_address` | Optional private TrueNAS app address for the reverse proxy |
+| `magnitude_proxy_hostname` | HTTPS name the proxy serves, such as `magnitude.example.com` |
 
 1. Back up the TrueNAS configuration with `playbooks/backup.yml`.
 2. Run the check command from `truenas/`.

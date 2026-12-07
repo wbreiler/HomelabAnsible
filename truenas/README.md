@@ -26,7 +26,8 @@ for storage, Docker socket permissions, backup, and verification requirements.
 ## Magnitude inference
 
 Magnitude runs as a private TrueNAS app on Erebus. It uses the NVIDIA GPU
-and reads existing GGUF files in place. See the [deployment and access guide](files/magnitude/SETUP.md).
+and reads existing GGUF files in place. Access it through the private HTTPS
+proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SETUP.md).
 
 ## Application observations
 

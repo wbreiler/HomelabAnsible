@@ -5,11 +5,17 @@ services:
     mem_limit: 48g
     ports:
       - "127.0.0.1:10100:10100"
+{% if magnitude_proxy_bind_address is defined %}
+      - "{{ magnitude_proxy_bind_address }}:10100:10100"
+{% endif %}
     volumes:
       - magnitude:/data
       - "{{ magnitude_models_dir }}:/models/gguf:ro"
     environment:
       MAGNITUDE_NETWORK_KEY: "{{ magnitude_network_key }}"
+{% if magnitude_proxy_hostname is defined %}
+      MAGNITUDE_ALLOWED_HOSTS: "{{ magnitude_proxy_hostname }}"
+{% endif %}
     deploy:
       resources:
         reservations:
