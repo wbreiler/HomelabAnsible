@@ -31,8 +31,8 @@ proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SE
 
 ## Hermes Agent
 
-Hermes runs on Erebus and uses Magnitude for inference. Its script-only PBS
-monitor sends backup freshness alerts to Discord. See the
+Hermes runs on Erebus and uses Magnitude for inference. Its script-only lab
+monitor sends host, storage, backup and service alerts to Discord. See the
 [Hermes and Discord guide](files/hermes/SETUP.md) for setup and notification tests.
 
 ## Application observations

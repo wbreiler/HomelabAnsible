@@ -39,6 +39,7 @@
             home = Path('/opt/data')
             files = {
                 home / 'scripts/pbs_monitor.py': (data['script'], 0o700),
+                home / 'scripts/lab_checks.py': (data['lab_checks'], 0o700),
                 home / 'pbs-monitor/config.json': (json.dumps(data['config'], sort_keys=True), 0o600),
             }
             os.umask(0o077)
@@ -57,7 +58,8 @@
             print('changed' if changed else 'unchanged')
         stdin: >-
           {{ {'config': hermes_pbs_monitor, 'check': ansible_check_mode,
-              'script': lookup('ansible.builtin.file', '../files/hermes/pbs_monitor.py', rstrip=false)} | to_json }}
+              'script': lookup('ansible.builtin.file', '../files/hermes/pbs_monitor.py', rstrip=false),
+              'lab_checks': lookup('ansible.builtin.file', '../files/hermes/lab_checks.py', rstrip=false)} | to_json }}
       register: hermes_monitor_files
       check_mode: false
       changed_when: hermes_monitor_files.stdout == 'changed'

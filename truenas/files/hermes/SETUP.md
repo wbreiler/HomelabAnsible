@@ -41,13 +41,36 @@ Pipe one filtered alert into the same command when a check changes state.
 This delivery path can run without an inference request. A Discord connection
 alone does not create any monitoring checks.
 
-## PBS snapshot alerts
+## Homelab alerts
 
-The **PBS snapshot freshness** job runs every five minutes in Hermes without
-an inference request. It monitors the Nginx Proxy Manager container's backup.
-The backup job runs every six hours. Hermes alerts at eight hours, on a failed
-PBS query, and when a fresh snapshot resolves the incident. Healthy checks
-stay quiet. Snapshot freshness does not verify a restore.
+The existing **PBS snapshot freshness** job runs all configured lab checks
+every five minutes in Hermes without an inference request. Enable the expanded
+checks with `lab_enabled: true` inside `hermes_pbs_monitor`. Run
+`pbs_monitor.py --status` to review the expanded checks before you enable them.
+
+| Source | Evidence |
+| --- | --- |
+| PBS snapshot inventory | Latest usable snapshot for each guest in the tracked backup schedules. Set a two-hour limit for hourly backups and an eight-hour limit for the six-hour schedule. |
+| Spot dashboard | PVE node status, CPU at 95%, memory at 90%, expected running LXC count, PBS datastore state, TrueNAS pool health and storage use at 85%. |
+| Application observers | Fixed Linux and TrueNAS app self-checks, container health and configured Minecraft status. |
+| Private HTTPS | Certificate validation and HTTP response for each selected private route. Set explicit exceptions for endpoints that require authentication. |
+| Network services | Private DNS for the proxy name, TCP reachability for the gateway and core switch, and the five Minecraft listeners. |
+
+Healthy checks stay quiet. Hermes groups new alerts and recoveries for Discord.
+A failed observation source reports that its checks are unknown. It does not
+turn every dependent check into a service outage. Snapshot freshness does not
+verify a restore, and TCP reachability does not verify Minecraft login.
+
+The protected settings contain a `lab` section for the proxy and dashboard
+addresses, expected PVE nodes and running LXC count, and the lists of backup,
+application, HTTPS and TCP checks. Update those lists when you provision or
+retire services. Omit deliberately stopped services from availability checks.
+Preserve scheduled backup checks until the backup policy changes.
+
+Allow only Hermes's observed source address in each app observer. TrueNAS
+can see Hermes's Docker bridge address while the Linux observer sees the NAS
+LAN address. Verify both addresses after an app network rebuild. Keep the
+observer bearer tokens in the protected monitor settings.
 
 The monitor queries the existing PBS HTTPS proxy at its private LAN address.
 It verifies the PBS hostname and TLS certificate before sending the token.
@@ -81,6 +104,9 @@ and Discord acceptance. If delivery fails, the next run retries the pending
 event. For a stale backup, check the guest's scheduled backup tasks in
 Proxmox and the guest's snapshots in PBS. For a failed query, check the
 private proxy route and the read-only token first.
+
+Hermes runs on the home network. Site-wide power or Internet outages need a
+separate offsite watcher to deliver an alert.
 
 ## Deploy or reapply
 

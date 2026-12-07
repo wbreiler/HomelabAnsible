@@ -18,17 +18,14 @@ from urllib.parse import quote, urlencode
 STATE_DIR = Path('/opt/data/pbs-monitor')
 
 
-def latest_backup(config, now):
+def snapshots(config, **filters):
     # Use the LAN proxy address and verify the PBS hostname before sending the token.
     context = ssl.create_default_context()
     conn = http.client.HTTPSConnection(config['hostname'], timeout=15, context=context)
     try:
         with socket.create_connection((config['proxy_address'], 443), timeout=15) as raw:
             conn.sock = context.wrap_socket(raw, server_hostname=config['hostname'])
-        query = urlencode({
-            'ns': config['namespace'], 'backup-type': config['guest_type'],
-            'backup-id': config['guest_id'],
-        })
+        query = urlencode({'ns': config['namespace'], **filters})
         path = f"/api2/json/admin/datastore/{quote(config['datastore'], safe='')}/snapshots"
         conn.request('GET', f'{path}?{query}', headers={'Authorization': 'PBSAPIToken=' + config['token']})
         response = conn.getresponse()
@@ -37,24 +34,35 @@ def latest_backup(config, now):
         rows = json.loads(response.read(2_000_001))['data']
         if not isinstance(rows, list):
             raise ValueError('Unexpected PBS snapshot response')
-        return max((
-            row['backup-time'] for row in rows
-            if row['backup-type'] == config['guest_type']
-            and row['backup-id'] == config['guest_id']
-            and 0 <= row['backup-time'] <= now
-            and (row.get('verification') or {}).get('state') != 'failed'
-            and any(item['filename'] == 'index.json.blob' for item in row['files'])
-        ), default=None)
+        return rows
     finally:
         conn.close()
+
+
+def latest_backups(rows, now):
+    latest = {}
+    for row in rows:
+        timestamp = row['backup-time']
+        if (0 <= timestamp <= now
+                and (row.get('verification') or {}).get('state') != 'failed'
+                and any(item['filename'] == 'index.json.blob' for item in row['files'])):
+            key = (row['backup-type'], row['backup-id'])
+            latest[key] = max(timestamp, latest.get(key, 0))
+    return latest
 
 
 def assess(config):
     now = time.time()
     try:
-        latest = latest_backup(config, now)
+        kind, guest = config['guest_type'], config['guest_id']
+        rows = snapshots(config, **{'backup-type': kind, 'backup-id': guest})
+        latest = latest_backups(rows, now).get((kind, guest))
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         return {'state': 'unavailable', 'detail': str(error) if type(error) is ValueError else type(error).__name__}
+    return backup_assessment(config, latest, now)
+
+
+def backup_assessment(config, latest, now):
     age = None if latest is None else round((now - latest) / 3600, 2)
     return {
         'state': 'stale' if latest is None or now - latest >= config['max_age_hours'] * 3600 else 'healthy',
@@ -73,7 +81,8 @@ def send(message):
 
 
 def alert_text(config, assessment, previous):
-    target = f"PBS backup for {config['guest_name']} (CT {config['guest_id']})"
+    kind = config.get('guest_type', 'ct').upper()
+    target = f"PBS backup for {config['guest_name']} ({kind} {config['guest_id']})"
     state = assessment['state']
     if state == 'unavailable':
         return f"CHECK FAILED | {target}: {assessment['detail']}. Backup freshness is unknown."
@@ -87,30 +96,47 @@ def alert_text(config, assessment, previous):
 
 
 def record_change(path, config, assessment, deliver=send, prefix=''):
+    key = f"pbs:{config.get('guest_type', 'ct')}:{config['guest_id']}"
+    record_events(path, config, [(key, config['guest_name'], assessment,
+                                  lambda previous: alert_text(config, assessment, previous))], deliver, prefix)
+
+
+def record_events(path, config, observations, deliver=send, prefix=''):
     def append(event):
         log.seek(0, os.SEEK_END)
         log.write(json.dumps({'time': datetime.now(timezone.utc).isoformat(), **event}) + '\n')
         log.flush()
         os.fsync(log.fileno())
 
+    legacy_key = f"pbs:{config.get('guest_type', 'ct')}:{config['guest_id']}"
     with path.open('a+', encoding='utf-8') as log:
         fcntl.flock(log, fcntl.LOCK_EX)
         log.seek(0)
         events = [json.loads(line) for line in log]
-        previous = next((event['state'] for event in reversed(events) if event['type'] == 'transition'), None)
-        if previous != assessment['state']:
+        states = {event.get('check', legacy_key): event['state'] for event in events if event['type'] == 'transition'}
+        for key, label, assessment, message in observations:
+            previous = states.get(key)
+            if previous == assessment['state']:
+                continue
             notify = previous is not None or assessment['state'] != 'healthy'
             transition = {
-                'type': 'transition', 'id': uuid.uuid4().hex,
-                'guest': config['guest_name'], **assessment,
-                'message': prefix + alert_text(config, assessment, previous) if notify else '',
+                'type': 'transition', 'id': uuid.uuid4().hex, 'check': key,
+                'guest': label, **assessment, 'message': prefix + message(previous) if notify else '',
             }
             append(transition)
             events.append(transition)
         delivered = {event['id'] for event in events if event['type'] == 'delivered'}
-        for event in events:
-            if event['type'] == 'transition' and event['message'] and event['id'] not in delivered:
-                deliver(event['message'])
+        pending = [event for event in events
+                   if event['type'] == 'transition' and event['message'] and event['id'] not in delivered]
+        while pending:
+            batch, length = [], 0
+            while pending and length + len(pending[0]['message']) + 1 <= 1800:
+                batch.append(pending.pop(0))
+                length += len(batch[-1]['message']) + 1
+            if not batch:
+                batch.append(pending.pop(0))
+            deliver('\n'.join(event['message'][:1799] for event in batch))
+            for event in batch:
                 append({'type': 'delivered', 'id': event['id']})
 
 
@@ -128,6 +154,13 @@ def main():
                 sample = {'state': state, 'age_hours': age, 'backup_at': 'simulated snapshot'}
                 record_change(fixture, config, sample, prefix='[TEST - simulated] ')
         print('Discord accepted the test alert and recovery.')
+        return
+    if 'lab' in config and (args.status or config.get('lab_enabled')):
+        from lab_checks import collect_lab
+        observations = collect_lab(config)
+        if not args.status:
+            record_events(STATE_DIR / 'incidents.jsonl', config, observations)
+        print(json.dumps({key: data for key, _, data, _ in observations}), flush=True)
         return
     assessment = assess(config)
     if not args.status:
