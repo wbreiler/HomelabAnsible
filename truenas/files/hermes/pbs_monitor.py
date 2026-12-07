@@ -109,6 +109,7 @@ def record_events(path, config, observations, deliver=send, prefix=''):
         os.fsync(log.fileno())
 
     legacy_key = f"pbs:{config.get('guest_type', 'ct')}:{config['guest_id']}"
+    retired = set(config.get('retired_checks', []))
     with path.open('a+', encoding='utf-8') as log:
         fcntl.flock(log, fcntl.LOCK_EX)
         log.seek(0)
@@ -127,7 +128,8 @@ def record_events(path, config, observations, deliver=send, prefix=''):
             events.append(transition)
         delivered = {event['id'] for event in events if event['type'] == 'delivered'}
         pending = [event for event in events
-                   if event['type'] == 'transition' and event['message'] and event['id'] not in delivered]
+                   if event['type'] == 'transition' and event['message'] and event['id'] not in delivered
+                   and event.get('check', legacy_key) not in retired]
         while pending:
             batch, length = [], 0
             while pending and length + len(pending[0]['message']) + 1 <= 1800:

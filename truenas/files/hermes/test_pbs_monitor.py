@@ -2,12 +2,36 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from lab_checks import result
+from lab_checks import apps, result
 from pbs_monitor import latest_backups, record_change, record_events
 
 
 class BackupMonitorTest(unittest.TestCase):
+    def test_application_checks_only_probe_the_configured_names(self):
+        observer = {'label': 'Apps', 'address': 'fixture', 'token': 'fixture', 'apps': ['active']}
+        responses = [
+            {'apps': [{'app': 'active'}, {'app': 'retired'}]},
+            {'app': 'active', 'status': 'healthy'},
+        ]
+        with patch('lab_checks.request', side_effect=responses) as request:
+            observations = apps(observer)
+        self.assertEqual([call.args[1] for call in request.call_args_list],
+                         ['/apps', '/health?app=active'])
+        self.assertEqual([check[0] for check in observations], ['source:Apps', 'app:Apps:active'])
+
+    def test_retired_checks_do_not_retry_queued_alerts(self):
+        config = {'guest_id': '101'}
+        sent = []
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / 'incidents.jsonl'
+            fail = Mock(side_effect=RuntimeError('transport failed'))
+            with self.assertRaises(RuntimeError):
+                record_events(log, config, [result('retired', 'Retired app', 'degraded')], fail)
+            record_events(log, {**config, 'retired_checks': ['retired']}, [], sent.append)
+        self.assertEqual(sent, [])
+
     def test_namespace_enumeration_ignores_missing_manifests_and_failed_verification(self):
         good = {'backup-type': 'ct', 'backup-id': '101', 'backup-time': 50,
                 'files': [{'filename': 'index.json.blob'}]}

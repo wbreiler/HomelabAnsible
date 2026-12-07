@@ -6,6 +6,7 @@ import socket
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
 
 from pbs_monitor import alert_text, backup_assessment, latest_backups, snapshots
 
@@ -116,22 +117,34 @@ def storage(dashboard, endpoint, expected_name, good_state):
 
 def apps(observer):
     label = observer['label']
-    response = request(observer['address'], '/health?app=all', port=19998,
-                       token=observer['token'], timeout=75)
-    rows = {row['app']: row for row in response['apps']}
-    if not rows:
+    catalog = request(observer['address'], '/apps', port=19998, token=observer['token'])
+    names = {row['app'] for row in catalog['apps']}
+    if not names:
         raise ValueError('Observer returned an empty registry')
-    observations = [recovered_source(label)]
-    for name in observer['apps']:
-        row = rows.get(name)
-        if row is None:
-            state, detail = 'unavailable', 'missing from observer registry'
-        else:
+
+    def read_app(name):
+        key, title = f'app:{label}:{name}', f'{label} / {name}'
+        if name not in names:
+            return result(key, title, 'unavailable', 'missing from observer registry')
+        try:
+            query = urlencode({'app': name})
+            row = request(observer['address'], '/health?' + query, port=19998,
+                          token=observer['token'], timeout=30)
+            if row['app'] != name:
+                raise ValueError('Observer returned a different application')
             status = row['status']
-            state = {'degraded': 'degraded', 'needs_review': 'degraded', 'unknown': 'unavailable'}.get(status, 'healthy')
-            detail = f'observer reports {status}'
-        observations.append(result(f'app:{label}:{name}', f'{label} / {name}', state, detail))
-    return observations
+        except PROBE_ERRORS as error:
+            return result(key, title, 'unavailable', type(error).__name__)
+        if status in {'healthy', 'responsive', 'running_unverified'}:
+            state = 'healthy'
+        elif status in {'degraded', 'needs_review'}:
+            state = 'degraded'
+        else:
+            state = 'unavailable'
+        return result(key, title, state, f'observer reports {status}')
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [recovered_source(label), *pool.map(read_app, observer['apps'])]
 
 
 def web(proxy, target):

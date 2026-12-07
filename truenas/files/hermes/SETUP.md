@@ -66,6 +66,10 @@ addresses, expected PVE nodes and running LXC count, and the lists of backup,
 application, HTTPS and TCP checks. Update those lists when you provision or
 retire services. Omit deliberately stopped services from availability checks.
 Preserve scheduled backup checks until the backup policy changes.
+Hermes requests health by app name, so omitted apps receive no health probes
+from this monitor. Remove a retired app from both the observer list and
+its HTTPS check. Add the removed check IDs to `retired_checks` inside
+`hermes_pbs_monitor` to suppress any queued notifications for those checks.
 
 Allow only Hermes's observed source address in each app observer. TrueNAS
 can see Hermes's Docker bridge address while the Linux observer sees the NAS
