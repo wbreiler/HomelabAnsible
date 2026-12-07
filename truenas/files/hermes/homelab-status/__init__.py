@@ -1,13 +1,12 @@
-"""Reply to lab and service status requests from the latest scheduled sample."""
+"""Reply to lab and service status requests with fresh checks."""
 
 import json
 import re
-import time
+import subprocess
+import sys
 from collections import Counter
-from pathlib import Path
 
-STATUS = Path('/opt/data/pbs-monitor/status.json')
-MAX_AGE = 15 * 60
+MONITOR = '/opt/data/scripts/pbs_monitor.py'
 PROMPT = re.compile(
     r"(?:how(?:['’]s| is) (?:my |the )?homelab|(?:my |the )?homelab status)"
     r"[?!.]*(?:[\s,;:.–—-]+(concise|brief|detailed|full)(?: (?:status )?report)?)?[?!.]*",
@@ -53,18 +52,22 @@ def check_line(row):
     return f'- **{row["label"]}** ({row["state"]})' + (f' · {detail}' if detail else '')
 
 
-def format_report(sample, detailed, now, service=None):
+def read_live_report():
+    # Return an explicit timeout before Hermes abandons the hook at 30 seconds.
+    return json.loads(subprocess.check_output(
+        [sys.executable, MONITOR, '--live-report'], timeout=24, stderr=subprocess.DEVNULL,
+    ))
+
+
+def format_report(sample, detailed, service=None):
     checks = sample['checks']
     if not checks:
         raise ValueError('Empty status sample')
     stamp = sample['time']
-    age = now - stamp
-    if age > MAX_AGE or age < 0:
-        return f'**Monitor sample is stale.** Last sample <t:{stamp}:R>. Current health is unknown.'
     if service:
         matches = list(service_checks(checks, service))
         if not matches:
-            return 'The latest sample has no check for that name. Try the service name from the homelab report.'
+            return 'The live check returned no result for that name. Try the service name from the homelab report.'
         return '\n'.join([f'**Service status** · checked <t:{stamp}:R>', *(check_line(row) for row in matches)])
 
     healthy = sum(row['state'] == 'healthy' for row in checks.values())
@@ -104,11 +107,13 @@ def reply_for(platform, source, text, channel):
         return None
     service = next(filter(None, service_match.groups())) if service_match else None
     try:
-        sample = json.loads(STATUS.read_text())
+        sample = read_live_report()
         detailed = bool(match and (match[1] or '').lower() in {'detailed', 'full'})
-        reply = format_report(sample, detailed, time.time(), service)
-    except (OSError, ValueError, KeyError, TypeError):
-        reply = '**Homelab status is unavailable.** The monitor has no readable sample.'
+        reply = format_report(sample, detailed, service)
+    except subprocess.TimeoutExpired:
+        reply = '**Live check timed out.** Current health is unknown.'
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        reply = '**Live check failed.** Current health is unknown.'
     return {'action': 'handled', 'reply': reply}
 
 

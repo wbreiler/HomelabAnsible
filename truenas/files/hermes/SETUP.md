@@ -50,15 +50,14 @@ allowlist applies. The home channel accepts requests without an @mention.
 
 Ask **How's Plex?**, **Is Minecraft ATM10 up?**, or **Status of prowlarr**
 for a particular service. The reply lists the checks that match the service
-name and their results. It reports when the latest sample has no matching check.
+name and their results. It reports when the live check returns no match.
 
-The reply uses the latest completed monitor sample. It shows the sample age
-and reports current health as unknown when the sample is over 15 minutes old.
-The reply does not call the model, run a new probe, or change alert state.
+Each request runs a fresh read-only monitor pass and shows when it finished.
+If the pass times out, the reply reports current health as unknown.
+The reply uses the monitor directly. The scheduled job manages alert state.
 Require `lab_enabled: true` and deploy `hermes-pbs-monitor.yml` after you set
 the Discord home channel. The playbook restarts Hermes when the plugin changes.
-Verify both prompts from your allowlisted Discord account after the next
-scheduled sample.
+Verify both prompts from your allowlisted Discord account.
 
 ## Homelab alerts
 

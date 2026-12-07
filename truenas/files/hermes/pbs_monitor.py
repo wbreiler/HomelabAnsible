@@ -142,25 +142,11 @@ def record_events(path, config, observations, deliver=send, prefix=''):
                 append({'type': 'delivered', 'id': event['id']})
 
 
-def save_status(path, observations):
-    sample = {
-        'time': int(time.time()),
-        'checks': {key: {'label': label, **data} for key, label, data, _ in observations},
-    }
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as output:
-        temporary = Path(output.name)
-        try:
-            json.dump(sample, output)
-            output.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--status', action='store_true', help='Read PBS without changing state or sending alerts')
+    mode.add_argument('--live-report', action='store_true', help='Return labeled fresh lab checks without sending alerts')
     mode.add_argument('--test-discord', action='store_true', help='Send a labeled alert and recovery from isolated fixture state')
     args = parser.parse_args()
     config = json.loads((STATE_DIR / 'config.json').read_text())
@@ -172,11 +158,18 @@ def main():
                 record_change(fixture, config, sample, prefix='[TEST - simulated] ')
         print('Discord accepted the test alert and recovery.')
         return
-    if 'lab' in config and (args.status or config.get('lab_enabled')):
+    if args.live_report and not config.get('lab_enabled'):
+        parser.error('Lab monitoring is disabled')
+    if 'lab' in config and (args.status or args.live_report or config.get('lab_enabled')):
         from lab_checks import collect_lab
         observations = collect_lab(config)
+        if args.live_report:
+            print(json.dumps({
+                'time': int(time.time()),
+                'checks': {key: {'label': label, **data} for key, label, data, _ in observations},
+            }), flush=True)
+            return
         if not args.status:
-            save_status(STATE_DIR / 'status.json', observations)
             record_events(STATE_DIR / 'incidents.jsonl', config, observations)
         print(json.dumps({key: data for key, _, data, _ in observations}), flush=True)
         return

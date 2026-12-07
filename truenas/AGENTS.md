@@ -92,7 +92,7 @@ edits to the appliance filesystem or database.
 - `playbooks/hermes-pbs-monitor.yml` owns the Hermes lab monitoring
   job. Preserve the namespace-scoped metadata token, TLS checks, and
   retryable incident log. Keep the inventories and observer access current.
-  Discord status replies read the latest scheduled sample. Keep the reply
+  Discord status replies run a fresh read-only monitor pass. Keep the reply
   hook limited to the allowlisted Discord home channel and model tools disabled.
   Test with simulated events before schedule changes.
 - Review spotDL's version-checked web launcher with each image update. Preserve

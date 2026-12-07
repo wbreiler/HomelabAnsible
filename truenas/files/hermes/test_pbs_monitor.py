@@ -9,6 +9,19 @@ from pbs_monitor import latest_backups, record_change, record_events
 
 
 class BackupMonitorTest(unittest.TestCase):
+    def test_recorded_oom_does_not_override_passing_current_health_checks(self):
+        observer = {'label': 'Apps', 'address': 'fixture', 'token': 'fixture', 'apps': ['plex']}
+        container = {'OOMKilled': True, 'Status': 'running', 'healthcheck': 'healthy'}
+        for unhealthy, expected in ((False, 'healthy'), (True, 'degraded')):
+            with self.subTest(unhealthy=unhealthy):
+                containers = [container, {**container, 'healthcheck': 'unhealthy'}] if unhealthy else [container]
+                response = {'app': 'plex', 'status': 'degraded', 'checks': {'containers': containers}}
+                with patch('lab_checks.request', side_effect=[{'apps': [{'app': 'plex'}]}, response]):
+                    _, _, result, _ = apps(observer)[1]
+                self.assertEqual(result['state'], expected)
+                if not unhealthy:
+                    self.assertIn('prior out-of-memory event', result['detail'])
+
     def test_application_checks_only_probe_the_configured_names(self):
         observer = {'label': 'Apps', 'address': 'fixture', 'token': 'fixture', 'apps': ['active']}
         responses = [

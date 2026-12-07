@@ -142,12 +142,14 @@ def apps(observer):
         else:
             state = 'unavailable'
         detail = f'observer reports {status}'
-        if state == 'degraded' and any(
-            container.get('OOMKilled') is True and container.get('Status') == 'running'
-            and container.get('healthcheck') == 'healthy'
-            for container in row.get('checks', {}).get('containers', [])
-        ):
-            detail += ' · container running, Docker health check passes, out-of-memory flag recorded'
+        checks = row.get('checks', {})
+        containers = checks.get('containers', [])
+        if (status == 'degraded' and checks.keys() == {'containers'} and containers
+                and all(container.get('Status') == 'running' and container.get('healthcheck') == 'healthy'
+                        for container in containers)
+                and any(container.get('OOMKilled') is True for container in containers)):
+            state = 'healthy'
+            detail = 'Docker health checks pass now. Docker also records a prior out-of-memory event.'
         return result(key, title, state, detail)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
