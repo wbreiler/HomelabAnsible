@@ -42,10 +42,14 @@ class HomelabStatusTest(unittest.TestCase):
             self.assertIn('plex.wbreiler.com** (healthy)', plex)
             self.assertNotIn('Minecraft', plex)
             self.assertIn('Minecraft ATM10** (healthy)', ask('Is Minecraft ATM10 up?'))
-            self.assertIn('no result for that name', ask('How’s plexiglass?'))
-            self.assertEqual(probe.call_count, 3)
+            self.assertIn('can’t verify that', ask('How’s plexiglass?'))
+            mixed = ask('Before dinner, give me eyes on Plex and Minecraft ATM10')
+            self.assertIn('TrueNAS apps / plex', mixed)
+            self.assertIn('Minecraft ATM10', mixed)
+            self.assertIn('Details outside these checks are unknown', ask('Who is playing a movie on Plex?'))
+            self.assertEqual(probe.call_count, 5)
 
-    def test_discord_replies_only_run_checks_for_supported_prompts_in_the_home_channel(self):
+    def test_home_channel_never_falls_back_to_the_unverified_model(self):
         sample = {'time': 1000, 'checks': {
             'storage:pool:space': {'label': 'Pool space', 'state': 'healthy', 'detail': '50% used'},
             **{f'pbs:ct:{n}': {'label': f'Backup {n}', 'state': 'stale', 'age_hours': 42} for n in range(4)},
@@ -60,8 +64,10 @@ class HomelabStatusTest(unittest.TestCase):
             self.assertIn('Backup 3', detailed)
             self.assertIn('Pool space** · 50% used', detailed)
             self.assertIsNone(status.reply_for('discord', source, 'How’s my homelab?', '456'))
-            self.assertIsNone(status.reply_for('discord', source, 'Restart my homelab', '123'))
-            self.assertEqual(probe.call_count, 2)
+            self.assertIn('can’t verify that', status.reply_for('discord', source, 'Who watched a movie?', '123')['reply'])
+            backups = status.reply_for('discord', source, 'What do we know about backups today?', '123')['reply']
+            self.assertIn('Backup 3', backups)
+            self.assertEqual(probe.call_count, 4)
         with patch.object(status, 'read_live_report', side_effect=TimeoutExpired('probe', 24)):
             self.assertIn('Current health is unknown',
                           status.reply_for('discord', source, 'Homelab status', '123')['reply'])

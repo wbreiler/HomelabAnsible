@@ -43,23 +43,22 @@ alone does not create any monitoring checks.
 
 ## Ask for a status report
 
-In the private Discord alert channel, send **How's my homelab?** for the
-check totals and up to three issues. Send **How's my homelab? Detailed**
-for totals by category and all current issues. The configured Discord user
-allowlist applies. The home channel accepts requests without an @mention.
+Ask about the homelab in your own words in the private Discord alert channel.
+Ask for detail to see totals by category and all current issues. The configured
+Discord user allowlist applies. The home channel accepts requests without an
+@mention.
 
-Ask **How's Plex?**, **Is Minecraft ATM10 up?**, or **Status of prowlarr**
-for a particular service. The reply lists the checks that match the service
-name and their results. It reports when the live check returns no match.
-Ask **Am I running out of any resource?** for live Proxmox CPU and RAM,
-PBS datastore capacity, and Erebus data pool capacity.
+Name one or more services, or ask about a monitored topic such as backups or
+storage. The reply shows matching measurements and states when it cannot verify
+the question. The home channel uses only monitor data for these replies.
 
 Each request runs a fresh read-only monitor pass and shows when it finished.
 If the pass times out, the reply reports current health as unknown.
 The reply uses the monitor directly. The scheduled job manages alert state.
 Require `lab_enabled: true` and deploy `hermes-pbs-monitor.yml` after you set
 the Discord home channel. The playbook restarts Hermes when the plugin changes.
-Verify both prompts from your allowlisted Discord account.
+Verify a status question and a question the monitor cannot answer from your
+allowlisted Discord account.
 
 ## Homelab alerts
 

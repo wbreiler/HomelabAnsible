@@ -7,18 +7,8 @@ import sys
 from collections import Counter
 
 MONITOR = '/opt/data/scripts/pbs_monitor.py'
-PROMPT = re.compile(
-    r"(?:how(?:['’]s| is) (?:my |the )?homelab|(?:my |the )?homelab status)"
-    r"[?!.]*(?:[\s,;:.–—-]+(concise|brief|detailed|full)(?: (?:status )?report)?)?[?!.]*",
-    re.IGNORECASE,
-)
-SERVICE_PROMPT = re.compile(
-    r"(?:(?:how(?:['’]s| is)|what(?:['’]s| is) (?:up|going on) with|status (?:of|for)|check) (?P<ask>.+?)(?: doing)?"
-    r"|is (?P<up>.+?) (?:up|running|healthy|down|working)|(?P<status>.+?) status)[?!.]*",
-    re.IGNORECASE,
-)
 RESOURCE_PROMPT = re.compile(
-    r"\b(?:running (?:low on|out of)|resource (?:usage|headroom|pressure|status)|"
+    r"\b(?:running (?:low on|out of)|resources?|headroom|capacity|"
     r"(?:disk|storage) (?:space|capacity)|(?:memory|cpu) (?:usage|pressure)|"
     r"(?:free|available) (?:disk|storage|memory|ram)|(?:disk|storage|memory|ram) (?:free|available))\b",
     re.IGNORECASE,
@@ -27,12 +17,29 @@ GROUPS = {
     'pve': 'Proxmox', 'storage': 'Storage', 'pbs': 'Backups',
     'app': 'Apps', 'web': 'HTTPS', 'dns': 'DNS', 'tcp': 'Network', 'source': 'Data sources',
 }
+TOPICS = {
+    'pve': {'cpu', 'ram', 'memory', 'proxmox', 'pve', 'cluster', 'containers', 'lxcs'},
+    'storage': {'storage', 'disk', 'disks', 'pool', 'pools', 'zfs', 'datastore'},
+    'pbs': {'backup', 'backups', 'snapshots', 'pbs'},
+    'app': {'apps', 'applications', 'services'},
+    'web': {'https', 'certificates', 'tls'},
+    'dns': {'dns'},
+    'tcp': {'network', 'connectivity', 'listeners'},
+}
+SOURCE_TOPICS = {
+    'Proxmox cluster API': 'pve', 'PBS snapshot API': 'pbs', 'Local DNS': 'dns',
+    'mneme storage monitor': 'storage', 'gaia storage monitor': 'storage',
+    'Linux apps': 'app', 'TrueNAS apps': 'app',
+}
+UNKNOWN = 'I can’t verify that from the live checks. I can check homelab health, monitored services, backups, and resource headroom.'
 
 
-def service_checks(checks, name):
-    name = re.sub(r'[^a-z0-9]+', '', name.casefold())
-    if name == 'plexmediaserver':
-        name = 'plex'
+def words(text):
+    return ' '.join(re.findall(r'[a-z0-9]+', text.casefold()))
+
+
+def service_checks(checks, question):
+    question = f' {words(question)} '
     for key, row in checks.items():
         kind, _, target = key.partition(':')
         aliases = {row['label']}
@@ -46,7 +53,7 @@ def service_checks(checks, name):
                 aliases.add(metric if subject == 'node' else subject)
         for alias in tuple(aliases):
             aliases.add(alias.removesuffix('-nash').removesuffix('-nas'))
-        if name and any(re.sub(r'[^a-z0-9]+', '', alias.casefold()) == name for alias in aliases):
+        if any(clean and f' {clean} ' in question for clean in map(words, aliases)):
             yield row
 
 
@@ -65,12 +72,20 @@ def read_live_report():
     ))
 
 
-def format_report(sample, detailed, service=None, resources=False):
+def format_report(sample, question):
     checks = sample['checks']
     if not checks:
         raise ValueError('Empty status sample')
     stamp = sample['time']
-    if resources:
+    terms = set(words(question).split())
+    detailed = bool(terms & {'detailed', 'detail', 'details', 'full', 'thorough', 'everything'})
+    scope = 'I can verify the checks shown here. Details outside these checks are unknown.'
+    matches = list(service_checks(checks, question))
+    if matches:
+        return '\n'.join([f'**Service status** · checked <t:{stamp}:R>',
+                          *(check_line(row) for row in matches), scope])
+
+    if RESOURCE_PROMPT.search(question):
         rows = [row for key, row in checks.items()
                 if (key.startswith('pve:') and key.endswith((':cpu', ':memory')))
                 or (key.startswith('storage:') and key.endswith(':space'))
@@ -78,13 +93,25 @@ def format_report(sample, detailed, service=None, resources=False):
                     'source:Proxmox cluster API', 'source:mneme storage monitor', 'source:gaia storage monitor',
                 })]
         headline = f'**Resource headroom** · checked <t:{stamp}:R>'
-        scope = 'Scope: Proxmox CPU and RAM, PBS datastore, and Erebus data pool.'
-        return '\n'.join([headline, *(check_line(row) for row in rows), scope])
-    if service:
-        matches = list(service_checks(checks, service))
+        return '\n'.join([headline, *(check_line(row) for row in rows),
+                          'Scope: Proxmox CPU and RAM, PBS datastore, and Erebus data pool.', scope])
+
+    topics = {kind for kind, keywords in TOPICS.items() if keywords & terms}
+    if topics:
+        matches = [row for key, row in checks.items() if key.partition(':')[0] in topics
+                   or (key.startswith('source:') and row['state'] == 'unavailable'
+                       and SOURCE_TOPICS.get(row['label']) in topics)]
         if not matches:
-            return 'The live check returned no result for that name. Try the service name from the homelab report.'
-        return '\n'.join([f'**Service status** · checked <t:{stamp}:R>', *(check_line(row) for row in matches)])
+            return UNKNOWN
+        matches.sort(key=lambda row: row['state'] == 'healthy')
+        visible = matches if detailed else matches[:8]
+        remaining = f'{len(matches) - len(visible)} more. Ask for full detail.' if len(visible) < len(matches) else ''
+        return '\n'.join(filter(None, [f'**Related live checks** · checked <t:{stamp}:R>',
+                                      *(check_line(row) for row in visible), remaining, scope]))
+
+    if not (terms & {'homelab', 'lab', 'overall', 'everything', 'anything'}
+            or re.search(r'\bwhat(?:[’\']s| is) (?:broken|down|unhealthy)\b', question, re.IGNORECASE)):
+        return UNKNOWN
 
     healthy = sum(row['state'] == 'healthy' for row in checks.values())
     issues = sorted(
@@ -110,23 +137,16 @@ def format_report(sample, detailed, service=None, resources=False):
     lines.extend(check_line(row) for row in (issues if detailed else issues[:3]))
     if not detailed and len(issues) > 3:
         lines.append(f'{len(issues) - 3} more. Ask **Homelab status detailed** to see them.')
-    return '\n'.join(lines)
+    return '\n'.join([*lines, scope])
 
 
 def reply_for(platform, source, text, channel):
     if platform != 'discord' or not channel or source.get('chat_id') != channel or source.get('is_bot'):
         return None
-    prompt = ' '.join(text.split())
-    match = PROMPT.fullmatch(prompt)
-    resources = RESOURCE_PROMPT.search(prompt) is not None
-    service_match = SERVICE_PROMPT.fullmatch(prompt) if not (match or resources) else None
-    if not (match or service_match or resources):
+    if not text.strip():
         return None
-    service = next(filter(None, service_match.groups())) if service_match else None
     try:
-        sample = read_live_report()
-        detailed = bool(match and (match[1] or '').lower() in {'detailed', 'full'})
-        reply = format_report(sample, detailed, service, resources)
+        reply = format_report(read_live_report(), ' '.join(text.split()))
     except subprocess.TimeoutExpired:
         reply = '**Live check timed out.** Current health is unknown.'
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
