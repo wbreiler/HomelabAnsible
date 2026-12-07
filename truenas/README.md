@@ -29,6 +29,11 @@ Magnitude runs as a private TrueNAS app on Erebus. It uses the NVIDIA GPU
 and reads existing GGUF files in place. Access it through the private HTTPS
 proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SETUP.md).
 
+## Hermes Agent
+
+Hermes runs on Erebus and uses Magnitude for inference. See the
+[Hermes and Discord guide](files/hermes/SETUP.md) for setup and notification tests.
+
 ## Application observations
 
 `playbooks/app-observer.yml` deploys the separate, explicitly approved

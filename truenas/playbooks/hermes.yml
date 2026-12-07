@@ -1,0 +1,32 @@
+---
+- name: Deploy Hermes with local Magnitude inference
+  hosts: truenas
+  gather_facts: false
+  tasks:
+    - name: Validate deployment authorization and provider settings
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - magnitude_proxy_hostname is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+          - magnitude_network_key is match('^[0-9a-f]{64}$')
+          - hermes_model is match('^[a-zA-Z0-9][a-zA-Z0-9._:/-]+$')
+      no_log: true
+
+    - name: Read only the Hermes application
+      ansible.builtin.command:
+        argv: [midclt, call, app.query, '[["name","=","hermes"]]', '{"extra":{"retrieve_config":true}}']
+      register: hermes_existing_app
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: Reconcile Hermes through TrueNAS middleware
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/app.yml
+      vars:
+        truenas_entities_apps: '{{ hermes_existing_app.stdout | from_json }}'
+        desired_app:
+          name: hermes
+          custom_app: true
+          state: RUNNING
+          custom_compose_config: "{{ lookup('ansible.builtin.template', '../files/hermes/docker-compose.yml.j2') | from_yaml }}"
+      no_log: true

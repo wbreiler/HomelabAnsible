@@ -1,0 +1,32 @@
+services:
+  hermes:
+    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    restart: unless-stopped
+    command: ["gateway", "run"]
+    environment:
+      MAGNITUDE_API_KEY: "{{ magnitude_network_key }}"
+    volumes:
+      - hermes:/opt/data
+    configs:
+      - source: hermes_settings
+        target: /etc/hermes/config.yaml
+
+volumes:
+  hermes:
+
+configs:
+  hermes_settings:
+    content: |
+      providers:
+        magnitude:
+          name: Magnitude
+          base_url: "https://{{ magnitude_proxy_hostname }}/inference/v1"
+          api_key: $${MAGNITUDE_API_KEY}
+          api_mode: chat_completions
+      model:
+        provider: custom:magnitude
+        default: "{{ hermes_model }}"
+      platform_toolsets:
+        cli: []
+        discord: []
+        cron: []

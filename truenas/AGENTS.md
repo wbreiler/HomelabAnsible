@@ -86,6 +86,9 @@ edits to the appliance filesystem or database.
   and allow the proxy hostname explicitly.
   Verify a real completion before changing clients. See the
   [Magnitude guide](files/magnitude/SETUP.md).
+- `playbooks/hermes.yml` owns the separate Hermes app. Use the private
+  Magnitude HTTPS endpoint. Keep inbound ports, host mounts, and model
+  tools disabled. See the [Discord guide](files/hermes/SETUP.md).
 - Review spotDL's version-checked web launcher with each image update. Preserve
   the server-controlled download directory and verify a real download.
 - `playbooks/cloud-backup.yml` configures native encrypted backup tasks and
