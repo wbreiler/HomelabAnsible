@@ -108,12 +108,12 @@ encryption during sync affects chunk deduplication.
 
 ## Discord completion notifications
 
-PBS uses a native webhook target named `discord`, securely reused from the
-existing Proxmox Discord destination. The webhook credential is stored in
-PBS's root-only `notifications-priv.cfg`, not in this repository or command
-arguments. The target reuses the existing compact Discord embed template,
-which contains the notification title, severity, job ID, time, and hostname.
-It does not insert a potentially oversized sync log into the Discord message.
+PBS sends sync results to the private Hermes relay. The native target retains
+the name `discord` so existing matchers keep their target. Its URL uses
+`https://PROXY:9443/events/{{ secrets.token }}`. The protected token is the
+relay writer key. Hermes sends the job ID, hostname, severity and completion
+time to the configured Discord home channel. See the
+[relay guide](../proxmox/docs/hermes-relay.md).
 
 The native matcher `idrive-e2-discord` requires both
 `exact:type=sync` and `exact:job-id=idrive-e2-offsite`. It has no severity
