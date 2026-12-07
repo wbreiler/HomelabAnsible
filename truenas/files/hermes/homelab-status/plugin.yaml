@@ -1,0 +1,5 @@
+name: homelab-status
+version: '1.0.0'
+description: Reply with the latest homelab monitor report in the Discord home channel.
+provides_hooks:
+  - post_gateway_admission

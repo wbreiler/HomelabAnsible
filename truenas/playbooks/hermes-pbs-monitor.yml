@@ -37,17 +37,22 @@
 
             data = json.load(sys.stdin)
             home = Path('/opt/data')
+            plugin = home / 'plugins/homelab-status'
             files = {
                 home / 'scripts/pbs_monitor.py': (data['script'], 0o700),
                 home / 'scripts/lab_checks.py': (data['lab_checks'], 0o700),
                 home / 'pbs-monitor/config.json': (json.dumps(data['config'], sort_keys=True), 0o600),
+                plugin / 'plugin.yaml': (data['status_manifest'], 0o600),
+                plugin / '__init__.py': (data['status_plugin'], 0o600),
             }
             os.umask(0o077)
             changed = False
+            plugin_changed = False
             for path, (content, mode) in files.items():
                 if path.exists() and path.read_text() == content and path.stat().st_mode & 0o777 == mode:
                     continue
                 changed = True
+                plugin_changed |= path.parent == plugin
                 if data['check']:
                     continue
                 path.parent.mkdir(mode=0o700, exist_ok=True)
@@ -55,15 +60,69 @@
                     os.fchmod(target.fileno(), mode)
                     target.write(content)
                 os.replace(target.name, path)
-            print('changed' if changed else 'unchanged')
+            print('plugin changed' if plugin_changed else 'changed' if changed else 'unchanged')
         stdin: >-
           {{ {'config': hermes_pbs_monitor, 'check': ansible_check_mode,
               'script': lookup('ansible.builtin.file', '../files/hermes/pbs_monitor.py', rstrip=false),
+              'status_manifest': lookup('ansible.builtin.file', '../files/hermes/homelab-status/plugin.yaml', rstrip=false),
+              'status_plugin': lookup('ansible.builtin.file', '../files/hermes/homelab-status/__init__.py', rstrip=false),
               'lab_checks': lookup('ansible.builtin.file', '../files/hermes/lab_checks.py', rstrip=false)} | to_json }}
       register: hermes_monitor_files
       check_mode: false
-      changed_when: hermes_monitor_files.stdout == 'changed'
+      changed_when: hermes_monitor_files.stdout != 'unchanged'
       no_log: true
+      tags: files
+
+    - name: Enable homelab status replies in the configured Discord home channel
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --user
+          - hermes
+          - '{{ hermes_container }}'
+          - /opt/hermes/.venv/bin/python
+          - -c
+          - |
+            import sys
+            from hermes_cli.config import load_config, load_env, save_config
+
+            env = load_env()
+            channel = env.get('DISCORD_HOME_CHANNEL', '').strip()
+            if not channel:
+                print('unchanged')
+                sys.exit()
+            if not channel.isdecimal() or not env.get('DISCORD_ALLOWED_USERS', '').strip():
+                raise SystemExit('Configure the Discord home channel and user allowlist first')
+            cfg = load_config()
+            plugins = cfg.get('plugins', {}).get('enabled') or []
+            free = cfg.get('discord', {}).get('free_response_channels')
+            if free is None:
+                free = env.get('DISCORD_FREE_RESPONSE_CHANNELS', '')
+            channels = free if isinstance(free, list) else free.split(',')
+            channels = [str(value).strip() for value in channels if str(value).strip()]
+            updates = {}
+            if 'homelab-status' not in plugins:
+                updates['plugins'] = {'enabled': [*plugins, 'homelab-status']}
+            if channel not in channels and '*' not in channels:
+                updates['discord'] = {'free_response_channels': [*channels, channel]}
+            if updates and sys.argv[1] == 'false':
+                save_config(updates, merge_existing=True)
+            print('changed' if updates else 'unchanged')
+          - "{{ ansible_check_mode | ternary('true', 'false') }}"
+      register: hermes_status_config
+      check_mode: false
+      changed_when: hermes_status_config.stdout_lines | last == 'changed'
+      no_log: true
+      tags: files
+
+    - name: Restart the Hermes gateway after changes to Discord status replies
+      ansible.builtin.command:
+        argv: [docker, restart, '{{ hermes_container }}']
+      when:
+        - not ansible_check_mode
+        - hermes_status_config.changed or hermes_monitor_files.stdout == 'plugin changed'
+      changed_when: true
       tags: files
 
     - name: Register one script-only Hermes cron job

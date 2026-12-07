@@ -142,6 +142,21 @@ def record_events(path, config, observations, deliver=send, prefix=''):
                 append({'type': 'delivered', 'id': event['id']})
 
 
+def save_status(path, observations):
+    sample = {
+        'time': int(time.time()),
+        'checks': {key: {'label': label, **data} for key, label, data, _ in observations},
+    }
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            json.dump(sample, output)
+            output.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -161,6 +176,7 @@ def main():
         from lab_checks import collect_lab
         observations = collect_lab(config)
         if not args.status:
+            save_status(STATE_DIR / 'status.json', observations)
             record_events(STATE_DIR / 'incidents.jsonl', config, observations)
         print(json.dumps({key: data for key, _, data, _ in observations}), flush=True)
         return

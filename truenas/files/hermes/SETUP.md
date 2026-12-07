@@ -41,6 +41,21 @@ Pipe one filtered alert into the same command when a check changes state.
 This delivery path can run without an inference request. A Discord connection
 alone does not create any monitoring checks.
 
+## Ask for a status report
+
+In the private Discord alert channel, send **How's my homelab?** for the
+check totals and up to three issues. Send **How's my homelab? Detailed**
+for totals by category and all current issues. The configured Discord user
+allowlist applies. The home channel accepts requests without an @mention.
+
+The reply uses the latest completed monitor sample. It shows the sample age
+and reports current health as unknown when the sample is over 15 minutes old.
+The reply does not call the model, run a new probe, or change alert state.
+Require `lab_enabled: true` and deploy `hermes-pbs-monitor.yml` after you set
+the Discord home channel. The playbook restarts Hermes when the plugin changes.
+Verify both prompts from your allowlisted Discord account after the next
+scheduled sample.
+
 ## Homelab alerts
 
 The existing **PBS snapshot freshness** job runs all configured lab checks

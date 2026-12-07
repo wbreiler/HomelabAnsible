@@ -32,8 +32,9 @@ proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SE
 ## Hermes Agent
 
 Hermes runs on Erebus and uses Magnitude for inference. Its script-only lab
-monitor sends host, storage, backup and service alerts to Discord. See the
-[Hermes and Discord guide](files/hermes/SETUP.md) for setup and notification tests.
+monitor sends host, storage, backup and service alerts to Discord. Ask
+**How's my homelab?** in the alert channel for a status report. See the
+[Hermes and Discord guide](files/hermes/SETUP.md) for setup and verification.
 
 ## Application observations
 
