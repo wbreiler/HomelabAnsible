@@ -85,7 +85,7 @@ servers:
   #   mc_version: "1.20.1"
   #   loader: forge
   #   instance_name: example-pack
-  #   discord_webhook_url: "{{ vault_discord_webhook_example }}"
+  #   hermes_relay_url: "{{ vault_hermes_relay_example }}"
   #   xmx: 6G
   #   xms: 2G
 

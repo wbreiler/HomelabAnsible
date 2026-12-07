@@ -75,21 +75,21 @@ log() {
 }
 
 ###############################################################################
-# Discord notification helper
+# Hermes notification helper
 ###############################################################################
 
-discord_notify() {
+hermes_notify() {
     local message="$1"
-    if [[ -z "${DISCORD_WEBHOOK_URL:-}" ]]; then
-        log "WARN: DISCORD_WEBHOOK_URL not set; skipping notification."
+    if [[ -z "${HERMES_RELAY_URL:-}" ]]; then
+        log "WARN: HERMES_RELAY_URL not set; skipping notification."
         return 0
     fi
     local payload
     payload=$(jq -nc --arg content "$message" '{"content": $content}')
-    printf 'url = "%s"\n' "$(curl_config_escape "$DISCORD_WEBHOOK_URL")" | curl_https --config - \
+    printf 'url = "%s"\n' "$(curl_config_escape "$HERMES_RELAY_URL")" | curl_https --config - \
         -H "Content-Type: application/json" \
         -d "$payload" \
-        || log "WARN: Discord notification failed (non-fatal)."
+        || log "WARN: Hermes notification failed (non-fatal)."
 }
 
 ###############################################################################
@@ -129,7 +129,7 @@ on_error() {
             || log "ERROR: Failed to restart ${SERVICE} during rollback."
     fi
     log "ERROR: $error_msg"
-    discord_notify "❌ Update failed for ${PACK_NAME_SAFE}: ${error_msg}"
+    hermes_notify "❌ Update failed for ${PACK_NAME_SAFE}: ${error_msg}"
     exit "$exit_code"
 }
 
@@ -146,7 +146,7 @@ fi
 
 # shellcheck source=/dev/null
 source "$CONFIG_FILE"
-export -n CURSEFORGE_API_KEY DISCORD_WEBHOOK_URL
+export -n CURSEFORGE_API_KEY HERMES_RELAY_URL
 
 PACK_SOURCE="${PACK_SOURCE:-modrinth}"
 MINECRAFT_DIR="${MINECRAFT_DIR:-/opt/minecraft}"
@@ -321,7 +321,7 @@ if [[ "$PACK_SOURCE" == "modrinth" ]]; then
 
     if [[ -z "$LATEST_VERSION" || "$LATEST_VERSION" == "null" ]]; then
         log "ERROR: No stable release found for ${MODPACK_SLUG} on MC ${MC_VERSION} / ${LOADER}."
-        discord_notify "❌ Update check failed for ${PACK_NAME}: no stable Modrinth release found."
+        hermes_notify "❌ Update check failed for ${PACK_NAME}: no stable Modrinth release found."
         exit 1
     fi
 
@@ -342,7 +342,7 @@ elif [[ "$PACK_SOURCE" == "curseforge" ]]; then
 
     if [[ -z "$CF_FILE_JSON" || "$CF_FILE_JSON" == "null" ]]; then
         log "ERROR: No stable release found for CurseForge project ${CURSEFORGE_PROJECT_ID} on MC ${MC_VERSION}."
-        discord_notify "❌ Update check failed for ${PACK_NAME}: no stable CurseForge release found."
+        hermes_notify "❌ Update check failed for ${PACK_NAME}: no stable CurseForge release found."
         exit 1
     fi
 
@@ -366,7 +366,7 @@ elif [[ "$PACK_SOURCE" == "curseforge" ]]; then
         CLIENT_URL=$(echo "$CF_FILE_JSON" | jq -r '.downloadUrl // empty')
         if [[ -z "$CLIENT_URL" ]]; then
             log "ERROR: No download URL for CurseForge pack (project ${CURSEFORGE_PROJECT_ID}, file ${LATEST_ID})."
-            discord_notify "❌ Update check failed for ${PACK_NAME}: CurseForge download URL unavailable."
+            hermes_notify "❌ Update check failed for ${PACK_NAME}: CurseForge download URL unavailable."
             exit 1
         fi
         DOWNLOAD_URL="$CLIENT_URL"
@@ -393,7 +393,7 @@ for _slug in ${EXTRA_MODRINTH_MODS:-}; do
         | jq -r '[.[] | select(.version_type == "release")] | sort_by(.date_published) | reverse | .[0].id // empty')
     if [[ -z "$_extra_version_id" ]]; then
         log "ERROR: No stable release found for extra mod '${_slug}' on MC ${MC_VERSION} / ${LOADER}."
-        discord_notify "❌ Update check failed for ${PACK_NAME}: no stable Modrinth release found for extra mod ${_slug}."
+        hermes_notify "❌ Update check failed for ${PACK_NAME}: no stable Modrinth release found for extra mod ${_slug}."
         exit 1
     fi
     EXTRA_MOD_VERSIONS["$_slug"]="$_extra_version_id"
@@ -432,7 +432,7 @@ if [[ "$CURRENT_ID" == "$LATEST_ID" && "$CURRENT_EXCLUDES" == "${EXCLUDE_CF_PROJ
         verify_service_started
         record_running_version "$CURRENT_ID"
         log "Restarted ${SERVICE} with ${LATEST_NAME}."
-        discord_notify "✅ Restarted ${PACK_NAME} with ${LATEST_NAME}."
+        hermes_notify "✅ Restarted ${PACK_NAME} with ${LATEST_NAME}."
         exit 0
     fi
     log "Already up to date. Exiting."
@@ -444,7 +444,7 @@ fi
 log "Update: ${CURRENT_ID} → ${LATEST_ID} (${LATEST_NAME})"
 
 if [[ "$DRY_RUN" == true ]]; then
-    discord_notify "🔍 [Dry-run] Update available for ${PACK_NAME}: ${CURRENT_ID} → ${LATEST_NAME}. No changes applied."
+    hermes_notify "🔍 [Dry-run] Update available for ${PACK_NAME}: ${CURRENT_ID} → ${LATEST_NAME}. No changes applied."
     exit 0
 fi
 
@@ -452,7 +452,7 @@ fi
 # Announce + countdown
 ###############################################################################
 
-discord_notify "⏳ Update available for ${PACK_NAME}: ${CURRENT_ID} → ${LATEST_NAME}. Updating in 5 minutes..."
+hermes_notify "⏳ Update available for ${PACK_NAME}: ${CURRENT_ID} → ${LATEST_NAME}. Updating in 5 minutes..."
 
 if [[ "$NO_WAIT" == true ]]; then
     log "Skipping countdown (--no-wait)."
@@ -814,6 +814,6 @@ done
 ###############################################################################
 
 log "Update complete: ${PACK_NAME} is now ${LATEST_NAME} (${LATEST_ID})."
-discord_notify "✅ ${PACK_NAME} updated to ${LATEST_NAME}"
+hermes_notify "✅ ${PACK_NAME} updated to ${LATEST_NAME}"
 
 exit 0

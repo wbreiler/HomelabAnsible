@@ -35,7 +35,7 @@ ansible-vault encrypt vault.yml
 Customize the two ignored YAML files. `group_vars/all.yml` holds local Proxmox,
 storage, bridge, VLAN, and node settings. `servers.yml` holds guest addresses and
 desired server state. Put API credentials, the SSH public key, CurseForge key,
-and Discord webhooks in the ignored encrypted `vault.yml`; preserve the
+and Hermes relay URLs in the ignored encrypted `vault.yml`; preserve the
 CurseForge key literally because its `$2a$10$` prefix is shell-sensitive.
 
 The controller needs Ansible, the Python requirements, the collection in
@@ -212,7 +212,7 @@ on failure. This rollback does not restore non-mod overrides or loader files. `-
 during initial provisioning. Manual invocations support `--dry-run`, `--no-wait`,
 and `--config PATH`; logs are written to `/var/log/minecraft-update.log` and the
 latest three mod-directory backups are retained. `--dry-run` can still send a
-Discord notification. It does not apply the pack.
+Hermes notification. It does not apply the pack.
 
 The updater uses root for service control, private staging, logs, and its
 root-only `update.conf`. It reads and changes Minecraft data as `minecraft`.

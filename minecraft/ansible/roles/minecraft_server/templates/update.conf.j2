@@ -6,8 +6,8 @@ PACK_NAME="{{ pack_name }}"
 MC_VERSION="{{ mc_version }}"
 LOADER="{{ loader }}"
 INSTANCE_NAME="{{ instance_name }}"
-{% if discord_webhook_url | default('') %}
-DISCORD_WEBHOOK_URL="{{ discord_webhook_url }}"
+{% if hermes_relay_url | default('') %}
+HERMES_RELAY_URL="{{ hermes_relay_url }}"
 {% endif %}
 MINECRAFT_DIR="/opt/minecraft"
 

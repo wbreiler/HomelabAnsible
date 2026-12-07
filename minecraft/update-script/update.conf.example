@@ -5,7 +5,7 @@
 # Pack source: "modrinth" (default) or "curseforge"
 PACK_SOURCE="modrinth"
 
-# Human-friendly name used in Discord notifications and log messages.
+# Human-friendly name used in Hermes notifications and log messages.
 PACK_NAME="All the Mods 9"
 
 # Minecraft version string, exactly as it appears on Modrinth / CurseForge.
@@ -17,8 +17,8 @@ LOADER="neoforge"
 # Systemd service instance name (manages minecraft@<INSTANCE_NAME>.service).
 INSTANCE_NAME="atm9"
 
-# Discord webhook URL for update notifications. Leave empty to disable.
-DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+# Hermes relay URL for update notifications. Leave empty to disable.
+HERMES_RELAY_URL="https://proxy.example:9443/events/REPLACE_ME"
 
 # Minecraft server root directory.
 MINECRAFT_DIR="/opt/minecraft"

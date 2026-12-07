@@ -196,7 +196,7 @@ on the cache guest. TCP 3142 permits general HTTPS tunnels.
 
 Deployed to each server LXC at `/usr/local/bin/update-modpack.sh`. Config at `/etc/minecraft/update.conf`.
 
-Flow: Discord announce → 5-min countdown (skipped with `--no-wait`) →
+Flow: Hermes announcement → 5-min countdown (skipped with `--no-wait`) →
 download, stage, and validate required content while the server stays online →
 briefly stop the service → atomically swap the staged content → restart and
 verify that it remains active, rolling back the mod directory and service on
@@ -214,7 +214,7 @@ The updater uses root only for service control, private staging, logs, and
 root-only configuration. Game-file reads/writes and loader installation run as
 `minecraft`. Do not restore recursive root ownership changes. Both importers
 reject archive links, special files, path escapes, and non-HTTPS downloads.
-`--dry-run` does not apply a pack but can still send a Discord notification.
+`--dry-run` does not apply a pack but can still send a Hermes notification.
 
 Existing `run.sh` and Fabric `server.jar` files are preserved. Reconciliation
 does not upgrade their loader versions. Follow the [loader repair procedure](README.md#pack-management)

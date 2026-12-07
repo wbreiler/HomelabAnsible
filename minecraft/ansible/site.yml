@@ -76,7 +76,7 @@
         loader: "{{ item.loader }}"
         loader_version: "{{ item.loader_version | default('') }}"
         instance_name: "{{ item.instance_name }}"
-        discord_webhook_url: "{{ item.discord_webhook_url | default('') }}"
+        hermes_relay_url: "{{ item.hermes_relay_url | default('') }}"
         curseforge_project_id: "{{ item.curseforge_project_id | default('') }}"
         exclude_cf_projects: "{{ item.exclude_cf_projects | default([]) }}"
         extra_modrinth_mods: "{{ item.extra_modrinth_mods | default([]) }}"

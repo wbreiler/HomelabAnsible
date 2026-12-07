@@ -24,7 +24,7 @@ with (base / "commands.jsonl").open("a") as stream:
 if command == "runuser":
     assert args[:3] == ["-u", "minecraft", "--"]
     assert "CURSEFORGE_API_KEY" not in os.environ
-    assert "DISCORD_WEBHOOK_URL" not in os.environ
+    assert "HERMES_RELAY_URL" not in os.environ
     sys.exit(subprocess.run(args[3:], env=dict(os.environ, TEST_MINECRAFT="1")).returncode)
 elif command == "curl":
     assert args[:6] == ["-q", "--proto", "=https", "--proto-redir", "=https", "-fsSL"]
@@ -151,7 +151,7 @@ class UpdateTests(unittest.TestCase):
             executable.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}",
                         TEST_ROOT=str(self.root), LOG_FILE=str(self.root / "update.log"),
-                        CURSEFORGE_API_KEY="inherited-secret", DISCORD_WEBHOOK_URL="inherited-secret")
+                        CURSEFORGE_API_KEY="inherited-secret", HERMES_RELAY_URL="inherited-secret")
 
     def run_update(self, source="curseforge", fail_start=False):
         config = self.root / "update.conf"
@@ -164,7 +164,7 @@ MINECRAFT_DIR="{self.game}"
 MODPACK_SLUG="fixture"
 CURSEFORGE_PROJECT_ID="1"
 CURSEFORGE_API_KEY='fake-secret-$2a$10$-key'
-DISCORD_WEBHOOK_URL='https://discord.example/fake-secret-webhook'
+HERMES_RELAY_URL='https://discord.example/fake-secret-webhook'
 SERVICE_VERIFY_DELAY=0
 ''')
         script = Path(__file__).with_name("update-modpack.sh")

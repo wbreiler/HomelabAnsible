@@ -11,8 +11,8 @@ vault_proxmox_api_host: "192.0.2.20"          # Example address; replace locally
 vault_proxmox_api_user: "automation@pam"      # Proxmox API user
 vault_proxmox_api_password: "changeme"       # Proxmox root (or API token) password
 
-# Discord webhook URLs — add one per Minecraft server instance
-vault_discord_webhook_example: "https://discord.com/api/webhooks/REPLACE_ME/REPLACE_ME"
+# Hermes relay URLs — add one per Minecraft server instance
+vault_hermes_relay_example: "https://proxy.example:9443/events/REPLACE_ME"
 
 # CurseForge API key (required for any server using PACK_SOURCE=curseforge)
 # Get one at: https://console.curseforge.com/
