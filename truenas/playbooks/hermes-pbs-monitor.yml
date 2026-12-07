@@ -1,0 +1,99 @@
+---
+- name: Configure the Hermes PBS freshness monitor
+  hosts: truenas
+  gather_facts: false
+  vars:
+    hermes_container: ix-hermes-hermes-1
+    hermes_monitor_name: PBS snapshot freshness
+  tasks:
+    - name: Require authorization and a private read-only PBS source
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - hermes_pbs_monitor.proxy_address is match('^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)')
+          - hermes_pbs_monitor.proxy_address is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+          - hermes_pbs_monitor.hostname is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+          - hermes_pbs_monitor.guest_type == 'ct'
+          - hermes_pbs_monitor.guest_id is match('^[0-9]+$')
+          - hermes_pbs_monitor.max_age_hours | int > 0
+          - hermes_pbs_monitor.token is match('^hermes-monitor@pbs!snapshots:[a-f0-9-]+$')
+      no_log: true
+      tags: always
+
+    - name: Install the script and protected settings in the Hermes volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - -i
+          - --user
+          - hermes
+          - '{{ hermes_container }}'
+          - /opt/hermes/.venv/bin/python
+          - -c
+          - |
+            import json, os, sys, tempfile
+            from pathlib import Path
+
+            data = json.load(sys.stdin)
+            home = Path('/opt/data')
+            files = {
+                home / 'scripts/pbs_monitor.py': (data['script'], 0o700),
+                home / 'pbs-monitor/config.json': (json.dumps(data['config'], sort_keys=True), 0o600),
+            }
+            os.umask(0o077)
+            changed = False
+            for path, (content, mode) in files.items():
+                if path.exists() and path.read_text() == content and path.stat().st_mode & 0o777 == mode:
+                    continue
+                changed = True
+                if data['check']:
+                    continue
+                path.parent.mkdir(mode=0o700, exist_ok=True)
+                with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as target:
+                    os.fchmod(target.fileno(), mode)
+                    target.write(content)
+                os.replace(target.name, path)
+            print('changed' if changed else 'unchanged')
+        stdin: >-
+          {{ {'config': hermes_pbs_monitor, 'check': ansible_check_mode,
+              'script': lookup('ansible.builtin.file', '../files/hermes/pbs_monitor.py', rstrip=false)} | to_json }}
+      register: hermes_monitor_files
+      check_mode: false
+      changed_when: hermes_monitor_files.stdout == 'changed'
+      no_log: true
+      tags: files
+
+    - name: Register one script-only Hermes cron job
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --user
+          - hermes
+          - '{{ hermes_container }}'
+          - /opt/hermes/.venv/bin/python
+          - -c
+          - |
+            import sys
+            from cron.jobs import create_job, list_jobs
+
+            name, check = sys.argv[1:]
+            jobs = [job for job in list_jobs(include_disabled=True) if job['name'] == name]
+            if len(jobs) > 1:
+                raise SystemExit('Multiple jobs match the PBS monitor name')
+            if jobs:
+                job = jobs[0]
+                if (job.get('script'), job.get('no_agent'), job.get('deliver'),
+                    job['schedule'].get('minutes')) != ('pbs_monitor.py', True, 'local', 5):
+                    raise SystemExit('The existing PBS monitor job has a different configuration')
+            if not jobs and check == 'false':
+                create_job(None, 'every 5m', name=name, script='pbs_monitor.py',
+                           no_agent=True, deliver='local', catch_up=True)
+            print('unchanged' if jobs else 'changed')
+          - '{{ hermes_monitor_name }}'
+          - "{{ ansible_check_mode | ternary('true', 'false') }}"
+      register: hermes_monitor_job
+      check_mode: false
+      changed_when: hermes_monitor_job.stdout_lines | last == 'changed'
+      tags: schedule

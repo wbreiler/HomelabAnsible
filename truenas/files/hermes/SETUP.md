@@ -41,6 +41,47 @@ Pipe one filtered alert into the same command when a check changes state.
 This delivery path can run without an inference request. A Discord connection
 alone does not create any monitoring checks.
 
+## PBS snapshot alerts
+
+The **PBS snapshot freshness** job runs every five minutes in Hermes without
+an inference request. It monitors the Nginx Proxy Manager container's backup.
+The backup job runs every six hours. Hermes alerts at eight hours, on a failed
+PBS query, and when a fresh snapshot resolves the incident. Healthy checks
+stay quiet. Snapshot freshness does not verify a restore.
+
+The monitor queries the existing PBS HTTPS proxy at its private LAN address.
+It verifies the PBS hostname and TLS certificate before sending the token.
+Use a dedicated PBS API user and token with `DatastoreAudit` on the selected
+namespace. Set propagation to false on both grants. Keep the token, proxy
+address, hostname, datastore, namespace, guest ID and threshold in protected
+extra vars under `hermes_pbs_monitor`.
+
+Run from `truenas/`. Install the files, verify the live snapshot, and run
+the labeled Discord test before you enable the schedule.
+
+```sh
+ansible-playbook playbooks/hermes-pbs-monitor.yml -e @artifacts/hermes-pbs-monitor.json --check
+ansible-playbook playbooks/hermes-pbs-monitor.yml -e @artifacts/hermes-pbs-monitor.json -e truenas_allow_changes=true --tags files
+```
+
+On Erebus:
+
+```sh
+docker exec --user hermes ix-hermes-hermes-1 /opt/hermes/.venv/bin/python /opt/data/scripts/pbs_monitor.py --status
+docker exec --user hermes ix-hermes-hermes-1 /opt/hermes/.venv/bin/python /opt/data/scripts/pbs_monitor.py --test-discord
+```
+
+Apply the playbook without `--tags files` to register the schedule.
+Repeat the apply and check for `changed=0`. Use `hermes cron list` and
+`hermes cron runs JOB_ID` inside the container to check execution.
+`hermes cron pause JOB_ID` pauses the monitor.
+
+The volume's `/opt/data/pbs-monitor/incidents.jsonl` records transitions
+and Discord acceptance. If delivery fails, the next run retries the pending
+event. For a stale backup, check the guest's scheduled backup tasks in
+Proxmox and the guest's snapshots in PBS. For a failed query, check the
+private proxy route and the read-only token first.
+
 ## Deploy or reapply
 
 Use the existing TrueNAS inventory. Back up the TrueNAS configuration.
