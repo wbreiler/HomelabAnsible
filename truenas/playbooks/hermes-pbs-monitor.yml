@@ -40,6 +40,7 @@
             plugin = home / 'plugins/homelab-status'
             files = {
                 home / 'scripts/pbs_monitor.py': (data['script'], 0o700),
+                home / 'scripts/relay_events.py': (data['relay_events'], 0o700),
                 home / 'scripts/lab_checks.py': (data['lab_checks'], 0o700),
                 home / 'pbs-monitor/config.json': (json.dumps(data['config'], sort_keys=True), 0o600),
                 plugin / 'plugin.yaml': (data['status_manifest'], 0o600),
@@ -66,6 +67,7 @@
               'script': lookup('ansible.builtin.file', '../files/hermes/pbs_monitor.py', rstrip=false),
               'status_manifest': lookup('ansible.builtin.file', '../files/hermes/homelab-status/plugin.yaml', rstrip=false),
               'status_plugin': lookup('ansible.builtin.file', '../files/hermes/homelab-status/__init__.py', rstrip=false),
+              'relay_events': lookup('ansible.builtin.file', '../files/hermes/relay_events.py', rstrip=false),
               'lab_checks': lookup('ansible.builtin.file', '../files/hermes/lab_checks.py', rstrip=false)} | to_json }}
       register: hermes_monitor_files
       check_mode: false

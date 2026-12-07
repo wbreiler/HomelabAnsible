@@ -79,6 +79,9 @@ def service_checks(checks, question):
         matches.update((key, checks[key]) for key in minecraft)
     if ' media ' in question and (' all ' in question or not matches.keys() & set(media)):
         matches.update((key, checks[key]) for key in media)
+        for key in ('source:Linux apps', 'source:TrueNAS apps'):
+            if key in checks and checks[key]['state'] == 'unavailable':
+                matches[key] = checks[key]
     return matches.values()
 
 
@@ -109,6 +112,9 @@ def format_report(sample, question):
     if matches:
         return '\n'.join([f'**Service status** · checked <t:{stamp}:R>',
                           *(check_line(row) for row in matches), scope])
+
+    if terms & {'minecraft', 'media'}:
+        return UNKNOWN
 
     if RESOURCE_PROMPT.search(question):
         rows = [row for key, row in checks.items()

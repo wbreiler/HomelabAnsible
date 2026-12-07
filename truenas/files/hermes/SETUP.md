@@ -77,6 +77,11 @@ checks with `lab_enabled: true` inside `hermes_pbs_monitor`. Run
 | Private HTTPS | Certificate validation and HTTP response for each selected private route. Set explicit exceptions for endpoints that require authentication. |
 | Network services | Private DNS for the proxy name, TCP reachability for the gateway and core switch, and the five Minecraft listeners. |
 
+The optional `relay` object in the protected monitor settings holds the private
+HTTPS base URL (`url`) and the relay read credential (`reader`). The scheduled
+job delivers queued update and backup events through Hermes. See the
+[relay guide](../../../proxmox/docs/hermes-relay.md).
+
 Healthy checks stay quiet. Hermes groups new alerts and recoveries for Discord.
 A failed observation source reports that its checks are unknown. It does not
 turn every dependent check into a service outage. Snapshot freshness does not

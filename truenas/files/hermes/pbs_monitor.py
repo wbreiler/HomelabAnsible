@@ -171,6 +171,11 @@ def main():
             return
         if not args.status:
             record_events(STATE_DIR / 'incidents.jsonl', config, observations)
+            if config.get('relay'):
+                from relay_events import drain
+                with (STATE_DIR / 'relay.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    drain(config['relay'], send)
         print(json.dumps({key: data for key, _, data, _ in observations}), flush=True)
         return
     assessment = assess(config)

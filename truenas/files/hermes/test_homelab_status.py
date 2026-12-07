@@ -35,6 +35,10 @@ class HomelabStatusTest(unittest.TestCase):
         self.assertIn('SAB route** (healthy)', report)
         self.assertNotIn('Other route', report)
         self.assertNotIn('SAB route', status.format_report(sample, 'Is Plex Media Server up?'))
+        sample['checks'] = {'app:Linux apps:forgejo': {'label': 'Forgejo', 'state': 'healthy'}}
+        self.assertEqual(status.format_report(sample, 'Status of media services?'), status.UNKNOWN)
+        sample['checks']['source:TrueNAS apps'] = {'label': 'TrueNAS apps', 'state': 'unavailable'}
+        self.assertIn('TrueNAS apps** (unavailable)', status.format_report(sample, 'Media status?'))
 
     def test_resource_question_reports_live_capacity_and_unavailable_sources(self):
         sample = {'time': 1000, 'checks': {
