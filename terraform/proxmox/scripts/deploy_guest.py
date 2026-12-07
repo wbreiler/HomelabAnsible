@@ -304,7 +304,7 @@ def inventory(p, directory):
         "ansible_ssh_common_args": "-o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + shlex.quote(str(directory / "known_hosts")),
     }
     if p["app"] == "gatus":
-        variables.update(gatus_discord_webhook_url="", gatus_extra_endpoints=[{"name": "Local Gatus", "url": "http://127.0.0.1:{{ gatus_port }}/health"}])
+        variables.update(gatus_hermes_relay_url="", gatus_extra_endpoints=[{"name": "Local Gatus", "url": "http://127.0.0.1:{{ gatus_port }}/health"}])
     return {"all": {"children": {APPS[p["app"]][1]: {"hosts": {p["name"].replace("-", "_"): variables}}}}}
 
 

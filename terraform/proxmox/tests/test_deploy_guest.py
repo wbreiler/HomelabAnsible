@@ -205,7 +205,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(host['ansible_user'],'ansible')
         self.assertIn('StrictHostKeyChecking=accept-new',host['ansible_ssh_common_args'])
         self.assertLess(len(host['ansible_control_path'].replace('%%C','a'*40)),104)
-        self.assertEqual(host['gatus_discord_webhook_url'],'')
+        self.assertEqual(host['gatus_hermes_relay_url'],'')
 
     def harness(self,kind='lxc',plan_only=False,owned=False,plans=None,ansible_fails=False,app='gatus'):
         temporary=tempfile.TemporaryDirectory();self.addCleanup(temporary.cleanup)
