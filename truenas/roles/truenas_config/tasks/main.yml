@@ -1,8 +1,18 @@
 ---
+- name: Read TrueNAS version for middleware schema selection
+  ansible.builtin.raw: midclt call system.version
+  changed_when: false
+  check_mode: false
+  register: truenas_config_schema_version
+  failed_when: truenas_config_schema_version.rc != 0 or 'TrueNAS-' not in truenas_config_schema_version.stdout
+  tags: [system, security, shares, access]
+
 - name: Reconcile singleton configuration
   ansible.builtin.include_tasks: singleton.yml
   no_log: true
-  loop: "{{ truenas_singleton_configs }}"
+  loop: >-
+    {{ truenas_singleton_configs | map('truenas_singleton_schema',
+       (truenas_config_schema_version.stdout | regex_findall('TrueNAS-(?:SCALE-)?([0-9]+)') | first | int)) | list }}
   loop_control:
     loop_var: singleton
     label: "{{ singleton.name }}"

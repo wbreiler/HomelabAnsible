@@ -52,9 +52,30 @@ def truenas_normalize_user(user, groups):
     return result
 
 
+def truenas_singleton_schema(singleton, major):
+    """Translate the 25.10 inventory fields to the installed middleware schema."""
+    if major < 27:
+        return singleton
+    method = singleton["query_method"]
+    desired = dict(singleton["desired"])
+    if method == "smb.config" and "enable_smb1" in desired:
+        if "minimum_protocol" in desired or type(desired["enable_smb1"]) is not bool:
+            raise ValueError("Specify a boolean enable_smb1 or a minimum_protocol")
+        desired["minimum_protocol"] = "SMB1" if desired.pop("enable_smb1") else "SMB2"
+        return dict(singleton, desired=desired)
+    if method == "virt.global.config":
+        if "pool" in desired:
+            if "preferred_pool" in desired:
+                raise ValueError("Specify one container pool")
+            desired["preferred_pool"] = desired.pop("pool")
+        return dict(singleton, query_method="lxc.config", update_method="lxc.update", desired=desired)
+    return singleton
+
+
 class FilterModule:
     def filters(self):
         return {
+            "truenas_singleton_schema": truenas_singleton_schema,
             "truenas_is_subset": truenas_is_subset,
             "truenas_find_match": truenas_find_match,
             "truenas_dataset_properties": truenas_dataset_properties,

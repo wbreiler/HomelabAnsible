@@ -80,9 +80,6 @@
       # Virtualization and apps (unsupported methods are recorded, not fatal)
       - vm.query
       - vm.device.query
-      - virt.global.config
-      - virt.instance.query
-      - virt.volume.query
       - docker.config
       - docker.network.query
       - catalog.config
@@ -97,11 +94,22 @@
       - vmware.query
 
   tasks:
+    - name: Read TrueNAS version for middleware schema selection
+      ansible.builtin.raw: midclt call system.version
+      changed_when: false
+      check_mode: false
+      register: truenas_schema_version
+      failed_when: truenas_schema_version.rc != 0 or 'TrueNAS-' not in truenas_schema_version.stdout
+      tags: [discovery]
+
     - name: Query TrueNAS middleware method
       ansible.builtin.raw: "midclt call {{ item }}"
       changed_when: false
       failed_when: false
-      loop: "{{ discovery_methods }}"
+      loop: >-
+        {{ discovery_methods + (['lxc.config', 'container.query']
+           if (truenas_schema_version.stdout | regex_findall('TrueNAS-(?:SCALE-)?([0-9]+)') | first | int) >= 27
+           else ['virt.global.config', 'virt.instance.query', 'virt.volume.query']) }}
       register: discovery_calls
       no_log: true
       tags:

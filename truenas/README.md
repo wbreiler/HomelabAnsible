@@ -95,14 +95,19 @@ Check `journalctl -b -u homelab-apps-startup` and `midclt call docker.status`.
 To disable automatic recovery, disable this POSTINIT entry in TrueNAS.
 Recheck the middleware start method when upgrading from TrueNAS 25.10.
 
-### TrueNAS 26 API compatibility
+### TrueNAS 27 API compatibility
 
-TrueNAS 26 removes the legacy REST API. This project does not use REST
+TrueNAS 27 removes the legacy REST API. This project does not use REST
 `/api/v2.0` endpoints: all middleware operations run through `midclt` over SSH.
 TrueNAS documents `midclt` as the command-line client for its supported,
 versioned JSON-RPC 2.0 WebSocket API, so this Ansible integration does not need
 a transport migration before upgrading. Audit other clients and dashboards
-separately; any external REST caller must migrate before the TrueNAS 26 upgrade.
+separately. Migrate external REST callers before the TrueNAS 27 upgrade.
+
+The configuration role selects the SMB and container settings for the running
+version. Existing 25.10 inventories can retain `enable_smb1` and
+`virt.global.config`. On 27, the role translates these to `minimum_protocol`
+and `lxc.config` with `preferred_pool`. Discovery selects the matching methods.
 
 ## Project Status
 
