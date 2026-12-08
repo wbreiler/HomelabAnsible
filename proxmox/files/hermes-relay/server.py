@@ -2,6 +2,7 @@
 import hmac
 import json
 import os
+import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -13,8 +14,26 @@ def render(payload):
     if payload.get('diun_version'):
         lines.append(f"Diun on {payload['hostname']}: {payload['image']} ({payload['status']})\n{payload.get('digest', '')}")
     for embed in payload.get('embeds', []):
-        lines.extend([embed.get('author', {}).get('name'), embed.get('title'), embed.get('description')])
-        lines.extend(f"{field['name']}: {field['value']}" for field in embed.get('fields', []))
+        author = embed.get('author', {}).get('name', '')
+        title = (embed.get('title') or '').strip()
+        description = embed.get('description') or ''
+        detail_fields = embed.get('fields', [])
+        fields = {field['name']: field['value'] for field in detail_fields}
+        if fields.get('Type') in {'vzdump', 'sync'} and title:
+            # The native title already reports the outcome. Keep unusual severity visible.
+            if author:
+                title = re.sub(r'^vzdump backup status \([^)]+\): backup ', 'Backup ', title)
+            if fields.get('Severity', '').lower() not in {'', 'info', 'error'}:
+                title += f" ({fields['Severity']})"
+            elif fields.get('Severity', '').lower() == 'error' and 'fail' not in title.lower():
+                title += ' (error)'
+            detail_fields = [field for field in detail_fields
+                             if field['name'] not in {'Type', 'Severity', 'Job ID', 'Timestamp'}]
+        count = re.fullmatch(r'✅ (\d+) containers? checked', title)
+        if count and description.replace('**', '') == f'{count[1]} completed':
+            description = ''
+        lines.extend([' · '.join(filter(None, [author, title])), description])
+        lines.extend(f"{field['name']}: {field['value']}" for field in detail_fields)
     text = '\n'.join(str(value) for value in lines if value)
     if not text.strip():
         raise ValueError('empty notification')

@@ -46,11 +46,20 @@ class RelayTest(unittest.TestCase):
         delivered = []
         consumer.drain(cfg, delivered.append)
         consumer.drain(cfg, delivered.append)
-        self.assertEqual(delivered, ['Job notification #1\nAtlas\nMaintenance complete MEDIA：sample'])
+        self.assertEqual(delivered, ['Atlas · Maintenance complete MEDIA：sample'])
 
     @staticmethod
     def fail_delivery():
         raise RuntimeError('offline')
+
+    def test_compact_job_outcomes(self):
+        def report(title, description='', **fields):
+            return server.render({'embeds': [{'author': {'name': 'prometheus'}, 'title': title,
+                'description': description, 'fields': [{'name': k, 'value': v} for k, v in fields.items()]}]})
+        self.assertEqual(report('vzdump backup status (prometheus.example): backup failed ',
+                                Type='vzdump', Severity='error', Timestamp='123'), 'prometheus · Backup failed')
+        self.assertEqual(report('✅ 4 containers checked', '**4** completed'), 'prometheus · ✅ 4 containers checked')
+        self.assertIn('skipped', report('✅ 4 containers checked', '**4** completed · **1** skipped'))
 
     def test_native_producer_formats(self):
         self.assertIn('plex (update)', server.render({

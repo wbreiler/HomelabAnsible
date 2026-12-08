@@ -25,7 +25,7 @@ Set the Hermes monitor's `relay.url` to `https://PROXY:9443` and store
 [Hermes monitor playbook](../../truenas/files/hermes/SETUP.md).
 A successful producer POST confirms durable queue insertion. Hermes processes
 up to 25 events every five minutes. A failed delivery leaves the event pending.
-An interrupted acknowledgment can repeat a message with the same event ID.
+An interrupted acknowledgment can repeat a message. Hermes logs its event ID after acknowledgment.
 
 Check `systemctl is-active hermes-relay` on the proxy. An unauthenticated POST
 to `/next` must return HTTP 403. Query the backlog with
