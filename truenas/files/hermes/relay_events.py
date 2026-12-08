@@ -12,7 +12,8 @@ class NoRedirect(HTTPRedirectHandler):
 def post(config, path, credential='reader'):
     request = Request(config['url'] + path, data=b'',
                       headers={'Authorization': 'Bearer ' + config[credential]})
-    with build_opener(NoRedirect()).open(request, timeout=10) as response:
+    timeout = 20 if path.startswith('/diagnostics/download') else 10
+    with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
         return response.read()
 
 

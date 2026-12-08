@@ -31,6 +31,8 @@ proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SE
 
 ## Hermes Agent
 
+Ask Cairn about Minecraft joins, Plex incidents, restore evidence, and download requests. See [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics).
+
 Ask about a numbered job in Discord. See [job history and retry approvals](files/hermes/SETUP.md#ask-about-a-job).
 
 Hermes runs on Erebus and uses Magnitude for inference. Its script-only lab

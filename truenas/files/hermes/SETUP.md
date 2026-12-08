@@ -168,3 +168,37 @@ Set `relay.owner_id` to the owner's numeric Discord ID as a string. Set
 `relay.approver` to the relay's matching approval key. Protect both with the
 existing monitor settings and apply the monitor playbook with `--tags files`.
 See the [relay and worker guide](../../../proxmox/docs/hermes-relay.md#numbered-job-history-and-backup-retries).
+
+## On-demand diagnostics
+
+Ask in the allowlisted home channel. These questions use fixed read operations.
+The scheduled alert job never invokes them.
+
+| Question | Sources |
+| --- | --- |
+| Why can’t someone join ATM10? | Public SRV and address records via Google DNS, an external Java server-list probe via mcstatus.io, and the running pack file ID and last 30 minutes of server login/disconnect events. Add “at 9:15 am” to match server-local time within two minutes. |
+| What changed before Plex went down? | Seven days of recorded Plex check transitions and update notices, available Docker lifecycle events, current health, and up to one hour of filtered Plex storage errors. Times establish event order. |
+| Could I restore ATM10 today? | Local and offsite guest snapshots, verification results, and manually accepted restore tests. Use a monitored guest name or ID. |
+| Why is this download stuck? | Sonarr/Radarr queue summaries and recent Seerr request IDs. Ask “Trace download request #172” for its library record, queue/import state, and linked SABnzbd or Deluge job where available. |
+
+Set the protected monitor's `diagnostics` object with `atm_host`, `timezone`,
+`offsite_store`, and `pack_files` (verified running file IDs mapped to pack
+versions). A new file ID without a known release shows as unknown. Public probes
+receive only the configured public hostname and can return cached results.
+Minecraft server-list success does not test a full modded login.
+The Atlas sample contains timestamps and categories. Player names and chat stay on the guest.
+
+Grant the existing PBS monitor user and its token `DatastoreAudit` on the same
+guest namespace of the offsite datastore with propagation disabled. Use the
+existing TLS-verified PBS proxy. Restore tests require a separate isolated
+recovery and an application check. After those succeed, record acceptance
+from the Erebus CLI. Replace TYPE and ID with the original monitored guest.
+
+```sh
+docker exec --user hermes ix-hermes-hermes-1 /opt/hermes/.venv/bin/python /opt/data/scripts/on_demand.py --record-tested-restore TYPE ID
+```
+
+Apply the [private relay and worker](../../../proxmox/docs/hermes-relay.md), the
+TrueNAS app observer, and the Hermes monitor files. Verify each example through
+the installed home-channel hook. The Plex timeline and media trace report gaps
+when upstream logs or queue entries are unavailable.

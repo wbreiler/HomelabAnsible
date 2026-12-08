@@ -195,7 +195,14 @@ def reply_for(platform, source, text, channel):
     if not text.strip():
         return None
     try:
-        reply = job_reply(text, source) or format_report(read_live_report(), ' '.join(text.split()))
+        from on_demand import diagnose, intent
+
+        kind = intent(text)
+        if kind:
+            config = json.loads(Path('/opt/data/pbs-monitor/config.json').read_text())
+            reply = diagnose(kind, text, config)
+        else:
+            reply = job_reply(text, source) or format_report(read_live_report(), ' '.join(text.split()))
     except subprocess.TimeoutExpired:
         reply = '**Live check timed out.** Current health is unknown.'
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):

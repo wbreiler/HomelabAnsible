@@ -119,6 +119,26 @@ def storage(dashboard, endpoint, expected_name, good_state):
     ]
 
 
+def app_state(row):
+    status = row['status']
+    if status in {'healthy', 'responsive', 'running_unverified'}:
+        state = 'healthy'
+    elif status in {'degraded', 'needs_review'}:
+        state = 'degraded'
+    else:
+        state = 'unavailable'
+    detail = f'observer reports {status}'
+    checks = row.get('checks', {})
+    containers = checks.get('containers', [])
+    if (status == 'degraded' and checks.keys() == {'containers'} and containers
+            and all(container.get('Status') == 'running' and container.get('healthcheck') == 'healthy'
+                    for container in containers)
+            and any(container.get('OOMKilled') is True for container in containers)):
+        state = 'healthy'
+        detail = 'Docker health checks pass now. Docker also records a prior out-of-memory event.'
+    return state, detail
+
+
 def apps(observer):
     label = observer['label']
     catalog = request(observer['address'], '/apps', port=19998, token=observer['token'])
@@ -136,24 +156,9 @@ def apps(observer):
                           token=observer['token'], timeout=30)
             if row['app'] != name:
                 raise ValueError('Observer returned a different application')
-            status = row['status']
+            state, detail = app_state(row)
         except PROBE_ERRORS as error:
             return result(key, title, 'unavailable', type(error).__name__)
-        if status in {'healthy', 'responsive', 'running_unverified'}:
-            state = 'healthy'
-        elif status in {'degraded', 'needs_review'}:
-            state = 'degraded'
-        else:
-            state = 'unavailable'
-        detail = f'observer reports {status}'
-        checks = row.get('checks', {})
-        containers = checks.get('containers', [])
-        if (status == 'degraded' and checks.keys() == {'containers'} and containers
-                and all(container.get('Status') == 'running' and container.get('healthcheck') == 'healthy'
-                        for container in containers)
-                and any(container.get('OOMKilled') is True for container in containers)):
-            state = 'healthy'
-            detail = 'Docker health checks pass now. Docker also records a prior out-of-memory event.'
         return result(key, title, state, detail)
 
     with ThreadPoolExecutor(max_workers=4) as pool:

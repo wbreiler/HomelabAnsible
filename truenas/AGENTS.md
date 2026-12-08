@@ -86,6 +86,8 @@ edits to the appliance filesystem or database.
   and allow the proxy hostname explicitly.
   Verify a real completion before changing clients. See the
   [Magnitude guide](files/magnitude/SETUP.md).
+- Keep the four [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics) separate from scheduled alerts.
+
 - The Hermes home-channel hook handles numbered job lookups and owner-only backup retry approvals. See the [job guide](files/hermes/SETUP.md#ask-about-a-job).
 
 - `playbooks/hermes.yml` owns the separate Hermes app. Use the private
