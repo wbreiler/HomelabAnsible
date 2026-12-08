@@ -18,6 +18,7 @@
         dest: '{{ item.dest }}'
         mode: '0644'
       loop:
+        - {src: minecraft_sample.py, dest: /usr/local/lib/minecraft_sample.py}
         - {src: backup_worker.py, dest: /usr/local/lib/hermes-backup-worker.py}
         - {src: backup-worker.service, dest: /etc/systemd/system/hermes-backup-worker.service}
         - {src: backup-worker.timer, dest: /etc/systemd/system/hermes-backup-worker.timer}
@@ -26,6 +27,7 @@
       ansible.builtin.copy:
         content: >-
           {{ {'node': inventory_hostname, 'schedules': relay_schedules,
+              'atm_guest': (relay_atm_guests | default({})).get(inventory_hostname),
               'url': 'https://' ~ relay_hostname ~ ':9443', 'key': relay_keys.workers[inventory_hostname]} | to_json }}
         dest: /etc/hermes-backup-worker.json
         mode: '0600'

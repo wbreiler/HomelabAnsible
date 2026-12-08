@@ -44,6 +44,35 @@
         daemon_reload: true
       when: not ansible_check_mode
 
+    - name: Configure the optional read-only media trace service
+      when: media_trace is defined
+      block:
+        - name: Install protected media trace credentials
+          ansible.builtin.copy:
+            content: '{{ media_trace | to_json }}'
+            dest: /etc/hermes-media-trace.json
+            mode: '0600'
+          no_log: true
+          notify: Restart Hermes media trace
+
+        - name: Install the media trace service
+          ansible.builtin.copy:
+            src: 'files/hermes-relay/{{ item.src }}'
+            dest: '{{ item.dest }}'
+            mode: '0644'
+          loop:
+            - {src: media_trace.py, dest: /usr/local/lib/hermes-media-trace.py}
+            - {src: hermes-media-trace.service, dest: /etc/systemd/system/hermes-media-trace.service}
+          notify: Restart Hermes media trace
+
+        - name: Enable media tracing
+          ansible.builtin.systemd_service:
+            name: hermes-media-trace
+            state: started
+            enabled: true
+            daemon_reload: true
+          when: not ansible_check_mode
+
     - name: Install private TLS ingress
       ansible.builtin.copy:
         dest: /etc/nginx/conf.d/hermes-relay.conf
@@ -58,6 +87,11 @@
               access_log off;
               error_log /dev/null;
               client_max_body_size 64k;
+          {% if media_trace is defined %}
+              location ~ ^/diagnostics/download(/|$) {
+                  proxy_pass http://127.0.0.1:19444;
+              }
+          {% endif %}
               location / {
                   proxy_pass http://127.0.0.1:19443;
                   proxy_set_header Connection close;
@@ -66,6 +100,13 @@
       notify: Reload validated proxy
 
   handlers:
+    - name: Restart Hermes media trace
+      ansible.builtin.systemd_service:
+        name: hermes-media-trace
+        state: restarted
+        daemon_reload: true
+      when: not ansible_check_mode
+
     - name: Restart Hermes relay
       when: not ansible_check_mode
       ansible.builtin.systemd_service:

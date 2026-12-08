@@ -67,7 +67,17 @@ class Handler(BaseHTTPRequestHandler):
             with db:
                 answer = job_history.describe(db, int(job[2]), approve=job[1] == 'approve', detailed=job[1] == 'details')
             return self.respond(200, answer)
-        worker = re.fullmatch(r'/worker/([a-z0-9-]+)/(work|report)', path)
+        if path in {'/diagnostics/minecraft', '/diagnostics/plex-changes'}:
+            if not self.authorized(keys['reader']):
+                return self.respond(403)
+            if path.endswith('minecraft'):
+                row = db.execute('SELECT sample FROM minecraft WHERE node=?', (keys.get('atm_node'),)).fetchone()
+                return self.respond(200, json.loads(row[0]) if row else {})
+            rows = db.execute("""SELECT id,created FROM jobs WHERE lower(summary) LIKE '%plex%'
+                AND (lower(summary) LIKE '%updat%' OR lower(summary) LIKE '%upgrad%')
+                AND created>=? ORDER BY id DESC LIMIT 8""", (int(time.time())-7*86400,)).fetchall()
+            return self.respond(200, rows)
+        worker = re.fullmatch(r'/worker/([a-z0-9-]+)/(work|report|minecraft)', path)
         if worker:
             credential = keys.get('workers', {}).get(worker[1])
             if not credential or not self.authorized(credential):
@@ -78,8 +88,16 @@ class Handler(BaseHTTPRequestHandler):
                 size = int(self.headers.get('Content-Length', 0))
                 if not 0 < size <= 8192:
                     return self.respond(413)
+                payload = json.loads(self.rfile.read(size))
                 with db:
-                    job_history.update(db, worker[1], json.loads(self.rfile.read(size)))
+                    if worker[2] == 'minecraft':
+                        if worker[1] != keys.get('atm_node'):
+                            return self.respond(403)
+                        if not isinstance(payload, dict):
+                            return self.respond(400)
+                        db.execute('INSERT OR REPLACE INTO minecraft VALUES(?,?)', (worker[1], json.dumps(payload)))
+                    else:
+                        job_history.update(db, worker[1], payload)
             except (ValueError, KeyError, TypeError):
                 return self.respond(400)
             return self.respond(204)
@@ -120,5 +138,6 @@ if __name__ == '__main__':
     keys = json.loads(Path(os.environ['CREDENTIALS_DIRECTORY'], 'keys').read_text())
     db = sqlite3.connect('/var/lib/hermes-relay/events.sqlite')
     db.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS minecraft(node TEXT PRIMARY KEY, sample TEXT NOT NULL)')
     job_history.initialize(db)
     HTTPServer(('127.0.0.1', 19443), Handler).serve_forever()

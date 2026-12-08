@@ -186,6 +186,12 @@ def main():
         if result:
             post('report',result)
 
+    if cfg.get('atm_guest'):
+        script = Path(__file__).with_name('minecraft_sample.py').read_text()
+        sample = subprocess.run(['pct', 'exec', str(int(cfg['atm_guest'])), '--', 'python3', '-'],
+                                input=script, capture_output=True, text=True, check=True, timeout=10)
+        post('minecraft', json.loads(sample.stdout))
+
 
 if __name__ == '__main__':
     main()

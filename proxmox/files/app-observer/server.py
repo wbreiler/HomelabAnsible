@@ -366,6 +366,31 @@ class Observer:
             result['error'] = 'log source unavailable or invalid response'
         return result
 
+    def plex_events(self):
+        containers = self.app('plex').get('containers', [])
+        if not containers:
+            raise ValueError('Plex containers are not configured')
+        end = int(time.time()) - 1
+        filters = {'type': ['container'], 'event': ['create','start','die','oom','restart','destroy'],
+                   'label': ['com.docker.compose.project=ix-plex']}
+        query = urllib.parse.urlencode({'since': end-7*86400, 'until': end, 'filters': json.dumps(filters)})
+        entries = []
+        images = {}
+        for line in docker_get('/events?'+query, raw=True).splitlines():
+            event = json.loads(line)
+            attrs = event.get('Actor', {}).get('Attributes', {})
+            name, action = attrs.get('name'), event.get('Action')
+            if name not in containers or action not in filters['event']:
+                continue
+            digest = attrs.get('com.docker.compose.image')
+            label = 'container '+action
+            if action == 'create' and digest:
+                if name in images and images[name] != digest:
+                    label = 'container created with a changed image'
+                images[name] = digest
+            entries.append([int(event['time']), label])
+        return {'events': entries[-40:], 'source': 'retained Docker events'}
+
     def schema(self):
         names = sorted(self.apps)
         def operation(name, description, parameters=()):
@@ -413,6 +438,11 @@ class Handler(BaseHTTPRequestHandler):
                 data = observer.schema()
             elif path.path == '/apps' and not query:
                 data = observer.catalog()
+            elif path.path == '/plex-events' and not query:
+                try:
+                    data = observer.plex_events()
+                except (Unavailable, OSError, TypeError, KeyError, ValueError):
+                    return self.send(503, {'error': 'Plex event history unavailable'})
             elif path.path == '/health' and set(query) == {'app'}:
                 data = observer.health(query['app'][0])
             elif path.path == '/logs' and 'app' in query and not set(query) - {'app', 'minutes', 'limit'}:

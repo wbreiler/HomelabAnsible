@@ -52,3 +52,19 @@ hours after the event. The worker must act within five minutes of approval.
 It reserves the original task before starting one separate systemd unit that runs
 vzdump for the failed guests. The retry disables pruning. An uncertain submission
 requires manual inspection. Terraform retains ownership of storage and schedules.
+
+## On-demand evidence for Hermes
+
+Set `relay_keys.atm_node` to the game node and `relay_atm_guests` to a mapping
+from that node to the ATM10 guest ID. The existing worker polls the local
+running-version marker and Minecraft service journal. Only the selected node can
+replace its private sample. The relay never enqueues a notification for a sample.
+
+An optional `media_trace` object enables a separate loopback service. Supply the
+Hermes reader key, fixed Seerr API v1 base URL, Sonarr, Radarr and SABnzbd base
+URLs, and their API keys. Use `url` and `key` in each app object. Deluge uses its
+fixed JSON-RPC URL and Web password. Keep the source settings in the protected
+variables file. The service returns selected fields and accepts only an optional
+numeric Seerr request ID. Download-client credentials stay outside Hermes.
+Reapply the relay and game-node worker playbooks. Check `hermes-media-trace` and
+test the [four Discord questions](../../truenas/files/hermes/SETUP.md#on-demand-diagnostics).

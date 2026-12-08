@@ -174,3 +174,7 @@ A schema-fetch success does not prove the model executed a tool.
 To disable observation, remove these two tool attachments from the private
 model and stop only the observer services. Do not remove app data, alter app
 keys, or stop workloads as part of observation troubleshooting.
+
+Hermes can also read `/plex-events` on the authenticated TrueNAS observer.
+The endpoint selects retained Docker lifecycle events for configured Plex containers.
+It returns timestamps and event labels. Docker keeps a bounded event history.

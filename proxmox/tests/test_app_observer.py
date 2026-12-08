@@ -109,6 +109,17 @@ class Observations(unittest.TestCase):
         for bad in ['ERROR password = short', 'ERROR Cookie: id=abc', 'ERROR -----BEGIN PRIVATE KEY-----']:
             self.assertEqual(observer.safe_text(bad), '[sensitive diagnostic withheld]')
 
+    def test_plex_timeline_selects_only_configured_container_and_changed_image(self):
+        cfg = config()
+        cfg['apps']['plex'] = {'host':'nas','kind':'docker','containers':['plex-main']}
+        def create(name, image, stamp):
+            return json.dumps({'Action':'create','time':stamp,'Actor':{'Attributes':
+                {'name':name,'com.docker.compose.image':image,'private':'do not return'}}}).encode()
+        raw = b'\n'.join([create('plex-main','old',1),create('other','different',2),create('plex-main','new',3)])
+        with patch.object(observer,'docker_get',return_value=raw):
+            self.assertEqual(observer.Observer(cfg).plex_events()['events'],
+                             [[1,'container create'],[3,'container created with a changed image']])
+
     def test_docker_reads_only_state_and_bounded_logs(self):
         cfg = config(); cfg['apps']['plex'] = {'kind': 'docker', 'host': 'nas', 'containers': ['plex']}
         app = observer.Observer(cfg)

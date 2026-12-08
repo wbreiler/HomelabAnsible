@@ -1,0 +1,17 @@
+[Unit]
+Description=Read-only Hermes media request diagnostics
+After=network.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=settings:/etc/hermes-media-trace.json
+ExecStart=/usr/bin/python3 /usr/local/lib/hermes-media-trace.py
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

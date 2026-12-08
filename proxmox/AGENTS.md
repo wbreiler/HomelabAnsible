@@ -23,6 +23,8 @@ services. Terraform ignores runtime HA node/power state and service-maintained t
 remain preserved in PVE and protected local snapshots. The provider does not
 represent every raw LXC setting. Do not claim that import proves disaster recovery.
 
+The private relay supplies selected game and media observations to the [Hermes diagnostics](docs/hermes-relay.md#on-demand-evidence-for-hermes).
+
 Backup investigations and owner-approved snapshot retries use the [relay and worker guide](docs/hermes-relay.md#numbered-job-history-and-backup-retries).
 
 ## Project Overview
