@@ -155,3 +155,15 @@ inference test before you enable Discord:
 ```sh
 docker exec ix-hermes-hermes-1 hermes chat --provider custom:magnitude -Q -q 'Reply with exactly HERMES_READY.'
 ```
+
+## Ask about a job
+
+Send **What happened with job #7?** in the configured home channel. Hermes
+retrieves the retained event and any Proxmox diagnosis. If the worker proposes
+a retry, the configured owner can send **Approve retry for #7**. Hermes reports
+the result through the same channel. Each approval applies to one numbered job.
+
+Set `relay.owner_id` to the owner's numeric Discord ID as a string. Set
+`relay.approver` to the relay's matching approval key. Protect both with the
+existing monitor settings and apply the monitor playbook with `--tags files`.
+See the [relay and worker guide](../../../proxmox/docs/hermes-relay.md#numbered-job-history-and-backup-retries).

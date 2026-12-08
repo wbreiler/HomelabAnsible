@@ -31,6 +31,8 @@ proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SE
 
 ## Hermes Agent
 
+Ask about a numbered job in Discord. See [job history and retry approvals](files/hermes/SETUP.md#ask-about-a-job).
+
 Hermes runs on Erebus and uses Magnitude for inference. Its script-only lab
 monitor sends host, storage, backup and service alerts to Discord. Ask
 **How's my homelab?** or **How's Plex?** in the alert channel. See the

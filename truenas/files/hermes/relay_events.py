@@ -9,23 +9,26 @@ class NoRedirect(HTTPRedirectHandler):
         raise ValueError('Relay redirects are forbidden')
 
 
+def post(config, path, credential='reader'):
+    request = Request(config['url'] + path, data=b'',
+                      headers={'Authorization': 'Bearer ' + config[credential]})
+    with build_opener(NoRedirect()).open(request, timeout=10) as response:
+        return response.read()
+
+
+def safe_message(message):
+    # Hermes recognizes media directives in both outbound messages and hook replies.
+    return re.sub(r'media:', 'MEDIA：', message, flags=re.IGNORECASE)
+
+
 def drain(config, deliver):
-    opener = build_opener(NoRedirect())
-
-    def post(path):
-        request = Request(config['url'] + path, data=b'',
-                          headers={'Authorization': 'Bearer ' + config['reader']})
-        with opener.open(request, timeout=10) as response:
-            return response.read()
-
     for _ in range(25):
-        response = post('/next')
+        response = post(config, '/next')
         if not response:
             break
         event_id, message = json.loads(response)
-        # Job text cannot request local attachments from the Hermes CLI.
-        message = re.sub(r'media:', 'MEDIA：', message, flags=re.IGNORECASE)
+        message = safe_message(message)
         for offset in range(0, len(message), 1650):
             deliver(message[offset:offset + 1650])
-        post(f'/ack/{int(event_id)}')
+        post(config, f'/ack/{int(event_id)}')
         print(f'Hermes delivered relay event {int(event_id)}', flush=True)

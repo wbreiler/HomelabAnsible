@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from pathlib import Path
 
 MONITOR = '/opt/data/scripts/pbs_monitor.py'
 RESOURCE_PROMPT = re.compile(
@@ -171,23 +172,39 @@ def format_report(sample, question):
     return '\n'.join([*lines, scope])
 
 
+def job_reply(text, source):
+    approval = re.fullmatch(r'approve retry for #([1-9][0-9]{0,15})', text.strip(), re.I)
+    lookup = re.search(r'(?:\bjob\s*#?\s*|#)([1-9][0-9]{0,15})\b', text, re.I)
+    if not lookup:
+        return None
+    config = json.loads(Path('/opt/data/pbs-monitor/config.json').read_text())['relay']
+    if approval and (not config.get('owner_id') or str(source.get('user_id')) != config['owner_id']):
+        return 'Only the configured Discord owner can approve a backup retry.'
+    from relay_events import post, safe_message
+
+    action = 'approve' if approval else 'jobs'
+    credential = 'approver' if approval else 'reader'
+    return safe_message(json.loads(post(config, f'/{action}/{lookup[1]}', credential)))
+
+
 def reply_for(platform, source, text, channel):
     if platform != 'discord' or not channel or source.get('chat_id') != channel or source.get('is_bot'):
         return None
     if not text.strip():
         return None
     try:
-        reply = format_report(read_live_report(), ' '.join(text.split()))
+        reply = job_reply(text, source) or format_report(read_live_report(), ' '.join(text.split()))
     except subprocess.TimeoutExpired:
         reply = '**Live check timed out.** Current health is unknown.'
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
-        reply = '**Live check failed.** Current health is unknown.'
+        reply = 'The lookup failed. Check the relay before retrying.' if '#' in text else '**Live check failed.** Current health is unknown.'
     return {'action': 'handled', 'reply': reply}
 
 
 def register(ctx):
     from hermes_cli.config import load_env
 
+    sys.path.insert(0, '/opt/data/scripts')
     channel = load_env().get('DISCORD_HOME_CHANNEL', '').strip()
 
     def on_message(platform, source, text, **_):
