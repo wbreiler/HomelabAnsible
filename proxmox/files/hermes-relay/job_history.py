@@ -36,11 +36,18 @@ def record(db, event, message, payload, workers):
                (event, now, message, '\n'.join(details)[:400], node, schedule, finished, state))
 
 
-def describe(db, number, approve=False, notice=False):
-    row = db.execute('SELECT summary,state,evidence,proposal,finished,details FROM jobs WHERE id=?', (number,)).fetchone()
+def describe(db, number, approve=False, detailed=False):
+    row = db.execute('SELECT summary,state,evidence,proposal,finished,details,node FROM jobs WHERE id=?', (number,)).fetchone()
     if not row:
         return f'No retained record for #{number}.'
-    summary, state, evidence, proposal, finished, details = row
+    summary, state, evidence, proposal, finished, details, node = row
+    # Older records keep the operator's resolution or the worker's final outcome on the last line.
+    history, _, outcome = evidence.rpartition('\n')
+    resolved = state == 'closed' and (outcome.startswith('Resolved ') or outcome == 'Approved backup retry succeeded.')
+    if resolved:
+        if not detailed:
+            return ' · '.join(filter(None, [f'#{number}', node, outcome]))
+        return '\n'.join(filter(None, [f'#{number} · {outcome}', f'Original alert: {summary}', history, details]))[:1800]
     if approve and state == 'proposed':
         if not 0 <= int(time.time()) - finished <= 6 * 3600:
             return f'#{number} approval expired. Check the latest backup.'
@@ -57,7 +64,7 @@ def describe(db, number, approve=False, notice=False):
             parts.append('The retry proposal expired.')
     elif approve and state not in {'approved','running'}:
         parts.append('No retry is available for this run.')
-    if not notice:
+    if detailed:
         parts.append(details)
     return '\n'.join(filter(None, parts))[:1800]
 
@@ -82,7 +89,7 @@ def update(db, node, report):
         (state, evidence, evidence, proposal, number, node, old),
     ).rowcount
     if changed:
-        summary = describe(db, number, notice=True)
+        summary = describe(db, number)
         # An older queue row may already be in a consumer's hands.
         held = old == 'inspect' and db.execute(
             'SELECT 1 FROM jobs WHERE id=? AND created > ?', (number, int(time.time())-HOLD_SECONDS)

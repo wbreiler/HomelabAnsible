@@ -59,13 +59,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        job = re.fullmatch(r'/(jobs|approve)/([1-9][0-9]{0,15})', path)
+        job = re.fullmatch(r'/(jobs|details|approve)/([1-9][0-9]{0,15})', path)
         if job:
             credential = keys.get('approver' if job[1] == 'approve' else 'reader')
             if not credential or not self.authorized(credential):
                 return self.respond(403)
             with db:
-                answer = job_history.describe(db, int(job[2]), job[1] == 'approve')
+                answer = job_history.describe(db, int(job[2]), approve=job[1] == 'approve', detailed=job[1] == 'details')
             return self.respond(200, answer)
         worker = re.fullmatch(r'/worker/([a-z0-9-]+)/(work|report)', path)
         if worker:

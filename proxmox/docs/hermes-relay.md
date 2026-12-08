@@ -33,8 +33,9 @@ to `/next` must return HTTP 403. Query the backlog with
 
 ## Numbered job history and backup retries
 
-The relay retains numbered events for 30 days. Hermes can retrieve the summary and
-producer metadata after delivery. Each configured PVE node polls once a minute.
+The relay retains numbered events for 30 days. Hermes shows the resolution when
+available. Detailed lookups include the original alert and producer metadata.
+Each configured PVE node polls once a minute.
 The relay holds a failed backup notice for up to two minutes to include the
 worker's diagnosis. If investigation takes longer, Hermes sends a follow-up.
 

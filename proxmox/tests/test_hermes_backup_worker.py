@@ -37,6 +37,12 @@ class BackupJobs(unittest.TestCase):
         jobs.update(db, 'atlas', dict(id=7, previous='approved', state='running', evidence='Retry started'))
         jobs.update(db, 'atlas', dict(id=7, previous='running', state='closed', evidence='Retry succeeded'))
         self.assertIn('timeout\nRetry started\nRetry succeeded', jobs.describe(db, 7))
+        db.execute("UPDATE jobs SET evidence=? WHERE id=7",
+                   ('Storage disabled. Review before retrying.\nResolved Dec 8. Pilot retired.',))
+        self.assertEqual(jobs.describe(db, 7), '#7 · atlas · Resolved Dec 8. Pilot retired.')
+        full = jobs.describe(db, 7, detailed=True)
+        self.assertIn('Original alert: Backup failed', full)
+        self.assertIn('Job ID: backup-demo', full)
 
     def test_classifies_storage_and_ambiguous_tasks(self):
         guests, reason, eligible = worker.classify("ERROR: Backup of VM 141 failed - storage 'pilot' is disabled")
