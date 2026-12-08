@@ -27,3 +27,5 @@ class JobReplies(unittest.TestCase):
                 self.assertEqual(post.call_args.args[1:], ('/jobs/7','reader'))
             self.assertEqual(reply('Approve retry for #7')['reply'], 'record')
             self.assertEqual(post.call_args.args[1:], ('/approve/7','approver'))
+            self.assertEqual(reply('Show details for job #7')['reply'], 'record')
+            self.assertEqual(post.call_args.args[1:], ('/details/7','reader'))

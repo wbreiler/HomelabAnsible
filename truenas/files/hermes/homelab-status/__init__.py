@@ -183,6 +183,8 @@ def job_reply(text, source):
     from relay_events import post, safe_message
 
     action = 'approve' if approval else 'jobs'
+    if not approval and re.search(r'\b(details?|detailed|metadata|full)\b', text, re.I):
+        action = 'details'
     credential = 'approver' if approval else 'reader'
     return safe_message(json.loads(post(config, f'/{action}/{lookup[1]}', credential)))
 

@@ -159,7 +159,8 @@ docker exec ix-hermes-hermes-1 hermes chat --provider custom:magnitude -Q -q 'Re
 ## Ask about a job
 
 Send **What happened with job #7?** in the configured home channel. Hermes
-retrieves the retained event and any Proxmox diagnosis. If the worker proposes
+retrieves the retained outcome. Ask **Show details for job #7** for the original
+alert, investigation history, and producer fields. If the worker proposes
 a retry, the configured owner can send **Approve retry for #7**. Hermes reports
 the result through the same channel. Each approval applies to one numbered job.
 
