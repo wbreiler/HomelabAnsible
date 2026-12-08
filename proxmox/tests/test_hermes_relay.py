@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import sqlite3
+import sys
 import threading
 import unittest
 from http.server import HTTPServer
@@ -17,16 +18,18 @@ def module(name, path):
 
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / 'proxmox/files/hermes-relay'))
 server = module('relay_server', root / 'proxmox/files/hermes-relay/server.py')
 consumer = module('relay_events', root / 'truenas/files/hermes/relay_events.py')
 
 
 class RelayTest(unittest.TestCase):
     def test_queue_retries_until_hermes_accepts(self):
-        server.keys = {'writer': 'write', 'reader': 'read'}
+        server.keys = {'writer': 'write', 'reader': 'read', 'approver': 'approve'}
         server.db = sqlite3.connect(':memory:', check_same_thread=False)
         self.addCleanup(server.db.close)
         server.db.execute('CREATE TABLE events(id INTEGER PRIMARY KEY, message TEXT NOT NULL)')
+        server.job_history.initialize(server.db)
         httpd = HTTPServer(('127.0.0.1', 0), server.Handler)
         self.addCleanup(httpd.server_close)
         worker = threading.Thread(target=httpd.serve_forever)
@@ -46,7 +49,12 @@ class RelayTest(unittest.TestCase):
         delivered = []
         consumer.drain(cfg, delivered.append)
         consumer.drain(cfg, delivered.append)
-        self.assertEqual(delivered, ['Atlas · Maintenance complete MEDIA：sample'])
+        self.assertEqual(delivered, ['#1 · Atlas · Maintenance complete MEDIA：sample'])
+
+        self.assertIn('Maintenance complete', json.loads(consumer.post(cfg, '/jobs/1')))
+        with self.assertRaises(HTTPError) as denied:
+            consumer.post(cfg, '/approve/1')
+        self.assertEqual(denied.exception.code, 403)
 
     @staticmethod
     def fail_delivery():

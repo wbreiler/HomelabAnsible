@@ -1,0 +1,40 @@
+---
+- name: Investigate local Hermes backup events
+  hosts: proxmox_cluster
+  gather_facts: false
+  tasks:
+    - name: Validate node credentials and retry scope
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^[a-z0-9-]+$')
+          - relay_keys.workers[inventory_hostname] is match('^[a-f0-9]{64}$')
+          - relay_hostname is match('^[a-z0-9.-]+$')
+          - relay_schedules | length > 0
+      no_log: true
+
+    - name: Install the worker and timer
+      ansible.builtin.copy:
+        src: files/hermes-relay/{{ item.src }}
+        dest: '{{ item.dest }}'
+        mode: '0644'
+      loop:
+        - {src: backup_worker.py, dest: /usr/local/lib/hermes-backup-worker.py}
+        - {src: backup-worker.service, dest: /etc/systemd/system/hermes-backup-worker.service}
+        - {src: backup-worker.timer, dest: /etc/systemd/system/hermes-backup-worker.timer}
+
+    - name: Install the protected worker settings
+      ansible.builtin.copy:
+        content: >-
+          {{ {'node': inventory_hostname, 'schedules': relay_schedules,
+              'url': 'https://' ~ relay_hostname ~ ':9443', 'key': relay_keys.workers[inventory_hostname]} | to_json }}
+        dest: /etc/hermes-backup-worker.json
+        mode: '0600'
+      no_log: true
+
+    - name: Enable the investigation timer
+      ansible.builtin.systemd_service:
+        name: hermes-backup-worker.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: not ansible_check_mode

@@ -803,6 +803,8 @@ cannot hide a new failure. It sends only selected status fields, never logs,
 exception details, or credentials. The webhook remains in a root-only file
 and outside command arguments. The relay confirms queue insertion and Hermes delivers pending events every five minutes. Bounded delivery retries never repeat application updates.
 Notification delivery failures fail the service and remain visible in its journal.
+The relay also supports numbered job lookup and owner-approved retries of failed backup guests.
+
 See the [relay deployment guide](docs/hermes-relay.md).
 
 ```bash

@@ -23,6 +23,8 @@ services. Terraform ignores runtime HA node/power state and service-maintained t
 remain preserved in PVE and protected local snapshots. The provider does not
 represent every raw LXC setting. Do not claim that import proves disaster recovery.
 
+Backup investigations and owner-approved snapshot retries use the [relay and worker guide](docs/hermes-relay.md#numbered-job-history-and-backup-retries).
+
 ## Project Overview
 
 This project configures Proxmox hosts and existing guest software. It manages

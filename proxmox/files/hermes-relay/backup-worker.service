@@ -1,0 +1,10 @@
+[Unit]
+Description=Investigate Hermes backup events and process approved retries
+After=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=hermes-backup-worker
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/hermes-backup-worker.py

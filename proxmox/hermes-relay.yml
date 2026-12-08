@@ -10,7 +10,11 @@
           - relay_hostname is match('^[a-z0-9.-]+$')
           - relay_keys.reader is match('^[0-9a-f]{64}$')
           - relay_keys.writer is match('^[0-9a-f]{64}$')
-          - relay_keys.reader != relay_keys.writer
+          - relay_keys.approver is match('^[0-9a-f]{64}$')
+          - relay_keys.workers.values() | reject('match', '^[0-9a-f]{64}$') | list | length == 0
+          - >-
+            ([relay_keys.reader, relay_keys.writer, relay_keys.approver] + relay_keys.workers.values() | list)
+            | unique | length == 3 + relay_keys.workers | length
       no_log: true
 
     - name: Install the protected relay credentials
@@ -27,6 +31,7 @@
         dest: '{{ item.dest }}'
         mode: '0644'
       loop:
+        - {src: job_history.py, dest: /usr/local/lib/job_history.py}
         - {src: server.py, dest: /usr/local/lib/hermes-relay.py}
         - {src: hermes-relay.service, dest: /etc/systemd/system/hermes-relay.service}
       notify: Restart Hermes relay

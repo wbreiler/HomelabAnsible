@@ -30,3 +30,24 @@ An interrupted acknowledgment can repeat a message. Hermes logs its event ID aft
 Check `systemctl is-active hermes-relay` on the proxy. An unauthenticated POST
 to `/next` must return HTTP 403. Query the backlog with
 `SELECT COUNT(*) FROM events` against `/var/lib/hermes-relay/events.sqlite`.
+
+## Numbered job history and backup retries
+
+The relay retains numbered events for 30 days. Hermes can retrieve the summary and
+producer metadata after delivery. Each configured PVE node polls once a minute.
+The relay holds a failed backup notice for up to two minutes to include the
+worker's diagnosis. If investigation takes longer, Hermes sends a follow-up.
+
+Give Hermes a separate 64-character hexadecimal `relay_keys.approver` key.
+Give each PVE node a unique key in `relay_keys.workers`, indexed by inventory
+hostname. Set `relay_schedules` to a mapping of permitted backup job IDs to PBS
+storage IDs. From this project, apply `hermes-backup-worker.yml -e @PRIVATE_VARS`
+with ansible-playbook. Check `systemctl list-timers hermes-backup-worker.timer`.
+
+Workers read the local task log. Only the latest matching scheduler task can
+qualify for a retry. A recognized temporary failure, current snapshot selection,
+available destination, and idle backup queue are required. Approval expires six
+hours after the event. The worker must act within five minutes of approval.
+It reserves the original task before starting one separate systemd unit that runs
+vzdump for the failed guests. The retry disables pruning. An uncertain submission
+requires manual inspection. Terraform retains ownership of storage and schedules.

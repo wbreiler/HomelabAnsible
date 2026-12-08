@@ -1,9 +1,11 @@
 """Accept private job notifications and hold them until Hermes acknowledges delivery."""
+import job_history
 import hmac
 import json
 import os
 import re
 import sqlite3
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -52,13 +54,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def authorized(self, credential):
+        return hmac.compare_digest(self.headers.get('Authorization', '').encode(), ('Bearer ' + credential).encode())
+
     def do_POST(self):
         path = urlsplit(self.path).path
+        job = re.fullmatch(r'/(jobs|approve)/([1-9][0-9]{0,15})', path)
+        if job:
+            credential = keys.get('approver' if job[1] == 'approve' else 'reader')
+            if not credential or not self.authorized(credential):
+                return self.respond(403)
+            with db:
+                answer = job_history.describe(db, int(job[2]), job[1] == 'approve')
+            return self.respond(200, answer)
+        worker = re.fullmatch(r'/worker/([a-z0-9-]+)/(work|report)', path)
+        if worker:
+            credential = keys.get('workers', {}).get(worker[1])
+            if not credential or not self.authorized(credential):
+                return self.respond(403)
+            if worker[2] == 'work':
+                return self.respond(200, job_history.work(db, worker[1]))
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 8192:
+                    return self.respond(413)
+                with db:
+                    job_history.update(db, worker[1], json.loads(self.rfile.read(size)))
+            except (ValueError, KeyError, TypeError):
+                return self.respond(400)
+            return self.respond(204)
         if path == '/next' or path.startswith('/ack/'):
             if not hmac.compare_digest(self.headers.get('Authorization', '').encode(), ('Bearer ' + keys['reader']).encode()):
                 return self.respond(403)
             if path == '/next':
-                row = db.execute('SELECT id, message FROM events ORDER BY id LIMIT 1').fetchone()
+                row = db.execute("""SELECT events.id,message FROM events LEFT JOIN jobs ON jobs.id=events.id
+                    WHERE jobs.state IS NULL OR jobs.state != 'inspect' OR jobs.created <= ?
+                    ORDER BY events.id LIMIT 1""", (int(time.time())-job_history.HOLD_SECONDS,)).fetchone()
                 return self.respond(200 if row else 204, row)
             if not path[5:].isdigit():
                 return self.respond(400)
@@ -71,13 +102,16 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', '0'))
             if not 0 < size <= 65536:
                 return self.respond(413)
-            message = render(json.loads(self.rfile.read(size)))
+            payload = json.loads(self.rfile.read(size))
+            message = render(payload)
         except (AttributeError, KeyError, TypeError, ValueError):
             return self.respond(400)
         with db:
             if db.execute('SELECT count(*) FROM events').fetchone()[0] >= 5000:
                 return self.respond(503)
             event = db.execute('INSERT INTO events(message) VALUES (?)', (message,)).lastrowid
+            job_history.record(db, event, message, payload, keys.get('workers', {}))
+            db.execute('UPDATE events SET message=? WHERE id=?', (f'#{event} · {message}', event))
         self.respond(200, {'id': str(event)})
 
 
@@ -86,4 +120,5 @@ if __name__ == '__main__':
     keys = json.loads(Path(os.environ['CREDENTIALS_DIRECTORY'], 'keys').read_text())
     db = sqlite3.connect('/var/lib/hermes-relay/events.sqlite')
     db.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL)')
+    job_history.initialize(db)
     HTTPServer(('127.0.0.1', 19443), Handler).serve_forever()
