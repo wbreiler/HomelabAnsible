@@ -146,3 +146,6 @@ The encrypted fixture upload and restore passed SHA-256 checks on 2026-10-22.
 Installed PBS 4.2.8 command help was checked for this guide on 2026-10-23.
 A complete production guest restore and replacement-host takeover have not
 been rehearsed. No recovery mutation was performed while writing this guide.
+
+After an isolated restore and a successful application check, record the original
+guest in [Cairn’s restore-test history](../truenas/files/hermes/SETUP.md#on-demand-diagnostics).
