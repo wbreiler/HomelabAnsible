@@ -66,7 +66,7 @@ class BackupMonitorTest(unittest.TestCase):
             record_events(log, config, [result('a', 'First', 'healthy'), failing[1]], sent.append)
         self.assertEqual(len(sent), 2)
         self.assertEqual(len(sent[0].splitlines()), 2)
-        self.assertTrue(sent[1].startswith('RECOVERY | First:'))
+        self.assertEqual(sent[1], 'First recovered')
 
     def test_failed_delivery_retries_and_recovery_is_sent_once(self):
         config = {'guest_name': 'fixture', 'guest_id': '101', 'max_age_hours': 8}

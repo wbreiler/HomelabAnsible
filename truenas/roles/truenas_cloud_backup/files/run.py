@@ -92,7 +92,7 @@ def main():
         if args.initial:
             (ROOT / 'initial-run.json').write_text(json.dumps(result, indent=2) + '\n')
         if result['passed']:
-            message = 'TrueNAS IDrive backup completed successfully: all five scopes. Retention: 30 versions per scope.'
+            message = 'TrueNAS IDrive backup passed (5/5 scopes).'
             if args.initial:
                 message += ' Initial upload complete. Nightly backups are now enabled for 04:00 Central.'
         else:

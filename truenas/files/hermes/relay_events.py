@@ -26,6 +26,6 @@ def drain(config, deliver):
         # Job text cannot request local attachments from the Hermes CLI.
         message = re.sub(r'media:', 'MEDIA：', message, flags=re.IGNORECASE)
         for offset in range(0, len(message), 1650):
-            deliver(f'Job notification #{event_id}\n' + message[offset:offset + 1650])
+            deliver(message[offset:offset + 1650])
         post(f'/ack/{int(event_id)}')
         print(f'Hermes delivered relay event {int(event_id)}', flush=True)

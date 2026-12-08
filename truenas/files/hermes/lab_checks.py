@@ -37,8 +37,12 @@ def request(address, path, port=80, hostname=None, token=None, parse=True, timeo
 
 def result(key, label, state, detail=''):
     def message(_):
-        prefix = {'healthy': 'RECOVERY', 'unavailable': 'CHECK FAILED', 'degraded': 'ALERT'}[state]
-        return f'{prefix} | {label}: {detail or "check is healthy"}'
+        if state == 'healthy':
+            return f'{label} recovered'
+        if state == 'unavailable' and detail == 'TimeoutError':
+            return f'{label} check timed out'
+        status = 'check failed' if state == 'unavailable' else 'degraded'
+        return f'{label} {status}' + (f' ({detail})' if detail else '')
 
     return key, label, {'state': state, 'detail': detail}, message
 
