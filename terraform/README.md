@@ -697,6 +697,10 @@ Normal VMs enable host boot and backup of the system disk. Validation VMs
 explicitly disable both. The existing cluster backup policy determines coverage.
 No HA or replication policy is added automatically.
 
+The `vex` VM uses the Proxmox CPU type `host` (host CPU passthrough).
+The shared installer declares `x86-64-v2-AES`. When rebuilding `vex`, check
+that its CPU type is `host` before starting the VM.
+
 For a disposable game cache, set `cache_disk_gb` in the installation entry.
 Terraform attaches a separate `scsi1` disk on the selected datastore with
 serial `lancache-data`. It excludes that disk from PBS and replication.
