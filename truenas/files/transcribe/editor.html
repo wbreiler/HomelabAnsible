@@ -25,6 +25,7 @@ nav [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 #upload{display:grid;gap:8px;padding:4px 0}#file{display:block;font-size:12px;width:100%;padding:4px 0}
 .record{display:block;width:100%;text-align:left;margin:3px 0;border-color:transparent;background:none;overflow-wrap:anywhere}
 .record[aria-current=true]{background:var(--wash);color:var(--accent);font-weight:650}
+#addSpeaker{display:flex;gap:6px;margin:8px 0}#newSpeaker{min-width:0;flex:1}
 #names{display:flex;flex-wrap:wrap;gap:5px}.tag{color:var(--accent);background:var(--wash);padding:2px 7px;border-radius:3px;font-size:13px}
 .row{display:grid;grid-template-columns:78px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 .time{font:13px/1.5 ui-monospace,monospace;color:var(--accent);padding:4px 6px;white-space:nowrap}
@@ -48,7 +49,7 @@ textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin
 <header><b>Transcript Studio</b><button id="libraryToggle" aria-expanded="false" aria-controls="sidebar">Recordings</button></header>
 <main><aside id="sidebar"><h2>Recordings</h2><div id="library"></div>
 <details id="uploadBox"><summary>Add recording</summary><form id="upload"><label>Audio file<input id="file" type="file" accept="audio/*,video/*" required></label><button type="submit">Transcribe locally + with OpenAI</button><small id="uploadStatus" role="status"></small></form></details>
-<h2>Speakers</h2><div id="names"></div></aside>
+<h2>Speakers</h2><form id="addSpeaker" hidden><input id="newSpeaker" aria-label="Speaker name" placeholder="Speaker name" maxlength="100" required><button aria-label="Add speaker">Add</button></form><div id="names" aria-live="polite"></div></aside>
 <section><div class="heading"><h1 id="title">Select a recording</h1><button id="export" disabled>Export text</button></div><div id="status" class="meta" role="status"></div>
 <div class="player"><audio id="audio" controls preload="metadata" aria-label="Recording playback"></audio></div>
 <nav id="tabs" aria-label="Workspace" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button><button id="summaryTab">Summary</button></nav>

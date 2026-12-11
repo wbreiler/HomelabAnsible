@@ -88,6 +88,24 @@ class EditorTest(unittest.TestCase):
                     db.execute("UPDATE sections SET text='updated'")
                 self.assertFalse(client.get("/jobs/job-a").json["summary"]["current"])
 
+    def test_sidebar_speakers_are_recording_scoped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(editor, "STATE", root), patch.object(editor, "JOBS", root):
+                for name in ["job-a", "job-b"]:
+                    (root / name).mkdir()
+                    (root / name / "status").write_text("queued")
+                client = editor.app.test_client()
+                url = "/jobs/job-a/speakers"
+                headers = {"Origin": "http://localhost"}
+                self.assertEqual(client.post(url, json={"name": "Sherry"}).status_code, 403)
+                for name in ("", " ", "A" * 101):
+                    self.assertEqual(client.post(url, json={"name": name}, headers=headers).status_code, 400)
+                for name in (" Sherry ", "Sherry"):
+                    self.assertEqual(client.post(url, json={"name": name}, headers=headers).json["name"], "Sherry")
+                self.assertEqual(client.get("/jobs/job-a").json["names"], ["Sherry"])
+                self.assertEqual(client.get("/jobs/job-b").json["names"], [])
+
     def test_learning_and_correction(self):
         vectors = {"a": np.array([1., 0]), "b": np.array([.99, .01]), "c": np.array([0., 1.])}
         self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Alice"}}), {"b": "Alice"})

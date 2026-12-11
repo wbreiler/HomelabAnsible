@@ -86,6 +86,8 @@ Open **Summary** after the local transcript finishes. Select **Generate summary*
 
 On a phone, use **Recordings** to switch files or add audio. The player stays visible while you read. The section picker remembers your last section for each recording in the same browser tab.
 
+Under **Speakers**, enter a name and select **Add**. The name becomes available in the passage editor for this recording. Assign the name to a passage to teach Studio its voice.
+
 Every recording has a separate editor database. Only names you confirm supply
 voice examples. Changing or clearing a name updates that recording's suggestions.
 A wording correction changes the text only. Suggestions can be wrong when

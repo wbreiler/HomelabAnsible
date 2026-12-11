@@ -40,6 +40,7 @@ async function openJob(id) {
   if (!leave()) return;
   library(false); lastResponse=""; passageDirty=false; draftDirty=false; stopAt=null; job = id; selected = ""; dirty=false; mode="edit"; slot=0; version++; location.hash = id;
   try { slot = Math.max(0, parseInt(sessionStorage.getItem("section-"+id),10) || 0); } catch {}
+  el("addSpeaker").hidden=true; el("newSpeaker").value=""; showNames([]);
   el("tabs").hidden=true; el("summaryPanel").hidden=true; el("comparison").hidden=true;
   audio.src = "/jobs/" + id + "/audio"; data = {rows: [], names: []}; el("rows").replaceChildren();
   document.querySelectorAll(".record").forEach(b => b.setAttribute("aria-current", String(b.value === job)));
@@ -79,13 +80,30 @@ async function refresh(force = false) {
     : "Transcription: "+localProgress+" · "+next.rows.length+" passages";
   if (next.analyzing) el("status").textContent += " · Comparing voices…";
   el("tabs").hidden=false; el("compareTab").hidden=!next.companion;
-  el("names").replaceChildren(...next.names.map(n => node("span", n, "tag")));
-  if (!next.names.length) el("names").append(node("small","Name a speaker in a passage to start matching voices here."));
-  el("people").replaceChildren(...next.names.map(n => {const o = node("option"); o.value = n; return o;}));
+  el("addSpeaker").hidden=false;
+  showNames(next.names);
   const offsets = [el("left").scrollTop, el("right").scrollTop];
   el("export").disabled = !next.rows.length && !other.rows.length; drawMode();
   if (mode === "compare") {el("left").scrollTop=offsets[0];el("right").scrollTop=offsets[1];}
 }
+function showNames(names) {
+  el("names").replaceChildren(...names.map(n => node("span", n, "tag")));
+  el("people").replaceChildren(...names.map(n => {const o = node("option"); o.value = n; return o;}));
+}
+el("addSpeaker").onsubmit=async event=>{
+  event.preventDefault();
+  const id=job, input=el("newSpeaker"), name=input.value.trim();
+  if(!id || !name){input.focus();return;}
+  try {
+    const saved=await api("/jobs/"+id+"/speakers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});
+    if(job!==id) return;
+    version++;
+    data.names=[...new Set([...data.names,saved.name])].sort();
+    showNames(data.names);
+    if(input.value.trim()===name) input.value="";
+    input.focus();
+  } catch(err){if(job===id) report(err);}
+};
 function render() {
   const box = el("rows"), fragment = document.createDocumentFragment(), query = el("search").value.trim().toLowerCase();
   for (const row of data.rows) {

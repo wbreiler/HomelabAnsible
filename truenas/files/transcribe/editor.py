@@ -114,6 +114,7 @@ def database(job):
     db = sqlite3.connect(STATE / (job.name + ".sqlite"), timeout=10)
     db.row_factory = sqlite3.Row
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS speakers(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS summary(id INTEGER PRIMARY KEY, digest TEXT, text TEXT, error TEXT);
         CREATE TABLE IF NOT EXISTS sections(slot INTEGER PRIMARY KEY, source TEXT, text TEXT, rev INTEGER);
         CREATE TABLE IF NOT EXISTS overlaps(start REAL, end REAL, speaker TEXT, text TEXT,
@@ -315,6 +316,7 @@ def editor_data(job):
     current = set(ids)
     with closing(database(job)) as db:
         edits = {r["id"]: dict(r) for r in db.execute("SELECT * FROM edits") if r["id"] in current}
+        speakers = {r[0] for r in db.execute("SELECT name FROM speakers")}
         sections = {r["slot"]: dict(r) for r in db.execute("SELECT * FROM sections")}
         cached = {k: v for k, v in db.execute("SELECT id,vector FROM voices") if k in current}
     learned = suggestions({k: np.frombuffer(v, np.float32) for k, v in cached.items() if v}, edits)
@@ -326,7 +328,7 @@ def editor_data(job):
         edit = edits.get(k, {})
         row.update(id=k, name=edit.get("name", ""), rev=edit.get("rev", 0),
                    text=edit.get("text", row["text"]), suggestion=learned.get(k))
-    return dict(rows=rows, names=named, companion=companion(job), sections=sections, analyzing=bool(named and pending),
+    return dict(rows=rows, names=sorted(speakers.union(named)), companion=companion(job), sections=sections, analyzing=bool(named and pending),
                    status=(job / "status").read_text().strip())
 
 
@@ -341,6 +343,19 @@ def read(name):
                            current=bool(saved and saved["digest"] == hashlib.sha256(source.encode()).hexdigest()),
                            ready=bool(source and (job / "transcript.json").is_file()), pending=name in summary_pending)
     return jsonify(data)
+
+
+@app.post("/jobs/<name>/speakers")
+def add_speaker(name):
+    job = recording(name)
+    data = request.get_json()
+    speaker = data.get("name") if isinstance(data, dict) else None
+    if not isinstance(speaker, str) or not 1 <= len(speaker.strip()) <= 100:
+        abort(400)
+    speaker = speaker.strip()
+    with closing(database(job)) as db, db:
+        db.execute("INSERT INTO speakers VALUES (?) ON CONFLICT(name) DO NOTHING", (speaker,))
+    return jsonify(name=speaker)
 
 
 @app.post("/jobs/<name>/summary")
