@@ -15,6 +15,26 @@ SAMPLE = Path(sys.argv.pop()) if len(sys.argv) == 2 and not sys.argv[1].startswi
 
 
 class EditorTest(unittest.TestCase):
+    def test_resume_requests_only_paused_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local, cloud = root / "job-local", root / "job-openai-local"
+            for job in (local, cloud):
+                job.mkdir()
+                (job / "status").write_text("Paused by user")
+            (local / "audio").touch()
+            (cloud / "audio").hardlink_to(local / "audio")
+            (cloud / "comparison.json").write_text('{"references":[]}')
+            for job, marker in ((local, "local-web-ready"), (cloud, "cloud-ready")):
+                (job / (marker + ".paused")).touch()
+            with patch.object(editor, "JOBS", root), patch.object(editor, "RESUME_INBOX", root):
+                client = editor.app.test_client()
+                url = "/jobs/job-local/resume"
+                self.assertEqual(client.post(url).status_code, 403)
+                for _ in range(2):
+                    self.assertEqual(client.post(url, headers={"Origin": "http://localhost"}).status_code, 202)
+                self.assertEqual(sorted(r.name for r in root.glob("resume-*")), ["resume-job-local", "resume-job-openai-local"])
+
     def test_overlap_survives_final_transcript(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(editor, "STATE", Path(directory)):
             job = Path(directory) / "job-a"

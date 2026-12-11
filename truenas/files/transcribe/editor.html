@@ -50,7 +50,7 @@ textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin
 <main><aside id="sidebar"><h2>Recordings</h2><div id="library"></div>
 <details id="uploadBox"><summary>Add recording</summary><form id="upload"><label>Audio file<input id="file" type="file" accept="audio/*,video/*" required></label><button type="submit">Transcribe locally + with OpenAI</button><small id="uploadStatus" role="status"></small></form></details>
 <h2>Speakers</h2><form id="addSpeaker" hidden><input id="newSpeaker" aria-label="Speaker name" placeholder="Speaker name" maxlength="100" required><button aria-label="Add speaker">Add</button></form><div id="names" aria-live="polite"></div></aside>
-<section><div class="heading"><h1 id="title">Select a recording</h1><button id="export" disabled>Export text</button></div><div id="status" class="meta" role="status"></div>
+<section><div class="heading"><h1 id="title">Select a recording</h1><button id="export" disabled>Export text</button></div><div class="actions"><span id="status" class="meta" role="status"></span><button id="resume" class="primary" hidden>Resume transcription</button></div>
 <div class="player"><audio id="audio" controls preload="metadata" aria-label="Recording playback"></audio></div>
 <nav id="tabs" aria-label="Workspace" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button><button id="summaryTab">Summary</button></nav>
 <div id="editControls" class="toolbar"><input id="search" type="search" aria-label="Search transcript" placeholder="Search words or speakers"><label><input id="only" type="checkbox"> Suggestions only</label></div>

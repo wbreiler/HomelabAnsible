@@ -257,6 +257,24 @@ def companion(job):
     return None
 
 
+RESUME_INBOX = Path("/incoming")
+
+
+def paused(job):
+    return any((job / marker).is_file() for marker in ("local-web-ready.paused", "cloud-ready.paused"))
+
+
+@app.post("/jobs/<name>/resume")
+def resume(name):
+    job = recording(name)
+    other = companion(job)
+    for path in ([job, recording(other)] if other else [job]):
+        if paused(path):
+            # The queue worker owns the recording directory.
+            (RESUME_INBOX / ("resume-" + path.name)).touch()
+    return jsonify(accepted=True), 202
+
+
 @app.put("/jobs/<name>/sections/<int:slot>")
 def save_section(name, slot):
     job = recording(name)
@@ -359,6 +377,7 @@ def editor_data(job):
 def read(name):
     job = recording(name)
     data = editor_data(job)
+    data["paused"] = paused(job)
     source = summary_source(data["rows"], data["sections"])
     with closing(database(job)) as db:
         saved = db.execute("SELECT * FROM summary WHERE id=1").fetchone()

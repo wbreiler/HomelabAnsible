@@ -84,6 +84,8 @@ The browser accepts recordings up to 100 MiB.
 
 Open **Summary** after the local transcript finishes. Select **Generate summary** to send the saved text to OpenAI GPT-5.4 mini. The summary uses the same section choices as the final export. Studio keeps the result with the recording. After an edit, select **Update summary** to include it. Opening the tab is free.
 
+For a paused recording, select **Resume transcription** beside its status. Both paused passes continue from their saved checkpoints.
+
 On a phone, use **Recordings** to switch files or add audio. The player stays visible while you read. The section picker remembers your last section for each recording in the same browser tab.
 
 Under **Speakers**, enter a name and select **Add**. The name becomes available in the passage editor for this recording. Assign the name to a passage to teach Studio its voice.

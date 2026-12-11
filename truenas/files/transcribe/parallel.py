@@ -6,6 +6,7 @@
 import fcntl
 import json
 import os
+import re
 import shutil
 import time
 import threading
@@ -46,9 +47,23 @@ def publish(upload):
     (upload / "audio").unlink()
 
 
+def resume_requested():
+    for request in INBOX.glob("resume-job-*"):
+        name = request.name.removeprefix("resume-")
+        if re.fullmatch(r"job-[a-zA-Z0-9_-]+", name):
+            job = JOBS / name
+            for marker in ("local-web-ready", "cloud-ready"):
+                paused = job / (marker + ".paused")
+                if paused.is_file():
+                    save(job / "status", "Resuming from saved checkpoints\n")
+                    paused.rename(job / marker)
+        request.unlink(missing_ok=True)
+
+
 def run():
     os.umask(0o077)
     while True:
+        resume_requested()
         for marker in sorted(INBOX.glob("job-*/ready")):
             publish(marker.parent)
         time.sleep(1)

@@ -40,6 +40,7 @@ async function openJob(id) {
   if (!leave()) return;
   library(false); lastResponse=""; passageDirty=false; draftDirty=false; stopAt=null; job = id; selected = ""; dirty=false; mode="edit"; slot=0; version++; location.hash = id;
   try { slot = Math.max(0, parseInt(sessionStorage.getItem("section-"+id),10) || 0); } catch {}
+  el("resume").hidden=true; el("resume").disabled=false;
   el("addSpeaker").hidden=true; el("newSpeaker").value=""; showNames([]);
   el("tabs").hidden=true; el("summaryPanel").hidden=true; el("comparison").hidden=true;
   audio.src = "/jobs/" + id + "/audio"; data = {rows: [], names: []}; el("rows").replaceChildren();
@@ -78,6 +79,7 @@ async function refresh(force = false) {
   el("status").textContent = next.companion
     ? "Local: "+localProgress+" · OpenAI: "+transcriptionProgress(other.status, audio.duration)
     : "Transcription: "+localProgress+" · "+next.rows.length+" passages";
+  el("resume").hidden=!(next.paused || other.paused);
   if (next.analyzing) el("status").textContent += " · Comparing voices…";
   el("tabs").hidden=false; el("compareTab").hidden=!next.companion;
   el("addSpeaker").hidden=false;
@@ -86,6 +88,15 @@ async function refresh(force = false) {
   el("export").disabled = !next.rows.length && !other.rows.length; drawMode();
   if (mode === "compare") {el("left").scrollTop=offsets[0];el("right").scrollTop=offsets[1];}
 }
+el("resume").onclick=async()=>{
+  const id=job, resume=el("resume");
+  resume.disabled=true;
+  try {
+    await api("/jobs/"+id+"/resume",{method:"POST"});
+    if(job===id) el("message").textContent="Resume requested. Completed sections are saved.";
+  } catch(err){if(job===id) report(err);}
+  finally{if(job===id) resume.disabled=false;}
+};
 function showNames(names) {
   el("names").replaceChildren(...names.map(n => node("span", n, "tag")));
   el("people").replaceChildren(...names.map(n => {const o = node("option"); o.value = n; return o;}));
