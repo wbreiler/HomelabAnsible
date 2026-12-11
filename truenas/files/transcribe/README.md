@@ -72,19 +72,15 @@ to Magnitude. Run the apply command again to check for zero changes.
 
 ## Edit a recording in your browser
 
-The editor runs on Erebus. Open an SSH tunnel from the Mac and leave that
-session open while editing. If the tunnel is already open, use the link directly.
+Open the configured private HTTPS address and sign in as `editor` with the
+editor password. Browser uploads and transcription run independently of SSH.
+The browser accepts recordings up to 100 MiB.
 
-```sh
-ssh -N -p 2747 -i ~/.ssh/erebus.pub -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:18087:127.0.0.1:18087 root@10.10.10.7
-```
-
-1. Open [Transcript Studio](http://127.0.0.1:18087/) and select a recording.
-2. Select a timestamp to listen. Select the passage text to edit it.
-3. Enter a speaker name and select **Save**. Choose a clear passage with one voice lasting at least 1.5 seconds.
-4. Select **Suggestions only** to review similar voices. Open a passage, choose **Use**, then **Save** to confirm it.
-5. Select **Export text** to download the saved edits and speaker names for the available passages.
+1. Choose an audio file. Select **Transcribe locally + with OpenAI** to authorize both jobs.
+2. Open **Edit passages** to correct speaker names and text. Use a timestamp to hear the original audio.
+3. Open **Compare and merge**. Choose a 30-second section. Each passage belongs to the section containing its start time.
+4. Choose **Use local section** or **Use OpenAI section**. To merge, check individual passages in either column and select **Combine checked passages**. Edit the draft and select **Save section**.
+5. Use **Export final transcript** to download the saved choices. Sections without a saved choice use available local passages. Export after both jobs finish for complete source coverage.
 
 Every recording has a separate editor database. Only names you confirm supply
 voice examples. Changing or clearing a name updates that recording's suggestions.
@@ -96,13 +92,19 @@ Long local jobs checkpoint each five-minute section. The editor refreshes every
 ten seconds while no passage is open for editing. Anonymous labels in long jobs
 include a part number. Confirmed names and voice matching span the recording.
 
-Deploy the loopback-only editor from `truenas/` after the worker. It reads the
+Deploy from `truenas/` after the worker. Set `editor_origin` to the HTTPS origin,
+`editor_bind_address` to the private NAS address, and `editor_proxy_address`
+to the reverse proxy's actual source IP. Set `editor_openai_key_file` and
+`editor_password_file` to protected controller files. The playbook mounts the
+key into the comparison service and the password into the web service.
+Configure the private HTTPS listener using the [proxy guide](../../../proxmox/docs/local-services.md).
+The editor accepts authenticated requests from that proxy. It reads the
 worker's recordings and cached speaker model. It stores edits and embeddings
 under `transcribe/editor-state` on Erebus.
 
 ```sh
-ansible-playbook playbooks/transcript-editor.yml --check
-ansible-playbook playbooks/transcript-editor.yml -e truenas_allow_changes=true
+ansible-playbook playbooks/transcript-editor.yml -e @artifacts/transcript-editor-vars.json --check
+ansible-playbook playbooks/transcript-editor.yml -e @artifacts/transcript-editor-vars.json -e truenas_allow_changes=true
 ```
 
 A confirmed overlapping voice can have its own passage at the same time as another speaker. Edit its words or name in that passage.

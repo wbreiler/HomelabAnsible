@@ -10,15 +10,45 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     ports:
-      - "127.0.0.1:18087:8080"
+      - "{{ editor_bind_address }}:18087:8080"
     volumes:
       - "{{ editor_dir }}/editor-code:/app:ro"
       - "{{ editor_dir }}/jobs:/jobs:ro"
+      - "{{ editor_dir }}/editor-incoming:/incoming"
+      - "{{ editor_dir }}/editor-secrets/password:/run/secrets/password:ro"
       - "{{ editor_dir }}/editor-state:/state"
       - "{{ editor_dir }}/cache/hf/hub/models--csukuangfj--speaker-embedding-models:/models:ro"
     environment:
+      EDITOR_ORIGIN: "{{ editor_origin }}"
+      EDITOR_PROXY: "{{ editor_proxy_address }}"
       HOME: /state
       UV_CACHE_DIR: /state/uv
       OPENBLAS_NUM_THREADS: "1"
     labels:
       org.homelab.editor.revision: "{{ lookup('file', '../files/transcribe/editor.py') | hash('sha256') }}"
+
+  comparison:
+    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+    command: ["uv", "run", "--script", "/app/parallel.py"]
+    user: "568:568"
+    restart: unless-stopped
+    init: true
+    mem_limit: 6g
+    cpus: 4
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - "{{ editor_dir }}/editor-code:/app:ro"
+      - "{{ editor_dir }}/jobs:/jobs"
+      - "{{ editor_dir }}/editor-incoming:/incoming"
+      - "{{ editor_dir }}/comparison-cache:/cache"
+      - "{{ editor_dir }}/cache/hf:/models:ro"
+      - "{{ editor_dir }}/editor-secrets/openai:/run/secrets/openai:ro"
+    environment:
+      HOME: /cache
+      HF_HOME: /models
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "4"
+      UV_CACHE_DIR: /cache/uv
+    labels:
+      org.homelab.comparison.revision: "{{ (lookup('file', '../files/transcribe/parallel.py') ~ lookup('file', '../files/transcribe/compare.py')) | hash('sha256') }}"

@@ -29,6 +29,32 @@ class EditorTest(unittest.TestCase):
             self.assertEqual(partial[1], original)
             self.assertEqual(len(partial), 2)
 
+    def test_cloud_checkpoints_pair_and_section_conflicts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(editor, "JOBS", root), patch.object(editor, "STATE", root):
+                job, cloud = root / "job-local", root / "job-cloud"
+                for path in [job, cloud]:
+                    path.mkdir()
+                    (path / "status").write_text("running")
+                (job / "audio").touch()
+                (cloud / "audio").hardlink_to(job / "audio")
+                (cloud / "comparison.json").write_text('{"references":[]}')
+                (cloud / "comparison-0002.json").write_text(json.dumps([
+                    dict(start=1, end=2, speaker="A", text="cloud")]))
+                client = editor.app.test_client()
+                self.assertEqual(client.get("/jobs/job-local").json["companion"], "job-cloud")
+                self.assertEqual(client.get("/jobs/job-cloud").json["rows"][0]["start"], 301)
+                selection = dict(rev=0, source="Merged", text="corrected")
+                url = "/jobs/job-local/sections/10"
+                self.assertEqual(client.put(url, json=selection).status_code, 403)
+                headers = {"Origin": "http://localhost"}
+                self.assertEqual(client.put(url, json=selection, headers=headers).status_code, 200)
+                self.assertEqual(client.put(url, json=selection, headers=headers).status_code, 409)
+                saved = client.get("/jobs/job-local").json["sections"]["10"]
+                self.assertEqual(saved["text"], "corrected")
+                self.assertEqual(client.get("/jobs/job-cloud").json["rows"][0]["text"], "cloud")
+
     def test_learning_and_correction(self):
         vectors = {"a": np.array([1., 0]), "b": np.array([.99, .01]), "c": np.array([0., 1.])}
         self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Alice"}}), {"b": "Alice"})

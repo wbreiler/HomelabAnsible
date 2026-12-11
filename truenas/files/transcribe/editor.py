@@ -3,6 +3,10 @@
 # dependencies = ["flask==3.1.2", "waitress==3.0.2", "av==16.0.1", "sherpa-onnx==2.0.4", "numpy>=2,<3"]
 # ///
 """Private transcript editor. Each recording has its own edits and voice vectors."""
+import hmac
+import shutil
+import tempfile
+from urllib.parse import urlsplit
 import hashlib
 import json
 import os
@@ -21,6 +25,52 @@ app = Flask(__name__, static_folder=None)
 app.config.update(MAX_CONTENT_LENGTH=64 * 1024, TRUSTED_HOSTS=["127.0.0.1", "localhost"])
 JOBS, STATE = Path("/jobs"), Path("/state")
 index_lock = threading.Lock()
+ORIGIN = os.getenv("EDITOR_ORIGIN")
+if ORIGIN:
+    app.config["TRUSTED_HOSTS"] = [urlsplit(ORIGIN).hostname]
+
+
+@app.before_request
+def authenticate():
+    if ORIGIN:
+        if request.remote_addr != os.environ["EDITOR_PROXY"]:
+            abort(403)
+        auth = request.authorization
+        password = Path("/run/secrets/password").read_bytes().strip()
+        if not auth or auth.type != "basic" or auth.username != "editor" or not hmac.compare_digest((auth.password or "").encode(), password):
+            return "", 401, {"WWW-Authenticate": 'Basic realm="Transcript Studio", charset="UTF-8"'}
+    if request.method in {"POST", "PUT"} and request.headers.get("Origin") != (ORIGIN or request.host_url.rstrip("/")):
+        abort(403)
+    if request.endpoint == "upload":
+        request.max_content_length = 100 * 1024 * 1024
+
+
+@app.post("/upload")
+def upload():
+    if request.args.get("providers") != "local,openai":
+        abort(400)
+    if not request.content_length or request.content_length > 100 * 1024 * 1024:
+        abort(413)
+    title = request.args.get("title", "").strip()[:255]
+    if not title:
+        abort(400)
+    folder = Path(tempfile.mkdtemp(dir="/incoming", prefix="job-"))
+    try:
+        with (folder / "audio").open("xb") as out:
+            shutil.copyfileobj(request.stream, out)
+        formats = "mp3,wav,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac,aiff,asf,avi"
+        with av.open(str(folder / "audio"), options={"format_whitelist": formats, "protocol_whitelist": "file"}) as source:
+            if not source.streams.audio:
+                abort(422)
+        (folder / "title").write_text(title)
+        (folder / "ready").touch()
+    except av.FFmpegError:
+        shutil.rmtree(folder)
+        abort(422)
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+    return jsonify(id=folder.name), 202
 
 
 def recording(name):
@@ -33,6 +83,17 @@ def segments(job):
     final = job / "transcript.json"
     if final.is_file():
         rows = json.loads(final.read_text())["segments"]
+    elif (job / "comparison.json").exists():
+        config = json.loads((job / "comparison.json").read_text())
+        names = {ref["name"] for ref in config["references"]}
+        rows = []
+        for path in sorted(job.glob("comparison-[0-9][0-9][0-9][0-9].json")):
+            part = int(path.stem.split("-")[1])
+            offset = (part - 1) * 300
+            for seg in json.loads(path.read_text()):
+                speaker = seg["speaker"]
+                rows.append(dict(start=offset + seg["start"], end=offset + seg["end"],
+                                 speaker=speaker if speaker in names else f"Part {part} / {speaker}", text=seg["text"]))
     else:
         rows = [row for path in sorted(job.glob("local-*.json")) for row in json.loads(path.read_text())]
     with closing(database(job)) as db:
@@ -49,6 +110,7 @@ def database(job):
     db = sqlite3.connect(STATE / (job.name + ".sqlite"), timeout=10)
     db.row_factory = sqlite3.Row
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS sections(slot INTEGER PRIMARY KEY, source TEXT, text TEXT, rev INTEGER);
         CREATE TABLE IF NOT EXISTS overlaps(start REAL, end REAL, speaker TEXT, text TEXT,
                                             PRIMARY KEY(start, end, speaker));
         CREATE TABLE IF NOT EXISTS edits(id TEXT PRIMARY KEY, text TEXT, name TEXT, rev INTEGER);
@@ -151,9 +213,39 @@ def javascript():
 
 @app.get("/jobs")
 def jobs():
-    return jsonify([dict(id=p.parent.name, title=(p.parent / "title").read_text().strip() if (p.parent / "title").is_file() else p.parent.name, status=p.read_text().strip())
+    return jsonify([dict(id=p.parent.name, comparison=(p.parent / "comparison.json").exists(), title=(p.parent / "title").read_text().strip() if (p.parent / "title").is_file() else p.parent.name, status=p.read_text().strip())
                     for p in sorted(JOBS.glob("job-*/status"), key=lambda p: (p.parent / "audio").stat().st_mtime, reverse=True)
                     if not (p.parent / "fixture-on-hold").exists()])
+
+
+def companion(job):
+    if (job / "comparison.json").is_file():
+        return None
+    for config in JOBS.glob("job-*/comparison.json"):
+        audio = config.parent / "audio"
+        if audio.exists() and audio.samefile(job / "audio"):
+            return config.parent.name
+    return None
+
+
+@app.put("/jobs/<name>/sections/<int:slot>")
+def save_section(name, slot):
+    job = recording(name)
+    if not companion(job):
+        abort(404)
+    data = request.get_json()
+    if not isinstance(data, dict) or data.get("source") not in ("Local", "OpenAI", "Merged"):
+        abort(400)
+    text, rev = data.get("text"), data.get("rev")
+    if not isinstance(text, str) or len(text) > 16000 or type(rev) is not int:
+        abort(400)
+    with closing(database(job)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        prior = db.execute("SELECT rev FROM sections WHERE slot=?", (slot,)).fetchone()
+        if rev != (prior[0] if prior else 0):
+            abort(409)
+        db.execute("INSERT OR REPLACE INTO sections VALUES (?,?,?,?)", (slot, data["source"], text, rev + 1))
+    return jsonify(rev=rev + 1)
 
 
 @app.get("/jobs/<name>/audio")
@@ -174,6 +266,7 @@ def read(name):
     current = set(ids)
     with closing(database(job)) as db:
         edits = {r["id"]: dict(r) for r in db.execute("SELECT * FROM edits") if r["id"] in current}
+        sections = {r["slot"]: dict(r) for r in db.execute("SELECT * FROM sections")}
         cached = {k: v for k, v in db.execute("SELECT id,vector FROM voices") if k in current}
     learned = suggestions({k: np.frombuffer(v, np.float32) for k, v in cached.items() if v}, edits)
     pending = [(k, r) for k, r in zip(ids, rows) if k not in cached]
@@ -184,14 +277,12 @@ def read(name):
         edit = edits.get(k, {})
         row.update(id=k, name=edit.get("name", ""), rev=edit.get("rev", 0),
                    text=edit.get("text", row["text"]), suggestion=learned.get(k))
-    return jsonify(rows=rows, names=named, analyzing=bool(named and pending),
+    return jsonify(rows=rows, names=named, companion=companion(job), sections=sections, analyzing=bool(named and pending),
                    status=(job / "status").read_text().strip())
 
 
 @app.put("/jobs/<name>/<row_id>")
 def update(name, row_id):
-    if request.headers.get("Origin") != request.host_url.rstrip("/"):
-        abort(403)
     job = recording(name)
     data = request.get_json()
     if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not isinstance(data.get("name"), str):

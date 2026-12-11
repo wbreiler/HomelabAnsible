@@ -41,7 +41,7 @@ def request(client, samples, refs):
 def compare(job, client):
     config = json.loads((job / "comparison.json").read_text())
     audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
-    isolated = decode_audio(str(job / "isolated.wav"), sampling_rate=RATE)
+    isolated = decode_audio(str(job / "isolated.wav"), sampling_rate=RATE) if (job / "isolated.wav").exists() else None
     refs = []
     for ref in config["references"]:
         source = isolated if ref["isolated"] else audio
@@ -61,14 +61,15 @@ def compare(job, client):
             label = seg["speaker"]
             rows.append(dict(start=start / RATE + seg["start"], end=start / RATE + seg["end"],
                              speaker=label if label in names else f"Part {i} / {label}", text=seg["text"]))
-    save(job / "status", "OpenAI comparison: isolated voice\n")
-    cache = job / "comparison-isolated.json"
-    if not cache.exists():
-        save(cache, json.dumps(request(client, isolated, [])))
-    for seg in json.loads(cache.read_text()):
-        rows.append(dict(start=config["isolated_offset"] + seg["start"],
-                         end=config["isolated_offset"] + seg["end"],
-                         speaker=config["isolated_name"] + " (isolated track)", text=seg["text"]))
+    if isolated is not None:
+        save(job / "status", "OpenAI comparison: isolated voice\n")
+        cache = job / "comparison-isolated.json"
+        if not cache.exists():
+            save(cache, json.dumps(request(client, isolated, [])))
+        for seg in json.loads(cache.read_text()):
+            rows.append(dict(start=config["isolated_offset"] + seg["start"],
+                             end=config["isolated_offset"] + seg["end"],
+                             speaker=config["isolated_name"] + " (isolated track)", text=seg["text"]))
     save(job / "transcript.json", json.dumps(dict(provider="openai", segments=sorted(rows, key=lambda r: r["start"])), ensure_ascii=False))
     save(job / "status", "done\n")
 

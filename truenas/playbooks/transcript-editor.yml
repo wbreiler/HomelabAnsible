@@ -11,6 +11,13 @@
           - ansible_check_mode or truenas_allow_changes | default(false) | bool
           - editor_dir is match('^/mnt/[^/]+/appdata/transcribe$')
 
+    - name: Validate private browser access
+      ansible.builtin.assert:
+        that:
+          - editor_bind_address is match('^(10|192)\.[0-9.]+$')
+          - editor_proxy_address is match('^(10|192)\.[0-9.]+$')
+          - editor_origin is match('^https://[a-z0-9.-]+(:[0-9]+)?$')
+
     - name: Inspect the existing recording queue
       ansible.builtin.stat:
         path: '{{ editor_dir }}/jobs'
@@ -28,14 +35,26 @@
         state: directory
         owner: "{{ 'root' if item == 'editor-code' else '568' }}"
         mode: "{{ '0755' if item == 'editor-code' else '0700' }}"
-      loop: [editor-code, editor-state]
+      loop: [editor-code, editor-state, editor-incoming, editor-secrets, comparison-cache]
+
+    - name: Install private credentials for their owning services
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ editor_dir }}/editor-secrets/{{ item.dest }}'
+        owner: '568'
+        mode: '0400'
+      no_log: true
+      diff: false
+      loop:
+        - {src: '{{ editor_openai_key_file }}', dest: openai}
+        - {src: '{{ editor_password_file }}', dest: password}
 
     - name: Install editor files
       ansible.builtin.copy:
         src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
         dest: '{{ editor_dir }}/editor-code/{{ item }}'
         mode: '0644'
-      loop: [editor.py, editor.html, editor.js]
+      loop: [editor.py, editor.html, editor.js, parallel.py, compare.py, worker.py]
 
     - name: Inspect only the editor app
       ansible.builtin.command:
