@@ -36,7 +36,10 @@ python3 proxmox/files/cobalt/stage.py "$BASE" "$OUT/pve.tar" "$OUT/release"
 Set BASE to the original private staging directory. It must contain the
 original candidate.profile.json, app-vars.json, session.tgz and session-runtime.tgz.
 Keep the original protected API environment file at its absolute path.
-Preserve Turnstile, JWT, CORS, MWEB and `YOUTUBE_SESSION_SERVER=http://127.0.0.1:4416/`.
+Preserve Turnstile, JWT, CORS and `YOUTUBE_SESSION_SERVER=http://127.0.0.1:4416/`.
+The script writes a private API environment file for PVE with
+`YOUTUBE_SESSION_INNERTUBE_CLIENT=IOS`. MWEB returned formats without URLs
+for the test clip on 11.8. Keep the original Erebus file unchanged.
 The staging script verifies both helper hashes and creates a new release directory.
 It records five SHA-256 digests and points the new profile at that manifest.
 Use a fresh destination for each attempt. Preserve the tested archives for recovery.

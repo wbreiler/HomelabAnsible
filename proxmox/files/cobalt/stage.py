@@ -37,6 +37,14 @@ with tarfile.open(target / 'web.tgz') as web:
 with tarfile.open(target / 'api.tgz') as api:
     if api.extractfile('./.git/logs/HEAD').read().decode().split()[1] != version['commit']:
         raise ValueError('API and web revisions differ')
+# Keep the Erebus MWEB settings intact. Its client returned formats without stream URLs on 11.8.
+env = Path(settings['cobalt_env_file']).read_text().splitlines()
+client = 'YOUTUBE_SESSION_INNERTUBE_CLIENT='
+if [line for line in env if line.startswith(client)] not in ([client + 'MWEB'], [client + 'IOS']):
+    raise ValueError('Expected exactly one known YouTube session client')
+env = [client + 'IOS' if line.startswith(client) else line for line in env]
+(target / 'api.env').write_text('\n'.join(env) + '\n')
+settings['cobalt_env_file'] = str(target / 'api.env')
 settings['cobalt_archive_dir'] = str(target)
 profile['app_vars_file'] = str(target / 'app-vars.json')
 for name, data in [('app-vars.json', settings), ('candidate.profile.json', profile)]:
