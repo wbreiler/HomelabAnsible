@@ -46,6 +46,21 @@ async function openJob(id) {
   el("message").textContent = ""; el("search").value = ""; el("only").checked = false;
   await refresh();
 }
+function transcriptionProgress(status, duration) {
+  if (/fail|incomplete/i.test(status)) return status;
+  if (/^(done$|transcript ready)/i.test(status)) return "100%";
+  const part = status.match(/^(?:OpenAI comparison: )?part (\d+)(?:\/| of )(\d+)/i);
+  if (part) {
+    const current = Number(part[1]), total = Number(part[2]);
+    if (current < 1 || current > total) return status;
+    // Each completed part covers five minutes, except the final, shorter part.
+    const seconds = Math.ceil(duration / 300) === total ? duration : total * 300;
+    return Math.min(99, Math.round(100 * (current - 1) * 300 / seconds)) + "%";
+  }
+  if (/isolated voice/i.test(status)) return "99%";
+  if (/^(queued|decoding|local speech|identifying speakers|transcribing from minute)/i.test(status)) return "0%";
+  return status;
+}
 async function refresh(force = false) {
   if (!job || selected || dirty) return;
   const epoch = ++version;
@@ -57,12 +72,11 @@ async function refresh(force = false) {
   lastResponse = response;
   cloud=other;
   data = next;
-  el("status").textContent = next.status + "  ·  " + next.rows.length + " passages" + (next.analyzing ? "  ·  Comparing voices…" : "");
-  if (next.companion) {
-    const state = value => value === "done" ? "complete" : value.replace(/^OpenAI comparison: /, "");
-    el("status").textContent = next.status==="done" && other.status==="done" ? "Both transcripts complete" :
-      "Local: "+state(next.status)+" · OpenAI: "+state(other.status);
-  }
+  const localProgress = transcriptionProgress(next.status, audio.duration);
+  el("status").textContent = next.companion
+    ? "Local: "+localProgress+" · OpenAI: "+transcriptionProgress(other.status, audio.duration)
+    : "Transcription: "+localProgress+" · "+next.rows.length+" passages";
+  if (next.analyzing) el("status").textContent += " · Comparing voices…";
   el("tabs").hidden=!next.companion;
   el("names").replaceChildren(...next.names.map(n => node("span", n, "tag")));
   if (!next.names.length) el("names").append(node("small","Name a speaker in a passage to start matching voices here."));
