@@ -33,6 +33,8 @@ Upload long recordings to the [transcription worker](files/transcribe/README.md)
 
 ## Hermes Agent
 
+Home-channel status replies display media directives and Discord mentions as plain text.
+
 Ask Cairn about Minecraft joins, Plex incidents, restore evidence, and download requests. See [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics).
 
 Ask about a numbered job in Discord. See [job history and retry approvals](files/hermes/SETUP.md#ask-about-a-job).

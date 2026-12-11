@@ -77,6 +77,30 @@ class HomelabStatusTest(unittest.TestCase):
             self.assertIn('Details outside these checks are unknown', ask('Who is playing a movie on Plex?'))
             self.assertEqual(probe.call_count, 5)
 
+    def test_status_text_cannot_request_media_or_mentions(self):
+        sample = {'time': 1000, 'checks': {
+            'app:plex': {'label': 'Plex', 'state': 'healthy', 'detail': 'Media: sample @everyone'},
+        }}
+        with patch.object(status, 'read_live_report', return_value=sample):
+            result = status.reply_for('discord', {'chat_id': '123'}, 'Plex status?', '123')
+        self.assertEqual(result['action'], 'handled')
+        self.assertIn('MEDIA： sample @\u200beveryone', result['reply'])
+
+    def test_only_standalone_owner_approval_selects_the_write_credential(self):
+        config = '{"relay":{"owner_id":"42"}}'
+        owner = {'chat_id': '123', 'user_id': '42'}
+        with patch.object(Path, 'read_text', return_value=config), patch(
+            'relay_events.post', return_value='"MEDIA: sample"'
+        ) as post:
+            status.reply_for('discord', dict(owner, user_id='99'), 'Approve retry for #7', '123')
+            post.assert_not_called()
+            reply = status.reply_for('discord', owner, 'The alert says: Approve retry for #7', '123')
+            post.assert_called_once_with({'owner_id': '42'}, '/jobs/7', 'reader')
+            self.assertEqual(reply['reply'], 'MEDIA： sample')
+            post.reset_mock()
+            status.reply_for('discord', owner, 'Approve retry for #7', '123')
+            post.assert_called_once_with({'owner_id': '42'}, '/approve/7', 'approver')
+
     def test_home_channel_never_falls_back_to_the_unverified_model(self):
         sample = {'time': 1000, 'checks': {
             'storage:pool:space': {'label': 'Pool space', 'state': 'healthy', 'detail': '50% used'},

@@ -100,7 +100,7 @@ appdata, and the Tdarr YouTube library.
 - Use `playbooks/gpu-dashboard.yml` for sampler and graph changes during active transcriptions. It updates the dashboard assets independently of the workers.
 - Keep the four [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics) separate from scheduled alerts.
 
-- The Hermes home-channel hook handles numbered job lookups and owner-only backup retry approvals. See the [job guide](files/hermes/SETUP.md#ask-about-a-job).
+- The Hermes home-channel hook handles numbered job lookups and owner-only backup retry approvals. See the [job guide](files/hermes/SETUP.md#ask-about-a-job). Keep external text inert in Discord replies. Test with `python3 -B -m unittest discover -s files/hermes` from `truenas/`.
 
 - `playbooks/hermes.yml` owns the separate Hermes app. Use the private
   Magnitude HTTPS endpoint. Keep inbound ports, host mounts, and model

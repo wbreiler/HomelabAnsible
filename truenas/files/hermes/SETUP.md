@@ -6,6 +6,10 @@ ports or host mounts. The deployment disables model tools for chat and cron.
 
 ## Connect Discord
 
+The home-channel hook treats status labels, job details and diagnostics as display text.
+It neutralizes media directives and Discord mentions. Only a standalone owner
+command can approve a retry. Quoting that command in a question does not approve it.
+
 1. Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications).
    Enable Message Content Intent. Invite the bot to your server with the
    `bot` and `applications.commands` scopes. Give it the permissions in the

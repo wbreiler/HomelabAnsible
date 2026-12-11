@@ -180,13 +180,13 @@ def job_reply(text, source):
     config = json.loads(Path('/opt/data/pbs-monitor/config.json').read_text())['relay']
     if approval and (not config.get('owner_id') or str(source.get('user_id')) != config['owner_id']):
         return 'Only the configured Discord owner can approve a backup retry.'
-    from relay_events import post, safe_message
+    from relay_events import post
 
     action = 'approve' if approval else 'jobs'
     if not approval and re.search(r'\b(details?|detailed|metadata|full)\b', text, re.I):
         action = 'details'
     credential = 'approver' if approval else 'reader'
-    return safe_message(json.loads(post(config, f'/{action}/{lookup[1]}', credential)))
+    return json.loads(post(config, f'/{action}/{lookup[1]}', credential))
 
 
 def reply_for(platform, source, text, channel):
@@ -196,6 +196,7 @@ def reply_for(platform, source, text, channel):
         return None
     try:
         from on_demand import diagnose, intent
+        from relay_events import safe_message
 
         kind = intent(text)
         if kind:
@@ -203,6 +204,7 @@ def reply_for(platform, source, text, channel):
             reply = diagnose(kind, text, config)
         else:
             reply = job_reply(text, source) or format_report(read_live_report(), ' '.join(text.split()))
+            reply = safe_message(reply.replace('@', '@\u200b'))
     except subprocess.TimeoutExpired:
         reply = '**Live check timed out.** Current health is unknown.'
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
