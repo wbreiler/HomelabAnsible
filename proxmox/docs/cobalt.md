@@ -8,7 +8,8 @@ Terraform provisions an unprivileged x86-64 Debian 13 LXC with `app: cobalt`.
 The [guest playbook](../cobalt-guests.yml) runs the API and helper under
 separate systemd dynamic users. Nginx serves the web build on port 9001.
 The API uses port 9000. The helper listens on loopback port 4416.
-The API uses production mode and disables Pino logs. The helper discards output.
+The API sets `LIBC=musl` so node-gyp-build selects the Alpine runtime’s
+matching isolated-vm binary on Debian. The API uses production mode and disables Pino logs. The helper discards output.
 
 ## Build the PVE release
 
