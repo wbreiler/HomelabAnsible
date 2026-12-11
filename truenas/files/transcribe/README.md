@@ -140,3 +140,7 @@ ssh -T -p 2747 root@10.10.10.7 'docker exec -i ix-transcribe-worker-1 sh -c "exe
 The detached process holds the key in memory. Successful five-minute requests
 are checkpointed. Use the same command to resume after a failure. The comparison
 appears as a separate recording in the editor. Reload its library after staging.
+
+The **GPU dashboard** link opens the [RTX 5050 monitor](../magnitude/SETUP.md#rtx-5050-dashboard).
+It measures Magnitude requests, including local notes. Speech recognition uses
+the CPU, and on-demand OpenAI summaries run remotely.

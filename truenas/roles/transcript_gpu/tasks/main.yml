@@ -1,0 +1,102 @@
+---
+- name: Locate the existing Magnitude data volume
+  ansible.builtin.command:
+    argv: [docker, volume, inspect, ix-magnitude_magnitude, --format, '{% raw %}{{.Mountpoint}}{% endraw %}']
+  register: transcript_gpu_volume
+  changed_when: false
+  check_mode: false
+
+- name: Select the metrics installation paths
+  ansible.builtin.set_fact:
+    transcript_gpu_root: "{{ editor_dir | dirname | dirname }}"
+    transcript_gpu_comment: Collect RTX 5050 and Magnitude performance for Transcript Studio
+
+- name: Inspect the parent of the collector code
+  ansible.builtin.stat:
+    path: "{{ transcript_gpu_root }}"
+  register: transcript_gpu_parent
+
+- name: Validate the collector paths
+  ansible.builtin.assert:
+    that:
+      - transcript_gpu_root is match('^/mnt/[A-Za-z0-9_-]+$')
+      - transcript_gpu_parent.stat.isdir and not transcript_gpu_parent.stat.islnk and transcript_gpu_parent.stat.uid == 0
+      - not transcript_gpu_parent.stat.wgrp and not transcript_gpu_parent.stat.woth
+      - transcript_gpu_volume.stdout is match('^/mnt/[.A-Za-z0-9_/-]+/ix-magnitude_magnitude/_data$')
+
+- name: Prepare the collector code directory
+  ansible.builtin.file:
+    path: "{{ transcript_gpu_root }}/.homelab-gpu"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the GPU sampler
+  ansible.builtin.copy:
+    src: "{{ playbook_dir | dirname }}/files/magnitude/gpu_metrics.py"
+    dest: "{{ transcript_gpu_root }}/.homelab-gpu/sample.py"
+    owner: root
+    group: root
+    mode: '0644'
+  register: transcript_gpu_code
+
+- name: Define the unprivileged sampling service
+  ansible.builtin.set_fact:
+    transcript_gpu_start: >-
+      systemd-run --unit=homelab-magnitude-metrics --collect
+      --property=User=nobody --property=NoNewPrivileges=yes --property=PrivateNetwork=yes
+      --property=PrivateTmp=yes --property=ProtectSystem=strict
+      --property=RuntimeDirectory=homelab-magnitude-metrics --property=RuntimeDirectoryPreserve=yes
+      --property=BindReadOnlyPaths={{ transcript_gpu_volume.stdout }}/.magnitude:/tmp/usage
+      --property=Restart=always --property=RestartSec=10 --property=StartLimitIntervalSec=0
+      /usr/bin/python3 -I {{ transcript_gpu_root }}/.homelab-gpu/sample.py /tmp/usage/serving-usage.sqlite
+
+- name: Read the GPU collector boot hook
+  ansible.builtin.command:
+    argv: [midclt, call, initshutdownscript.query, '{{ [["comment", "=", transcript_gpu_comment]] | to_json }}']
+  register: transcript_gpu_hooks
+  changed_when: false
+  check_mode: false
+
+- name: Reject duplicate GPU collector hooks
+  ansible.builtin.assert:
+    that: transcript_gpu_hooks.stdout | from_json | length <= 1
+
+- name: Persist GPU collection across boots
+  ansible.builtin.include_tasks: ../../truenas_entities/tasks/keyed_entity.yml
+  vars:
+    truenas_entity_method: initshutdownscript
+    truenas_entity_label: Magnitude metrics collector
+    truenas_entity_state: present
+    truenas_entity_current: "{{ transcript_gpu_hooks.stdout | from_json }}"
+    truenas_entity_match: {comment: "{{ transcript_gpu_comment }}"}
+    truenas_entity_desired:
+      type: COMMAND
+      when: POSTINIT
+      comment: "{{ transcript_gpu_comment }}"
+      command: "{{ transcript_gpu_start }}"
+      enabled: true
+      timeout: 30
+
+- name: Check whether the GPU sampler is running
+  ansible.builtin.command: systemctl is-active homelab-magnitude-metrics  # noqa: command-instead-of-module
+  register: transcript_gpu_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Stop the old sampler when its launch configuration changes
+  ansible.builtin.systemd_service:
+    name: homelab-magnitude-metrics.service
+    state: stopped
+  when:
+    - transcript_gpu_active.stdout == 'active'
+    - transcript_gpu_code.changed or (transcript_gpu_hooks.stdout | from_json | first | default({})).get('command') != transcript_gpu_start
+
+- name: Start the GPU sampler
+  ansible.builtin.command: "{{ transcript_gpu_start }}"
+  changed_when: true
+  when: >-
+    transcript_gpu_active.stdout != 'active' or transcript_gpu_code.changed or
+    (transcript_gpu_hooks.stdout | from_json | first | default({})).get('command') != transcript_gpu_start

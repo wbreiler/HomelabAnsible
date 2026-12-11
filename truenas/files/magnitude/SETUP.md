@@ -95,3 +95,17 @@ successful load. It also returned a completion after the Proxmox service stopped
 Use **Apps → Magnitude → Stop** in TrueNAS to stop inference and preserve
 the app volume. If you need the Proxmox fallback, use the
 [Qwen4 guide](../../../proxmox/README.md#qwen4-inference-server).
+
+## RTX 5050 dashboard
+
+Open **GPU dashboard** in Transcript Studio. The authenticated page at `/gpu`
+shows whole-card utilization, VRAM, power and temperature every five seconds.
+The table shows the eight latest completed local Magnitude requests, including
+the model, output tokens, output tokens per generation second and first-token
+latency. The timestamps distinguish past throughput from current GPU activity.
+
+The Studio playbook installs a TrueNAS post-init hook and starts the same
+unprivileged systemd sampler immediately. It runs without networking and reads
+Magnitude's serving-usage database with SQLite in read-only mode. Studio mounts
+only its metrics snapshot from `/run/homelab-magnitude-metrics`. Five minutes
+of utilization history accumulate in memory after each sampler start.

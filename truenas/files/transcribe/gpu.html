@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RTX 5050 · Transcript Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192b30;font:16px/1.5 "Instrument Sans",system-ui,sans-serif}header{background:#193036;color:white;padding:12px 5%}a{color:inherit}main{max-width:960px;margin:32px auto;padding:0 20px}h1{font-size:2rem;letter-spacing:-.035em;margin:0}h2{font-size:1.2rem;margin:24px 0 4px}p{margin:4px 0 14px;color:#52646a}.metrics{display:flex;flex-wrap:wrap;gap:16px 36px;margin:20px 0}dt,th{font-size:.85rem;color:#52646a}dd{margin:0;font-weight:620;font-size:1.35rem}canvas{background:#f1f7f6;width:100%;height:90px;display:block}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px 6px;text-align:left;border-bottom:1px solid #d7dfe0}td:first-child{white-space:nowrap}caption{text-align:left;color:#52646a}
+</style></head><body><header><a href="/">Transcript Studio</a></header><main>
+<h1>RTX 5050</h1><p id="status" role="status">Loading GPU metrics…</p>
+<dl class="metrics"><div><dt>GPU utilization</dt><dd id="usage">—</dd></div><div><dt>VRAM used / total</dt><dd id="memory">—</dd></div><div><dt>Temperature</dt><dd id="temp">—</dd></div><div><dt>Power</dt><dd id="power">—</dd></div></dl>
+<h2>GPU utilization over five minutes</h2><canvas id="trend" width="900" height="90" aria-label="Whole-card utilization over five minutes, from 0 to 100 percent"></canvas>
+<h2>Magnitude generation speed</h2><p>Output tokens per second for completed local requests. GPU readings include all work on the card.</p>
+<div class="table"><table><thead><tr><th>Completed</th><th>Model</th><th>Tokens/s</th><th>Output tokens</th><th>First token</th></tr></thead><tbody id="recent"></tbody></table></div><p id="empty"></p>
+</main><script src="/gpu.js"></script></body></html>

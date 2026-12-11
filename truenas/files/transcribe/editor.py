@@ -217,6 +217,24 @@ def javascript():
     return send_file(Path(__file__).with_name("editor.js"))
 
 
+@app.get("/gpu")
+def gpu_page():
+    return send_file(Path(__file__).with_name("gpu.html"))
+
+
+@app.get("/gpu.js")
+def gpu_script():
+    return send_file(Path(__file__).with_name("gpu.js"))
+
+
+@app.get("/gpu/sample")
+def gpu_sample():
+    sample = Path("/metrics/sample.json")
+    if not sample.is_file():
+        abort(503)
+    return send_file(sample, mimetype="application/json", conditional=False)
+
+
 @app.get("/jobs")
 def jobs():
     return jsonify([dict(id=p.parent.name, comparison=(p.parent / "comparison.json").exists(), title=(p.parent / "title").read_text().strip() if (p.parent / "title").is_file() else p.parent.name, status=p.read_text().strip())

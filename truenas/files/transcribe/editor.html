@@ -5,7 +5,7 @@
 :root{color-scheme:light;font:16px/1.5 "Instrument Sans",system-ui,sans-serif;color:#192b30;background:#fff;--accent:#125a56;--wash:#e6f1ee;--muted:#52646a;--line:#d7dfe0}
 *{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
 header{background:#193036;color:white;display:flex;align-items:center;justify-content:space-between;padding:10px clamp(16px,3vw,48px);min-height:50px}
-header b{font-size:19px;font-weight:620;letter-spacing:-.025em}
+header a{color:inherit;margin-left:auto;margin-right:12px}header b{font-size:19px;font-weight:620;letter-spacing:-.025em}
 main{max-width:1460px;margin:auto;display:grid;grid-template-columns:minmax(190px,225px) minmax(0,1fr);gap:clamp(20px,3vw,46px);padding:28px clamp(16px,3vw,48px)}
 main>*,.sources>*,.row>*,.choice>*{min-width:0}
 aside{border-right:1px solid var(--line);padding-right:20px}aside h2{margin:6px 0 8px}
@@ -46,7 +46,7 @@ textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin
 @media(max-width:590px){.sectionTools{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}.sectionTools select,.sectionTools label{width:100%;min-width:0}.sectionCaption{display:none}#reviewDraft{display:block}.sectionTools button{padding-inline:6px}}
 #summaryText{white-space:pre-wrap;max-width:72ch;line-height:1.6}#summaryStatus{margin:.75em 0}
 </style></head><body>
-<header><b>Transcript Studio</b><button id="libraryToggle" aria-expanded="false" aria-controls="sidebar">Recordings</button></header>
+<header><b>Transcript Studio</b><a href="/gpu">GPU dashboard</a><button id="libraryToggle" aria-expanded="false" aria-controls="sidebar">Recordings</button></header>
 <main><aside id="sidebar"><h2>Recordings</h2><div id="library"></div>
 <details id="uploadBox"><summary>Add recording</summary><form id="upload"><label>Audio file<input id="file" type="file" accept="audio/*,video/*" required></label><button type="submit">Transcribe locally + with OpenAI</button><small id="uploadStatus" role="status"></small></form></details>
 <h2>Speakers</h2><form id="addSpeaker" hidden><input id="newSpeaker" aria-label="Speaker name" placeholder="Speaker name" maxlength="100" required><button aria-label="Add speaker">Add</button></form><div id="names" aria-live="polite"></div></aside>

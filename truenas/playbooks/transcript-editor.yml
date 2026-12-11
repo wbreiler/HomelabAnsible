@@ -49,12 +49,16 @@
         - {src: '{{ editor_openai_key_file }}', dest: openai}
         - {src: '{{ editor_password_file }}', dest: password}
 
+    - name: Configure Magnitude performance collection
+      ansible.builtin.include_role:
+        name: transcript_gpu
+
     - name: Install editor files
       ansible.builtin.copy:
         src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
         dest: '{{ editor_dir }}/editor-code/{{ item }}'
         mode: '0644'
-      loop: [editor.py, editor.html, editor.js, parallel.py, compare.py, worker.py]
+      loop: [editor.py, editor.html, editor.js, gpu.html, gpu.js, parallel.py, compare.py, worker.py]
 
     - name: Inspect only the editor app
       ansible.builtin.command:
