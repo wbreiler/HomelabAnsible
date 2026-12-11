@@ -672,8 +672,9 @@ Use `../terraform/README.md` for provisioning and media management.
   Preserve existing records, originals, and RAM previews when publication stops.
 * NAS clips require explicit placement in the SMB Shared tree. Mirror its visible
   folders, including empty ones, under the existing dashboard folder. Preserve the
-  nested read-only NFS mount, Docker no-symlink-follow check, per-file settling
-  and withdrawal. See `docs/zipline.md` before changing storage or the publisher.
+  retained ZFS snapshot per published link, byte comparison, Docker
+  snapshot-only mounts, per-file settling and withdrawal. The guest publisher
+  alone reads the live opt-in directory. Migrate existing links before opening ingress. See `docs/zipline.md` before changing storage or the publisher.
 
 ### librespeed
 

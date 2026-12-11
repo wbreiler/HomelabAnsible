@@ -1,4 +1,5 @@
 """Exercise service path boundaries without hosts, downloads, or application code."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -12,6 +13,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import jinja2
 import yaml
 
 
@@ -40,6 +42,26 @@ def service_script(task):
 
 
 class ServiceBoundaries(unittest.TestCase):
+    def test_only_snapshot_mounts_reach_media_services(self):
+        role = ROOT / 'roles/zipline'
+        env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        env.filters['hash'] = lambda data, name: hashlib.new(name, data.encode()).hexdigest()
+        env.filters['to_json'] = json.dumps
+        render = env.from_string((role / 'templates/compose.yml.j2').read_text()).render
+        values = dict(zipline_postgres_image='postgres', zipline_image='zipline', zipline_port=3000,
+                      zipline_domain='example.test', zipline_ip=SimpleNamespace(stdout='192.0.2.2'),
+                      lookup=lambda kind, name: (role / 'files' / name).read_text())
+        services = yaml.safe_load(render(**values))['services']
+        self.assertNotIn('discord-preview', services)
+        self.assertFalse(any('/srv/zipline-media' in str(mount) for mount in services['zipline']['volumes']))
+        services = yaml.safe_load(render(**values, zipline_clips_export='nas:/clips/Shared',
+                                         zipline_clips_snapshot_exports={'v1': 'nas:/clips/.zfs/snapshot/v1/Shared'}))['services']
+        for name in ('zipline', 'discord-preview'):
+            mounts = [mount for mount in services[name]['volumes'] if '/srv/zipline-media' in str(mount)]
+            self.assertEqual(mounts, [dict(type='bind', source='/srv/zipline-media/snapshots',
+                                           target='/srv/zipline-media/snapshots', read_only=True,
+                                           bind={'create_host_path': False})])
+
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory()
         self.addCleanup(self.scratch.cleanup)

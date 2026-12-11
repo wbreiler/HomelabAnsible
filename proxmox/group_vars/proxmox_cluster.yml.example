@@ -487,4 +487,7 @@ homelable_scanner_ranges:
 install_zipline: false
 # Optional read-only opt-in directory, used by zipline-clips-storage.yml.
 # zipline_clips_export: nas.example.internal:/pool/clips/Shared
+# The storage operator retains these ZFS snapshots for the lifetime of their published links.
+# zipline_clips_snapshot_exports:
+#   clips-20261211T160000Z: nas.example.internal:/pool/clips/.zfs/snapshot/clips-20261211T160000Z/Shared
 # zipline_clips_start_timer: false  # Disable automatic publication; keep existing links.

@@ -1,18 +1,81 @@
 ---
-- name: Mount the opt-in clips directory on each Zipline cluster node
+- name: Mount the opt-in and immutable clip exports on each Zipline cluster node
   hosts: proxmox_cluster
   gather_facts: false
   become: true
+  vars:
+    zipline_mount_options: ro,vers=4.2,soft,timeo=40,retrans=2,nodev,nosuid,noexec,nosymfollow,_netdev,nofail,x-systemd.automount
   tasks:
-    - name: Require the configured read-only export
-      ansible.builtin.assert:
-        that: zipline_clips_export | default('') is match('^[^/ ]+:/[^ ]+/Shared$')
+    - name: Validate clip exports before changing any mount
+      ansible.builtin.include_tasks: tasks/zipline_snapshot_exports.yml
+
+    - name: Reject conflicting live or persistent snapshot mounts
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -ceu
+          - |
+            for table in --kernel --fstab; do
+              if rows=$(findmnt "$table" -rn -M "$1" -o FSTYPE,SOURCE); then
+                while read -r type source; do
+                  case "$type:$source" in
+                    autofs:systemd-1|"nfs:$2"|"nfs4:$2") ;;
+                    *) echo "Conflicting mount at $1" >&2; exit 1 ;;
+                  esac
+                done <<EOF_MOUNTS
+            $rows
+            EOF_MOUNTS
+              else
+                test "$?" -eq 1
+              fi
+            done
+          - sh
+          - "/mnt/bindmounts/zipline-snapshots/{{ item.key }}"
+          - "{{ item.value }}"
+      loop: "{{ zipline_clips_snapshot_exports | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      changed_when: false
+      check_mode: false
 
     - name: Mount Shared read-only for the Terraform guest bind mount
       ansible.posix.mount:
         path: /mnt/bindmounts/zipline-shared
         src: "{{ zipline_clips_export }}"
         fstype: nfs
-        opts: ro,vers=4.2,soft,timeo=40,retrans=2,nodev,nosuid,noexec,nosymfollow,_netdev,nofail,x-systemd.automount
+        opts: "{{ zipline_mount_options }}"
         state: mounted
         backup: false
+
+    - name: Mount each retained snapshot for its Terraform guest bind mount
+      ansible.posix.mount:
+        path: "/mnt/bindmounts/zipline-snapshots/{{ item.key }}"
+        src: "{{ item.value }}"
+        fstype: nfs
+        opts: "{{ zipline_mount_options }}"
+        state: mounted
+        backup: false
+      loop: "{{ zipline_clips_snapshot_exports | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Verify effective snapshot sources and mount protections
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - -rn
+          - -M
+          - "/mnt/bindmounts/zipline-snapshots/{{ item.key }}"
+          - -t
+          - nfs,nfs4
+          - -o
+          - SOURCE
+          - -O
+          - ro,nosymfollow,nodev,nosuid,noexec
+      loop: "{{ zipline_clips_snapshot_exports | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      register: zipline_snapshot_mount
+      failed_when: zipline_snapshot_mount.rc != 0 or zipline_snapshot_mount.stdout != item.value
+      changed_when: false
+      when: not ansible_check_mode

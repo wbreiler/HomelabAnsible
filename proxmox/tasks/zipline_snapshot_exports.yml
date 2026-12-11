@@ -1,0 +1,20 @@
+---
+- name: Require a live Shared export and retained snapshot exports
+  ansible.builtin.assert:
+    that:
+      - zipline_clips_export | default('') is match('^(?:[A-Za-z0-9.-]+|\\[[A-Fa-f0-9:]+\\]):/(?:[A-Za-z0-9._-]+/)+Shared\\Z')
+      - zipline_clips_export is not search('/(?:\\.{1,2}|\\.zfs)/')
+      - zipline_clips_snapshot_exports | default({}) is mapping
+      - zipline_clips_snapshot_exports | default({}) | length > 0
+    fail_msg: Set the Shared export and explicit retained snapshot exports before enabling clip publication.
+
+- name: Require each version to name its own ZFS snapshot on the same dataset
+  ansible.builtin.assert:
+    that:
+      - item.key is string
+      - item.key is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\Z')
+      - item.value == zipline_clips_export[:-7] ~ '/.zfs/snapshot/' ~ item.key ~ '/Shared'
+    fail_msg: Each export must name the retained ZFS snapshot for that key and end in Shared.
+  loop: "{{ zipline_clips_snapshot_exports | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

@@ -1,0 +1,76 @@
+---
+- name: Stage the clip publisher and snapshot manifest in the guest
+  ansible.builtin.command:
+    argv:
+      - pct
+      - exec
+      - "{{ lxc_resolved_vmid }}"
+      - --
+      - sh
+      - -ceu
+      - |
+        cd /opt/zipline
+        umask 077
+        tmp=$(mktemp)
+        trap 'rm -f "$tmp"' EXIT
+        cat > "$tmp"
+        if ! cmp -s "$tmp" "$1"; then
+          install -m 0600 "$tmp" "$1"
+          echo changed
+        fi
+      - sh
+      - "{{ item }}"
+    stdin: >-
+      {{ lookup('file', role_path ~ '/../../files/zipline/shared-clips.py')
+         if item == 'shared-clips.next.py' else zipline_clips_snapshot_exports | to_nice_json }}
+  loop: [shared-clips.next.py, snapshot-exports.next.json]
+  register: zipline_clip_stage
+  changed_when: "'changed' in zipline_clip_stage.stdout"
+
+- name: Check all existing clip targets before interrupting the old publisher
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, /opt/zipline/shared-clips.next.py,
+           --manifest, /opt/zipline/snapshot-exports.next.json, --preflight]
+  register: zipline_clip_preflight
+  changed_when: false
+
+- name: Switch a verified clip deployment to immutable mounts
+  ansible.builtin.command:
+    argv:
+      - pct
+      - exec
+      - "{{ lxc_resolved_vmid }}"
+      - --
+      - sh
+      - -ceu
+      - |
+        cd /opt/zipline
+        if test -e compose.override.yml || test "$1" = migrate; then
+          if systemctl is-active --quiet zipline-shared-clips.timer; then
+            touch .resume-clips-timer
+            systemctl stop zipline-shared-clips.timer
+          fi
+          # Drain the previous oneshot before changing its executable or links.
+          exec 9>.shared-clips.lock
+          flock -x 9
+          for service in ingress discord-preview zipline; do
+            id=$(docker ps -q --filter label=com.docker.compose.project=zipline --filter "label=com.docker.compose.service=$service")
+            if test -n "$id"; then docker stop "$id" >/dev/null; fi
+          done
+          if test -e compose.override.yml; then mv compose.override.yml compose.override.yml.before-snapshots; fi
+          echo changed
+        fi
+        activate() {
+          if ! cmp -s "$1" "$2"; then
+            tmp=$(mktemp "./$2.XXXXXX")
+            install -m 0600 "$1" "$tmp"
+            mv -T "$tmp" "$2"
+            echo changed
+          fi
+        }
+        activate shared-clips.next.py shared-clips.py
+        activate snapshot-exports.next.json snapshot-exports.json
+      - sh
+      - "{{ 'migrate' if 'migration-required' in zipline_clip_preflight.stdout_lines else 'ready' }}"
+  register: zipline_clip_switch
+  changed_when: "'changed' in zipline_clip_switch.stdout"

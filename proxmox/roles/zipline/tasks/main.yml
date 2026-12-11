@@ -7,6 +7,10 @@
       - zipline_port | int > 0
       - zipline_port | int < 65536
 
+- name: Validate retained snapshot exports for Shared publication
+  ansible.builtin.include_tasks: ../../../tasks/zipline_snapshot_exports.yml
+  when: zipline_clips_export | default('') | length > 0
+
 - name: Resolve Zipline node
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
@@ -96,6 +100,48 @@
       retries: 12
       delay: 5
 
+    - name: Verify existing ownership before replacing a serving backend
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, -, --preflight]
+        stdin: "{{ lookup('file', 'initialize.py') }}"
+      register: zipline_existing_owner
+      changed_when: "'created' in zipline_existing_owner.stdout"
+      no_log: true
+
+    - name: Check for a previous clip deployment and unmanaged overrides
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - python3
+          - -c
+          - |
+            import hashlib, sys
+            from pathlib import Path
+            root = Path('/opt/zipline')
+            override = root / 'compose.override.yml'
+            clips = sys.argv[1] == 'clips'
+            if not clips and any((root / name).exists() for name in
+                                 ('shared-clips.json', 'snapshot-exports.json', 'compose.override.yml.before-snapshots')):
+                sys.exit('Existing clip data requires the configured snapshot exports.')
+            if override.exists():
+                known = hashlib.sha256(override.read_bytes().rstrip()).hexdigest() == sys.argv[2]
+                if (clips and not known) or (not clips and known):
+                    sys.exit('Review the existing Zipline Compose override before changing clip storage.')
+                if clips and (root / 'compose.override.yml.before-snapshots').exists():
+                    sys.exit('Both old and backed-up Compose overrides exist. Review the interrupted deployment.')
+            if clips and (root / 'compose.override.yaml').exists():
+                sys.exit('Review compose.override.yaml before changing clip storage.')
+          - "{{ 'clips' if zipline_clips_export | default('') else 'screenshots' }}"
+          - "{{ lookup('file', role_path ~ '/../../files/zipline/compose.override.yml.legacy') | hash('sha256') }}"
+      changed_when: false
+
+    - name: Preflight and adopt retained clip storage
+      ansible.builtin.include_tasks: clip-cutover.yml
+      when: zipline_clips_export | default('') | length > 0
+
     - name: Install the guest ingress and optional Discord preview configuration
       ansible.builtin.command:
         argv:
@@ -136,14 +182,6 @@
       register: zipline_preview_remove
       changed_when: zipline_preview_remove.stdout | length > 0
       when: zipline_clips_export | default('') | length == 0
-
-    - name: Verify existing ownership before replacing a serving backend
-      ansible.builtin.command:
-        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, -, --preflight]
-        stdin: "{{ lookup('file', 'initialize.py') }}"
-      register: zipline_existing_owner
-      changed_when: "'created' in zipline_existing_owner.stdout"
-      no_log: true
 
     - name: Render Zipline Compose configuration
       ansible.builtin.template:
@@ -222,6 +260,21 @@
       changed_when: "'created' in zipline_initialize.stdout"
       no_log: true
 
+    - name: Start the encoder with only retained snapshot mounts
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, docker, compose, --project-directory, /opt/zipline,
+               up, -d, discord-preview]
+      register: zipline_snapshot_encoder
+      changed_when: "zipline_snapshot_encoder.stderr is search('(?i)creat|start|pull')"
+      when: zipline_clips_export | default('') | length > 0
+
+    - name: Pin existing public files before opening ingress
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, /opt/zipline/shared-clips.py, --migrate-only]
+      register: zipline_clip_migration
+      changed_when: "'changed' in zipline_clip_migration.stdout_lines"
+      when: zipline_clips_export | default('') | length > 0
+
     - name: Start verified Zipline ingress and configured services
       ansible.builtin.command:
         argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, docker, compose, --project-directory, /opt/zipline, up, -d]
@@ -268,6 +321,33 @@
             fi
       register: zipline_preview_swap
       changed_when: "'changed' in zipline_preview_swap.stdout"
+      when: zipline_clips_export | default('') | length > 0
+
+    - name: Restore the previous publisher schedule after migration
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - sh
+          - -ceu
+          - |
+            cd /opt/zipline
+            unit=zipline-shared-clips.timer
+            if test "$1" = disabled && { systemctl is-enabled --quiet "$unit" || systemctl is-active --quiet "$unit"; }; then
+              systemctl disable --now "$unit"
+              echo changed
+            fi
+            if test -e .resume-clips-timer; then
+              if test "$1" = enabled; then systemctl start "$unit"; fi
+              rm .resume-clips-timer
+              echo changed
+            fi
+          - sh
+          - "{{ 'enabled' if zipline_clips_start_timer | default(true) | bool else 'disabled' }}"
+      register: zipline_clip_resume
+      changed_when: "'changed' in zipline_clip_resume.stdout"
       when: zipline_clips_export | default('') | length > 0
 
     - name: Configure existing HTTPS ingress

@@ -35,6 +35,16 @@ services:
       WEBSITE_TITLE: Screenshots
     volumes:
       - /var/lib/zipline/uploads:/zipline/uploads
+{% if zipline_clips_export | default('') %}
+      - type: bind
+        source: /srv/zipline-media/snapshots
+        target: /srv/zipline-media/snapshots
+        read_only: true
+        bind:
+          create_host_path: false
+    labels:
+      snapshot-exports: "{{ zipline_clips_snapshot_exports | to_json(sort_keys=true) | hash('sha256') }}"
+{% endif %}
     depends_on:
       postgresql:
         condition: service_healthy
@@ -72,12 +82,13 @@ services:
     shm_size: 6208m
     pids_limit: 64
     labels:
+      snapshot-exports: "{{ zipline_clips_snapshot_exports | to_json(sort_keys=true) | hash('sha256') }}"
       preview-script: "{{ lookup('file', 'discord-preview.cjs') | hash('sha256') }}"
     volumes:
       - /opt/zipline/preview-catalog:/catalog:ro
       - type: bind
-        source: /srv/zipline-media
-        target: /srv/zipline-media
+        source: /srv/zipline-media/snapshots
+        target: /srv/zipline-media/snapshots
         read_only: true
         bind:
           create_host_path: false

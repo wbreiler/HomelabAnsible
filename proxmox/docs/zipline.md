@@ -120,8 +120,7 @@ shortcut require user interaction and remain unverified.
 
 ## Publish a clip from the NAS
 
-Automatic publication is disabled in the current deployment
-(`zipline_clips_start_timer: false`). Adding files to Shared does not publish
+With `zipline_clips_start_timer: false`, automatic publication is disabled. Adding files to Shared does not publish
 them. Existing links and their RAM previews remain available. Moving an
 existing source out of Shared no longer triggers automatic record cleanup.
 Delete its record in Zipline to withdraw the link while publication is disabled.
@@ -131,8 +130,8 @@ The workflow below applies when the publisher is enabled or run manually.
 Move a finished clip into the SMB share's **Shared** folder or one of its subfolders.
 A move within the same share keeps the media on the NAS. The publisher scans
 every five seconds and waits until the file identity, size, and modification
-time stay stable for ten seconds. The preview worker then prepares each new clip
-in sequence. It appears in Zipline when its Discord preview is ready. Open
+time stay stable for ten seconds. Publication waits for a configured snapshot containing matching bytes.
+The preview worker then prepares each eligible clip in sequence. It appears in Zipline when its Discord preview is ready. Open
 **Shared clips** in the Zipline dashboard to copy the public link. MP4, M4V, MOV, WebM, and MKV are eligible.
 Zipline mirrors the directory hierarchy, including empty folders. For example,
 `Shared/Overwatch` appears under **Shared clips → Overwatch**. Hidden entries
@@ -164,7 +163,7 @@ aspect ratios retain their proportions with padding. Copy the ordinary
 dashboard URL after the file appears. The viewer advertises the ready MP4.
 The original remains available from the viewer and its raw URL.
 
-The worker uses the existing read-only, no-symlink-follow NFS mount. A separate
+The worker reads only retained, read-only NFS snapshot mounts with `nosymfollow`. A separate
 read-only catalog lists only settled files and published records. It has no
 Zipline credentials. Completed previews and temporary encoding output stay in
 a private tmpfs. Container swap is disabled. The cache rebuilds after a worker
@@ -188,35 +187,59 @@ record. Deleting a file in Zipline leaves the NAS file intact and suppresses
 republication until a scan observes removal or a change. Anyone who already
 downloaded the clip can keep their copy.
 
-The raw URL follows the source path. A writer can replace the clip behind an
-existing public link, even when the timer is off. Limit write access to trusted
-publishers. A permanent fix requires a retained immutable copy or snapshot.
-To preserve no-copy publication, export a read-only snapshot view of Shared and
-retain each snapshot for the lifetime of its links. The current NFS export
-only exposes the live Shared directory. Before changing the publisher, decide
-the snapshot location, retention owner, and migration of existing links.
+### Retention and migration
 
-The guest stores a small JPEG preview, a symlink, and metadata. The original
-video remains on Erebus and does not go through the HTTP upload limit.
-The publisher uses the Zipline 4.8 file, folder, and thumbnail tables. Test
-registration, seeking, and withdrawal after schema changes. Preserve
-`/opt/zipline/shared-clips.json` with the Zipline database and uploads.
+The publisher reads the live Shared directory to detect opt-in and withdrawal.
+Zipline serves originals from retained ZFS snapshots. The preview worker reads
+those same snapshots. An SMB writer can replace the live file without changing
+the bytes behind an existing link. A later publication of the replacement gets
+a new ID. The guest stores metadata, a thumbnail and a symlink for each published
+clip. Preview encodes stay in RAM.
 
-For deployment, create an ordinary Shared directory on the SMB filesystem.
-Export only Shared using read-only NFS restricted to the cluster nodes.
-Set `zipline_clips_export` in the local Proxmox variables. From `proxmox/`,
-run `ansible-playbook zipline-clips-storage.yml --ask-vault-pass`. Declare a
-read-only, shared Terraform bind mount from `/mnt/bindmounts/zipline-shared`
-to `/srv/zipline-media/Shared` in the existing guest. Mount its dedicated
-parent into Docker so the NFS submount retains `nosymfollow`.
+The NAS storage administrator owns snapshot retention. Use a dedicated,
+uniquely named snapshot of the dataset that contains Shared. Apply a ZFS hold
+for as long as any links reference that snapshot. Keep each version name and
+export fixed. A backup snapshot with an expiration policy is unsuitable.
+The publisher never creates, releases, or deletes snapshots. A hold can increase
+space usage as source files change. [TrueNAS snapshot holds](https://www.truenas.com/docs/scale/datasets/snapshots/managesnapshots/)
 
-With `zipline_clips_export` configured, apply the Zipline role with proxy
-management enabled to install the preview worker and media routes. Run
-`ansible-playbook zipline-clips.yml --ask-vault-pass` to install the publisher. Its Compose override survives ordinary Zipline updates. For a
-manual-only deployment, set `zipline_clips_start_timer: false` in the local
-variables and apply `zipline-clips.yml`. This disables and stops the timer,
-including on an existing deployment. A scan already in progress can finish.
-Run `systemctl start zipline-shared-clips.service` inside the guest only when
-a manual scan is intended. Set the variable to `true` and apply the playbook
-to restore automatic publication.
-Check the timer with `systemctl list-timers zipline-shared-clips.timer`.
+Before applying the role, back up the database, uploads metadata, and
+`/opt/zipline` together. Review the retained clips before migration. Legacy
+records contain file identity, size, and timestamps. They contain no historical
+content hash. The migration can prove that today's bytes match the retained
+version. It cannot establish what an older URL served in the past.
+
+1. Export only the retained snapshot's Shared subdirectory over read-only NFS
+   to the cluster nodes. Verify on the NAS that Shared's parent is the actual
+   ZFS dataset mountpoint. Keep the existing live Shared export for the publisher.
+   Confirm the NAS supports direct mounting of the explicit snapshot path.
+   The ordinary Shared export alone does not grant snapshot access.
+2. Set `zipline_clips_export` and `zipline_clips_snapshot_exports` in the private
+   Proxmox variables. Use the version-to-export mapping in
+   [the tracked example](../group_vars/proxmox_cluster.yml.example).
+   Run `ansible-playbook zipline-clips-storage.yml --ask-vault-pass` from
+   `proxmox/`. This mounts and verifies storage on each cluster node.
+3. In the existing Terraform guest definition, retain the live bind and add
+   one read-only, shared bind per version. Map
+   `/mnt/bindmounts/zipline-snapshots/<version>` on the host to
+   `/srv/zipline-media/snapshots/<version>` in the guest. Preserve the same
+   paths on every HA node. Follow the [bind mount procedure](../../terraform/README.md#read-only-zipline-bind-mount).
+4. Run `ansible-playbook zipline-clips.yml --ask-vault-pass` from `proxmox/`.
+   Select the intended timer setting first. The play verifies legacy sources,
+   briefly stops affected services for conversion, and retains names and file
+   IDs. It migrates existing links even with the timer disabled. Clips without
+   a matching retained version block the legacy migration. Investigate the
+   specific mismatch and rerun with the correct retained version.
+5. Verify a saved viewer URL, raw byte range and preview against an existing clip.
+   Test replacement and withdrawal with a disposable file. An edit to the live
+   file must never appear under the old URL. The timer or a manual scan handles
+   withdrawal. After a service restart, the preview can take time to rebuild.
+
+With manual publication, start `zipline-shared-clips.service` inside the guest
+only when a scan is intended. To publish a later clip, provide a matching
+retained snapshot and apply the storage, guest bind and application changes.
+Never remove a snapshot or its mount while a publisher entry or retained backup
+still needs it. Restore snapshots and mounts together with the database, uploads
+metadata and `/opt/zipline/shared-clips.json`. If migration stops after cutover
+starts, restore the required mounts and rerun the play. Keep the backend on
+snapshot-only storage during recovery.

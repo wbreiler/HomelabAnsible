@@ -18,7 +18,8 @@ function byteRange(header, size) {
 }
 
 
-const shared = '/srv/zipline-media/Shared';
+const snapshots = '/srv/zipline-media/snapshots';
+const versionName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const ram = '/dev/shm';
 const poolBytes = 6 * 1024 * 1024 * 1024;
 const maxClipBytes = 128 * 1024 * 1024;
@@ -28,16 +29,44 @@ const ready = new Map();
 const retryAfter = new Map();
 let catalog = new Map();
 let active;
-let scanning = false;
+let refreshing;
 
-async function readCatalog() {
-  const names = JSON.parse(await fs.readFile('/catalog/clips.json', 'utf8'));
+function protectedVersions(mountinfo) {
+  const versions = new Set();
+  const seen = new Set();
+  const ambiguous = new Set();
+  for (const line of mountinfo.split('\n')) {
+    const [mount, filesystem] = line.split(' - ');
+    const fields = mount.split(' ');
+    const target = fields[4] || '';
+    if (!target.startsWith(snapshots + '/')) continue;
+    const [version, child] = target.slice(snapshots.length + 1).split('/');
+    if (child !== undefined || seen.has(version)) ambiguous.add(version);
+    seen.add(version);
+    const [type, source] = (filesystem || '').split(' ');
+    if (!['nfs', 'nfs4'].includes(type) || !source?.includes(':/')) continue;
+    const exportedPath = source.slice(source.lastIndexOf(':/') + 1);
+    const actual = path.posix.join(exportedPath, fields[3]).replace(/\/$/, '');
+    if (versionName.test(version) && actual.endsWith('/.zfs/snapshot/' + version + '/Shared') &&
+        ['ro', 'nosymfollow'].every(option => fields[5].split(',').includes(option))) versions.add(version);
+  }
+  for (const version of ambiguous) versions.delete(version);
+  return versions;
+}
+
+function parseCatalog(text, mountinfo) {
+  const names = JSON.parse(text);
+  if (!names || typeof names !== 'object' || Array.isArray(names)) throw Error('invalid publisher catalog');
+  const versions = protectedVersions(mountinfo);
   const entries = new Map();
-  for (const [name, relative] of Object.entries(names)) {
+  for (const [name, value] of Object.entries(names)) {
     const match = sourceName.exec(name);
-    if (!match || typeof relative !== 'string' || relative.split('/').some(p => !p || p.startsWith('.')) ||
-        path.extname(relative).toLowerCase() !== '.' + match[2]) throw Error('invalid publisher catalog');
-    entries.set(match[1], { name, source: path.join(shared, relative),
+    const { snapshot, path: relative } = value ?? {};
+    if (!match || entries.has(match[1]) || !versions.has(snapshot) ||
+        typeof relative !== 'string' || /[\x00-\x1f\x7f]/.test(relative) ||
+        relative.split('/').some(p => !p || p.startsWith('.')) ||
+        path.extname(relative).toLowerCase() !== '.' + match[2]) throw Error('invalid snapshot catalog entry');
+    entries.set(match[1], { name, source: path.join(snapshots, snapshot, relative),
       format: ['mkv', 'webm'].includes(match[2]) ? 'matroska' : 'mov' });
   }
   return entries;
@@ -80,10 +109,14 @@ async function prepare(id, entry, budget, signal) {
     const {size} = await fs.stat(draft);
     if (!size || size > budget) throw Error('encoded preview exceeds RAM allocation');
     const now = await fs.stat(entry.source, { bigint: true });
-    if (catalog.get(id)?.name !== entry.name || original.ino !== now.ino ||
+    if (signal.aborted || catalog.get(id)?.source !== entry.source || original.ino !== now.ino ||
         original.size !== now.size || original.mtimeNs !== now.mtimeNs) return;
     await fs.rename(draft, path.join(ram, id + '.mp4'));
-    ready.set(id, size);
+    if (signal.aborted || catalog.get(id)?.source !== entry.source) {
+      await fs.unlink(path.join(ram, id + '.mp4'));
+      return;
+    }
+    ready.set(id, { source: entry.source, size });
     console.log('Prepared', id, size, 'bytes');
   } finally {
     await fs.rm(draft, {force: true});
@@ -98,16 +131,18 @@ async function nextPreview() {
     const candidates = [...catalog.keys()].filter(id => !(retryAfter.get(id) > Date.now()));
     selected = candidates.find(id => !ready.has(id));
     if (!selected) return;
-    const used = [...ready.values()].reduce((a, b) => a + b, 0);
+    const used = [...ready.values()].reduce((sum, entry) => sum + entry.size, 0);
     if (used + budget > poolBytes) {
       retryAfter.set(selected, Date.now() + 60000);
       console.error('Preview cache full; waiting for space:', selected);
       return;
     }
-    active = {id: selected, controller: new AbortController()};
-    await prepare(selected, catalog.get(selected), budget, active.controller.signal);
+    const entry = catalog.get(selected);
+    active = {id: selected, source: entry.source, controller: new AbortController()};
+    await prepare(selected, entry, budget, active.controller.signal);
     retryAfter.delete(selected);
   } catch (error) {
+    if (active?.controller.signal.aborted) return;
     retryAfter.set(selected, Date.now() + 60000);
     console.error('Preview failed; retrying in one minute:', selected, error.code ?? error.message.split('\n')[0]);
   } finally {
@@ -115,26 +150,35 @@ async function nextPreview() {
   }
 }
 
-async function sync() {
-  if (scanning) return;
-  scanning = true;
+async function refresh() {
+  let next;
   try {
-    catalog = await readCatalog();
-    if (active && !catalog.has(active.id)) active.controller.abort();
-    for (const id of ready.keys()) {
-      if (!catalog.has(id)) {
-        ready.delete(id);
-        await fs.rm(path.join(ram, id + '.mp4'), {force: true});
-      }
-    }
-    for (const id of retryAfter.keys()) if (!catalog.has(id)) retryAfter.delete(id);
-    void nextPreview();
+    next = parseCatalog(...await Promise.all([
+      fs.readFile('/catalog/clips.json', 'utf8'), fs.readFile('/proc/self/mountinfo', 'utf8'),
+    ]));
   } catch (error) {
-    catalog = new Map();
-    console.error('Preview catalog unavailable:', error.code ?? error.message);
-  } finally {
-    scanning = false;
+    next = new Map();
+    if (catalog.size) console.error('Preview catalog unavailable:', error.code ?? error.message);
   }
+  const previous = catalog;
+  catalog = next;
+  if (active && catalog.get(active.id)?.source !== active.source) active.controller.abort();
+  for (const id of retryAfter.keys()) {
+    if (!next.has(id) || previous.get(id)?.source !== next.get(id).source) retryAfter.delete(id);
+  }
+  const removed = [];
+  for (const [id, rendition] of ready) {
+    if (rendition.source === next.get(id)?.source) continue;
+    ready.delete(id);
+    removed.push(fs.rm(path.join(ram, id + '.mp4'), {force: true}));
+  }
+  await Promise.all(removed);
+  void nextPreview();
+}
+
+function sync() {
+  if (!refreshing) refreshing = refresh().finally(() => { refreshing = undefined; });
+  return refreshing;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -146,13 +190,17 @@ const server = http.createServer(async (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method) || !entry) { res.writeHead(404).end(); return; }
     const access = await fetch('http://zipline:3000/raw/' + entry.name, { method: 'HEAD', redirect: 'manual',
       signal: AbortSignal.timeout(5000) });
-    if (access.status !== 200 || !access.headers.get('content-type')?.startsWith('video/') || !catalog.has(id)) {
+    if (access.status !== 200 || !access.headers.get('content-type')?.startsWith('video/')) {
       res.writeHead(404).end(); return;
     }
-    if (!ready.has(id)) { res.writeHead(503, {'Retry-After': '5'}).end(); return; }
+    const rendition = ready.get(id);
+    if (!rendition || rendition.source !== entry.source) { res.writeHead(503, {'Retry-After': '5'}).end(); return; }
     file = await fs.open(path.join(ram, id + '.mp4'), 'r');
     const {size} = await file.stat();
     const range = req.headers.range;
+    // Recheck the catalog and snapshot mount after opening the authorized rendition.
+    await sync();
+    if (catalog.get(id)?.source !== entry.source || ready.get(id) !== rendition) { res.writeHead(404).end(); return; }
     const bounds = byteRange(range, size);
     if (!bounds) { res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end(); return; }
     const [start, end] = bounds;
@@ -172,13 +220,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function start() {
-  const mounts = await fs.readFile('/proc/self/mountinfo', 'utf8');
-  const protectedSource = mounts.split('\n').some(line => {
-    const fields = line.split(' ');
-    return fields[4] === shared && ['ro', 'nosymfollow'].every(o => fields[5].split(',').includes(o)) &&
-      / - nfs4? /.test(line);
-  });
-  assert(protectedSource && (await fs.statfs(ram)).type === 0x01021994, 'protected source and tmpfs required');
+  assert((await fs.statfs(ram)).type === 0x01021994, 'preview storage requires tmpfs');
   // A process restart can leave output from its previous generation in this private tmpfs.
   for (const name of await fs.readdir(ram)) {
     if (/^shared-[0-9a-f]{32}\.mp4$/.test(name) || name === 'encoding.part.mp4') await fs.unlink(path.join(ram, name));
@@ -186,7 +228,7 @@ async function start() {
   server.maxConnections = 24;
   server.listen(3001);
   await sync();
-  setInterval(sync, 5000).unref();
+  setInterval(() => sync().catch(error => console.error('Preview refresh failed:', error.code)), 5000).unref();
 }
 if (process.argv.includes('--self-test')) {
   assert.deepEqual(byteRange('bytes=-2', 10), [8, 9]);
@@ -200,8 +242,47 @@ if (process.argv.includes('--self-test')) {
   assert.equal(mediaPath.exec('/discord-media/1080p/shared-' + 'a'.repeat(32) + '.mp4')[1], 'shared-' + 'a'.repeat(32));
   assert.equal(mediaPath.exec('/discord-media/1080p/../../secret.mp4'), null);
   (async () => {
+    const storage = 'shared-' + 'a'.repeat(32) + '.mp4';
+    const id = storage.split('.')[0];
+    const version = 'release-01';
+    const source = 'nas:/tank/.zfs/snapshot/release-01/Shared';
+    const mount = '41 40 0:101 / ' + snapshots + '/' + version + ' ro,nosymfollow - nfs4 ' + source + ' ro';
+    const text = JSON.stringify({ [storage]: { snapshot: version, path: 'games/clip.mp4' } });
+    assert.equal(parseCatalog(text, mount).get(id).source, snapshots + '/' + version + '/games/clip.mp4');
+    assert.deepEqual(parseCatalog(text, mount.replace(' / ', ' /.zfs/snapshot/release-01/Shared ').replace(source, 'nas:/tank')),
+      parseCatalog(text, mount));
+    for (const invalid of [mount.replace(source, 'nas:/tank/Shared'), mount.replace('ro,nosymfollow', 'rw,nosymfollow'),
+      mount.replace('ro,nosymfollow', 'ro'), mount.replace('/release-01/Shared', '/release-02/Shared'),
+      mount + '\n' + mount.replace('/release-01 ro,', '/release-01/games ro,')]) {
+      assert.throws(() => parseCatalog(text, invalid));
+    }
+    for (const value of ['games/clip.mp4', {snapshot: '../Shared', path: 'games/clip.mp4'},
+      {snapshot: version, path: '../clip.mp4'}, {snapshot: version, path: '/clip.mp4'}]) {
+      assert.throws(() => parseCatalog(JSON.stringify({[storage]: value}), mount));
+    }
+
+    // Verify withdrawal and a same-ID repin discard both the ready and in-flight versions.
+    const originalRead = fs.readFile, originalRemove = fs.rm;
+    let contents = text;
+    const removed = [];
+    fs.readFile = async file => file === '/proc/self/mountinfo' ? mount : contents;
+    fs.rm = async file => { removed.push(file); };
+    for (const newCatalog of [null, '{}', 'invalid', text.replace('games/clip', 'other/clip')]) {
+      catalog = parseCatalog(text, mount);
+      const entry = catalog.get(id);
+      ready.set(id, {source: entry.source, size: 100});
+      active = {id, source: entry.source, controller: new AbortController()};
+      contents = newCatalog;
+      await sync();
+      assert(active.controller.signal.aborted);
+      assert(!ready.has(id));
+      assert.equal(removed.pop(), path.join(ram, id + '.mp4'));
+    }
+    active = undefined;
+    fs.readFile = originalRead;
+    fs.rm = originalRemove;
     const budgets = [];
-    prepare = async (id, entry, budget) => { budgets.push(budget); ready.set(id, 1); };
+    prepare = async (id, entry, budget) => { budgets.push(budget); ready.set(id, { source: entry.source, size: 1 }); };
     for (const count of [1, 250]) {
       catalog = new Map(Array.from({length: count}, (_, i) => [String(i), {}]));
       ready.clear();
@@ -209,7 +290,7 @@ if (process.argv.includes('--self-test')) {
     }
     assert.deepEqual(budgets, [maxClipBytes, maxClipBytes]);
     ready.clear();
-    ready.set('full', poolBytes);
+    ready.set('full', { source: 'fixture', size: poolBytes });
     await nextPreview();
     assert.equal(budgets.length, 2);
     assert(retryAfter.size > 0);
