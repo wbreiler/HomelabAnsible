@@ -3,18 +3,85 @@ const el = id => document.getElementById(id);
 function metric(value, unit, digits=0) {
   return Number.isFinite(value) ? value.toFixed(digits) + unit : "—";
 }
-function draw(samples, now) {
+let historySamples=[], endTime=0, inspected=null, displayedTime=null;
+const cursor=el("cursor");
+function draw() {
   const canvas=el("trend"), ctx=canvas.getContext("2d");
-  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const w=canvas.clientWidth, h=canvas.clientHeight, ratio=window.devicePixelRatio || 1;
+  if(!w || !h) return;
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  ctx.scale(ratio,ratio);
+  const x=t=>(1-(endTime-t)/300)*w, y=v=>2+(100-v)*(h-4)/100;
+  ctx.strokeStyle="#c7d5d4";
+  for(const value of [0,50,100]){ctx.beginPath();ctx.moveTo(0,y(value));ctx.lineTo(w,y(value));ctx.stroke();}
+  const samples=historySamples.filter(([t])=>t>=endTime-300);
   let last=0;
-  ctx.beginPath();
-  for (const [time,usage] of samples) {
-    if (!Number.isFinite(usage)) {last=0; continue;}
-    const x=(1-(now-time)/300)*canvas.width, y=2+(100-usage)*0.86;
-    if (time-last>10) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-    last=time;
+  ctx.strokeStyle="#125a56";ctx.lineWidth=2;ctx.beginPath();
+  for(const [t,usage] of samples){
+    if(!Number.isFinite(usage)){last=0;continue;}
+    if(t-last>10)ctx.moveTo(x(t),y(usage));else ctx.lineTo(x(t),y(usage));
+    last=t;
   }
-  ctx.strokeStyle="#125a56";ctx.lineWidth=2;ctx.stroke();
+  ctx.stroke();
+  const target=inspected ?? endTime;
+  const point=samples.reduce((best,p)=>!best||Math.abs(p[0]-target)<Math.abs(best[0]-target)?p:best,null);
+  const available=point && Math.abs(point[0]-target)<=6 && Number.isFinite(point[1]);
+  displayedTime=available?point[0]:target;
+  const label=endTime ? new Date((available?point[0]:target)*1000).toLocaleTimeString()+" · "+(available?point[1]+"% utilization":"No sample") : "Waiting for samples";
+  el("point").textContent=label;
+  cursor.setAttribute("aria-valuetext",label);
+  cursor.value=Math.round(target-endTime+300);
+  if(inspected!==null){
+    const px=Math.max(1,Math.min(w-1,x(available?point[0]:target)));
+    ctx.strokeStyle="#506965";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px,0);ctx.lineTo(px,h);ctx.stroke();
+    if(available){ctx.fillStyle="#125a56";ctx.beginPath();ctx.arc(px,y(point[1]),4,0,2*Math.PI);ctx.fill();}
+  }
+}
+function inspect(value){inspected=endTime-300+Number(value);draw();}
+cursor.oninput=()=>inspect(cursor.value);
+cursor.onpointermove=e=>{
+  if(e.pointerType==="mouse"){const r=cursor.getBoundingClientRect();inspect(Math.max(0,Math.min(300,300*(e.clientX-r.left)/r.width)));}
+};
+cursor.onpointerleave=e=>{if(e.pointerType==="mouse" && document.activeElement!==cursor){inspected=null;draw();}};
+cursor.onblur=()=>{inspected=null;draw();};
+cursor.onkeydown=e=>{
+  if(e.key==="Escape"){inspected=null;draw();return;}
+  if(["ArrowLeft","ArrowRight"].includes(e.key)){
+    e.preventDefault();
+    const t=displayedTime ?? endTime;
+    const sample=e.key==="ArrowLeft"?historySamples.filter(p=>p[0]<t-.01).at(-1):historySamples.find(p=>p[0]>t+.01);
+    if(sample){inspected=sample[0];draw();}
+  }
+};
+new ResizeObserver(draw).observe(el("trend"));
+
+const durations=new Map();
+let whisperRows=[];
+function audioLength(job){
+  if(!durations.has(job)){
+    const audio=new Audio();
+    durations.set(job,null);
+    audio.preload="metadata";
+    audio.onloadedmetadata=()=>{
+      durations.set(job,Number.isFinite(audio.duration)?audio.duration:null);
+      audio.onloadedmetadata=null;audio.removeAttribute("src");audio.load();showWhisper();
+    };
+    audio.src="/jobs/"+encodeURIComponent(job)+"/audio";
+  }
+  return durations.get(job);
+}
+function showWhisper(){
+  const table=el("speech");table.replaceChildren();
+  for(const r of whisperRows){
+    let seconds=300;
+    if(r.part===r.count){
+      const total=audioLength(r.job);
+      seconds=total===null?null:Math.min(300,Math.max(0,total-(r.part-1)*300));
+    }
+    const row=table.insertRow();
+    for(const v of [new Date(r.completed*1000).toLocaleString(),r.part+" / "+r.count,seconds?metric(seconds/r.seconds,"×",1):"—",metric(seconds," s",1),metric(r.seconds," s",1)]) row.insertCell().textContent=v;
+  }
+  el("speechEmpty").textContent=whisperRows.length?"":"Waiting for a timed Whisper section.";
 }
 async function poll() {
   try {
@@ -30,7 +97,10 @@ async function poll() {
     el("usage").textContent=metric(card?.usage,"%");
     el("memory").textContent=card?.total && card.used!=null ? (card.used/1024).toFixed(1)+" / "+(card.total/1024).toFixed(1)+" GiB" : "—";
     el("temp").textContent=metric(card?.temperature," °C");el("power").textContent=metric(card?.power," W");
-    draw(s.history,Date.now()/1000);
+    historySamples=s.history;endTime=Date.now()/1000;
+    if(inspected!==null && inspected<endTime-300) inspected=null;
+    draw();
+    whisperRows=s.whisper || [];showWhisper();
     el("recent").replaceChildren();
     for(const r of s.requests || []){
       const row=el("recent").insertRow();

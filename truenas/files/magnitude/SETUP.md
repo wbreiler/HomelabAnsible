@@ -108,7 +108,17 @@ The Studio playbook installs a TrueNAS post-init hook and starts the same
 unprivileged systemd sampler immediately. It runs without networking and reads
 Magnitude's serving-usage database with SQLite in read-only mode. Studio mounts
 only its metrics snapshot from `/run/homelab-magnitude-metrics`. Five minutes
-of utilization history accumulate in memory after each sampler start.
+of utilization history and the eight latest observed Whisper section timings
+are retained in the runtime snapshot. Hover, tap, or use the arrow keys on the
+chart to inspect a sample. Whisper speed uses the source audio duration divided
+by the time from its decoding status to the saved checkpoint. The sampler skips
+sections whose decoding start it did not observe. For a shorter final section,
+Studio reads the recording’s media duration.
+
+Deploy changes to the sampler and dashboard assets with
+`playbooks/gpu-dashboard.yml` from the TrueNAS project. The scoped playbook
+accepts check mode and the standard mutation gate. It leaves both
+transcription processes running.
 
 ### Whisper and Qwen handoff
 

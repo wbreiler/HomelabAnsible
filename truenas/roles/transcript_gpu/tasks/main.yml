@@ -45,12 +45,15 @@
   ansible.builtin.set_fact:
     transcript_gpu_start: >-
       systemd-run --unit=homelab-magnitude-metrics --collect
-      --property=User=nobody --property=NoNewPrivileges=yes --property=PrivateNetwork=yes
+      --property=User=apps --property=NoNewPrivileges=yes --property=PrivateNetwork=yes
       --property=PrivateTmp=yes --property=ProtectSystem=strict
       --property=RuntimeDirectory=homelab-magnitude-metrics --property=RuntimeDirectoryPreserve=yes
+      --property=ProtectHome=yes --property=InaccessiblePaths=/mnt
+      --property=BindReadOnlyPaths={{ transcript_gpu_root }}/.homelab-gpu/sample.py:/tmp/sample.py
+      --property=BindReadOnlyPaths={{ editor_dir }}/jobs:/tmp/jobs
       --property=BindReadOnlyPaths={{ transcript_gpu_volume.stdout }}/.magnitude:/tmp/usage
       --property=Restart=always --property=RestartSec=10 --property=StartLimitIntervalSec=0
-      /usr/bin/python3 -I {{ transcript_gpu_root }}/.homelab-gpu/sample.py /tmp/usage/serving-usage.sqlite
+      /usr/bin/python3 -I /tmp/sample.py /tmp/usage/serving-usage.sqlite
 
 - name: Read the GPU collector boot hook
   ansible.builtin.command:

@@ -1,0 +1,21 @@
+---
+- name: Deploy GPU telemetry without restarting transcription
+  hosts: truenas
+  gather_facts: false
+  vars:
+    editor_dir: /mnt/gaia/appdata/transcribe
+  tasks:
+    - name: Require a scoped dashboard deployment
+      ansible.builtin.assert:
+        that: ansible_check_mode or truenas_allow_changes | default(false) | bool
+
+    - name: Configure the GPU sampler
+      ansible.builtin.include_role:
+        name: transcript_gpu
+
+    - name: Install dashboard assets in the running editor
+      ansible.builtin.copy:
+        src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
+        dest: '{{ editor_dir }}/editor-code/{{ item }}'
+        mode: '0644'
+      loop: [gpu.html, gpu.js]

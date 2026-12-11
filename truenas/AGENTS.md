@@ -89,6 +89,7 @@ edits to the appliance filesystem or database.
   [Magnitude guide](files/magnitude/SETUP.md).
 - `playbooks/transcribe.yml` owns the CUDA Whisper worker. Preserve per-job consent for OpenAI audio uploads and the private queue. See the [worker guide](files/transcribe/README.md).
 - `playbooks/transcript-editor.yml` owns the private HTTPS editor and paired upload queue. Preserve proxy and login throttling, decoded audio limits, queue quotas, and the rolling cloud budget. Keep source recordings read-only and edits scoped to their jobs. Generate OpenAI summaries only on request from the saved transcript. Its GPU dashboard reads the unprivileged sampler’s metrics snapshot. Keep model credentials and chat storage out of the editor’s telemetry mount.
+- Use `playbooks/gpu-dashboard.yml` for sampler and graph changes during active transcriptions. It updates the dashboard assets independently of the workers.
 - Keep the four [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics) separate from scheduled alerts.
 
 - The Hermes home-channel hook handles numbered job lookups and owner-only backup retry approvals. See the [job guide](files/hermes/SETUP.md#ask-about-a-job).
