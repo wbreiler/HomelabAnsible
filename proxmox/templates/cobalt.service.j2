@@ -1,0 +1,26 @@
+[Unit]
+Description=Cobalt {{ item }}
+After=network-online.target{{ ' cobalt-session.service' if item == 'api' else '' }}
+
+[Service]
+DynamicUser=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+WorkingDirectory=/opt/cobalt/{{ item }}-{{ cobalt_archives[item] }}
+{% if item == 'api' %}
+EnvironmentFile=/etc/cobalt.env
+{% set runtime = '/opt/cobalt/api-runtime-' + cobalt_archives['api-runtime'] %}
+Environment=LD_LIBRARY_PATH={{ runtime }}/usr/lib
+ExecStart={{ runtime }}/usr/local/bin/node src/cobalt.js
+{% else %}
+ExecStart=/opt/cobalt/session-runtime-{{ cobalt_archives['session-runtime'] }}/usr/local/bin/node build/main.js --host 127.0.0.1
+StandardOutput=null
+StandardError=null
+{% endif %}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,129 @@
+---
+- name: Configure native Cobalt services on a Terraform-owned guest
+  hosts: cobalt_guests
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait for guest SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 1200
+
+    - name: Read guest facts
+      ansible.builtin.setup:
+
+    - name: Verify guest identity and release manifest
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.hostname == terraform_guest_name
+          - ansible_facts.architecture == 'x86_64'
+          - cobalt_archives.keys() | sort == ['api', 'api-runtime', 'session', 'session-runtime', 'web']
+          - cobalt_archives.values() | reject('match', '^[a-f0-9]{64}$') | list | length == 0
+
+    - name: Check release archives on the controller
+      ansible.builtin.stat:
+        path: '{{ cobalt_archive_dir }}/{{ item }}.tgz'
+        checksum_algorithm: sha256
+      loop: '{{ cobalt_archives.keys() | list }}'
+      delegate_to: localhost
+      become: false
+      register: cobalt_files
+
+    - name: Verify every archive before extraction
+      ansible.builtin.assert:
+        that: item.stat.checksum | default('') == cobalt_archives[item.item]
+      loop: '{{ cobalt_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+
+    - name: Install web server and native runtime libraries
+      ansible.builtin.apt:
+        name: [nginx, ca-certificates, libatomic1, musl, libstdc++6, fonts-dejavu-core]
+        update_cache: true
+        cache_valid_time: 86400
+
+    - name: Create release directories
+      ansible.builtin.file:
+        path: '/opt/cobalt/{{ item.key }}-{{ item.value }}'
+        state: directory
+        mode: '0755'
+      loop: '{{ cobalt_archives | dict2items }}'
+
+    - name: Unpack verified release artifacts
+      ansible.builtin.unarchive:
+        src: '{{ cobalt_archive_dir }}/{{ item.key }}.tgz'
+        dest: '/opt/cobalt/{{ item.key }}-{{ item.value }}'
+        owner: root
+        group: root
+      loop: '{{ cobalt_archives | dict2items }}'
+      notify: Restart native services
+
+    - name: Install protected API settings
+      ansible.builtin.copy:
+        src: '{{ cobalt_env_file }}'
+        dest: /etc/cobalt.env
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      diff: false
+      notify: Restart native services
+
+    - name: Install systemd services
+      ansible.builtin.template:
+        src: cobalt.service.j2
+        dest: '/etc/systemd/system/cobalt-{{ item }}.service'
+        mode: '0644'
+      loop: [session, api]
+      notify: Restart native services
+
+    - name: Install the existing Cobalt web configuration
+      ansible.builtin.copy:
+        content: >-
+          {{ lookup('file', playbook_dir + '/../truenas/files/cobalt/nginx.conf')
+             | replace('listen 8080;', 'listen 9001;')
+             | replace('/usr/share/nginx/html', '/opt/cobalt/web-' + cobalt_archives.web) }}
+        dest: /etc/nginx/conf.d/cobalt.conf
+        mode: '0644'
+      notify: Reload nginx
+
+    - name: Apply changes before testing
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable native services
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        enabled: true
+        state: started
+      loop: [cobalt-session, cobalt-api, nginx]
+
+    - name: Verify frontend, API and loopback session helper
+      ansible.builtin.uri:
+        url: '{{ item }}'
+        status_code: 200
+      loop:
+        - http://127.0.0.1:9001/
+        - http://127.0.0.1:9000/
+        - http://127.0.0.1:4416/ping
+      register: cobalt_status
+      until: cobalt_status.status == 200
+      retries: 15
+      delay: 2
+
+  handlers:
+    - name: Restart native services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        name: 'cobalt-{{ item }}'
+        state: restarted
+      loop: [session, api]
+
+    - name: Validate nginx
+      listen: Reload nginx
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload the web server
+      listen: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded

@@ -27,6 +27,8 @@ The private relay supplies selected game and media observations to the [Hermes d
 
 Backup investigations and owner-approved snapshot retries use the [relay and worker guide](docs/hermes-relay.md#numbered-job-history-and-backup-retries).
 
+The native [Cobalt guest](docs/cobalt.md) uses the protected release manifest and preserves the public frontend and API authentication.
+
 ## Project Overview
 
 This project configures Proxmox hosts and existing guest software. It manages
