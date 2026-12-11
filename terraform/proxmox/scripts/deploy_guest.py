@@ -19,6 +19,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
+    "cobalt": ("cobalt-guests.yml", "cobalt_guests"),
     "gatus": ("gatus-guests.yml", "gatus_guests"),
     "librespeed": ("librespeed-guests.yml", "librespeed_guests"),
     "apt_cacher_ng": ("apt-cacher-ng-guests.yml", "apt_cacher_ng_guests"),

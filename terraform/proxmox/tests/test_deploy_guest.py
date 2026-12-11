@@ -113,6 +113,13 @@ class WorkflowTests(unittest.TestCase):
         groups = deploy.inventory(dict(p, vm_id=132), d)['all']['children']
         self.assertEqual(set(groups), {'spot_dashboard_guests'})
 
+    def test_cobalt_routes_only_to_its_guest_playbook(self):
+        _, profile, directory, calls, execute = self.harness(app='cobalt')
+        execute()
+        self.assertEqual(calls[-1][-1], 'cobalt-guests.yml')
+        groups = deploy.inventory(profile, directory)['all']['children']
+        self.assertEqual(set(groups), {'cobalt_guests'})
+
     def test_shlink_routes_only_to_its_guest_playbook(self):
         _, profile, directory, calls, execute = self.harness(app='shlink')
         execute()

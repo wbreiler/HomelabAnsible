@@ -223,6 +223,7 @@ Supported applications use their existing Ansible roles:
 
 | Profile `app` | Application | Guest entry point |
 |---|---|---|
+| `cobalt` | Native downloader API, session helper, and web frontend | `proxmox/cobalt-guests.yml` |
 | `gatus` (default) | Gatus, with pinned source and Go toolchain | `proxmox/gatus-guests.yml` |
 | `apt_cacher_ng` | Apt-Cacher NG, from signed OS repositories | `proxmox/apt-cacher-ng-guests.yml` |
 | `librespeed` | LibreSpeed LAN bandwidth test | `proxmox/librespeed-guests.yml` |
