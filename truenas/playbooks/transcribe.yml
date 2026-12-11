@@ -1,0 +1,60 @@
+---
+- name: Deploy the transcription worker on Erebus
+  hosts: truenas
+  gather_facts: false
+  vars:
+    transcribe_dir: /mnt/gaia/appdata/transcribe
+    transcribe_model: local:qwen3.5-4b-q4_k_m:022fe332359b
+  tasks:
+    - name: Validate deployment and private inference settings
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - magnitude_network_key is match('^[0-9a-f]{64}$')
+          - magnitude_proxy_hostname is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+          - transcribe_dir is match('^/mnt/[^/]+/appdata/transcribe$')
+      no_log: true
+
+    - name: Inspect existing application storage
+      ansible.builtin.stat:
+        path: '{{ transcribe_dir | dirname }}'
+      register: transcribe_parent
+
+    - name: Require existing application storage
+      ansible.builtin.assert:
+        that:
+          - transcribe_parent.stat.isdir | default(false)
+          - not transcribe_parent.stat.islnk
+
+    - name: Prepare private worker directories
+      ansible.builtin.file:
+        path: '{{ transcribe_dir }}/{{ item }}'
+        state: directory
+        owner: "{{ 'root' if item == 'code' else '568' }}"
+        mode: "{{ '0755' if item == 'code' else '0700' }}"
+      loop: ['', code, jobs, cache]
+
+    - name: Install the worker
+      ansible.builtin.copy:
+        src: '{{ playbook_dir | dirname }}/files/transcribe/worker.py'
+        dest: '{{ transcribe_dir }}/code/worker.py'
+        mode: '0644'
+
+    - name: Read only the transcription application
+      ansible.builtin.command:
+        argv: [midclt, call, app.query, '[["name","=","transcribe"]]', '{"extra":{"retrieve_config":true}}']
+      register: transcribe_app
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: Reconcile the transcription application
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/app.yml
+      vars:
+        truenas_entities_apps: '{{ transcribe_app.stdout | from_json }}'
+        desired_app:
+          name: transcribe
+          custom_app: true
+          state: RUNNING
+          custom_compose_config: "{{ lookup('template', '../files/transcribe/compose.yml.j2') | from_yaml }}"
+      no_log: true

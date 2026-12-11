@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+fallback=
+if [ "${1:-}" = --allow-openai ]; then
+    fallback=--allow-openai
+    shift
+fi
+if [ "$#" -ne 1 ] || [ ! -s "$1" ]; then
+    echo 'Usage: submit [--allow-openai] RECORDING' >&2
+    exit 2
+fi
+size=$(wc -c < "$1" | tr -d ' ')
+ssh -T -p 2747 -i "$HOME/.ssh/erebus.pub" -o StrictHostKeyChecking=yes -o ControlMaster=auto -o ControlPersist=12h root@10.10.10.7 \
+    docker exec -i ix-transcribe-worker-1 python /app/worker.py submit --bytes "$size" $fallback < "$1"

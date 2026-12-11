@@ -29,6 +29,8 @@ Magnitude runs as a private TrueNAS app on Erebus. It uses the NVIDIA GPU
 and reads existing GGUF files in place. Access it through the private HTTPS
 proxy or an SSH tunnel. See the [deployment and access guide](files/magnitude/SETUP.md).
 
+Upload long recordings to the [transcription worker](files/transcribe/README.md) for speaker labels, timestamps, and Magnitude notes. Jobs continue on Erebus after the Mac disconnects.
+
 ## Hermes Agent
 
 Ask Cairn about Minecraft joins, Plex incidents, restore evidence, and download requests. See [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics).

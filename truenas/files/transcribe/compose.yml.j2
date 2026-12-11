@@ -1,0 +1,27 @@
+services:
+  worker:
+    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+    command: ["uv", "run", "--script", "/app/worker.py"]
+    user: "568:568"
+    restart: unless-stopped
+    init: true
+    mem_limit: 6g
+    cpus: 4
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - "{{ transcribe_dir }}/code:/app:ro"
+      - "{{ transcribe_dir }}/jobs:/jobs"
+      - "{{ transcribe_dir }}/cache:/cache"
+    environment:
+      HOME: /cache
+      UV_CACHE_DIR: /cache/uv
+      HF_HOME: /cache/hf
+      HF_HUB_DISABLE_XET: "1"
+      OMP_NUM_THREADS: "4"
+      MAGNITUDE_URL: "https://{{ magnitude_proxy_hostname }}/inference/v1"
+      MAGNITUDE_API_KEY: "{{ magnitude_network_key }}"
+      MAGNITUDE_MODEL: "{{ transcribe_model }}"
+      OPENAI_API_KEY: {{ transcribe_openai_key | default('') | to_json }}
+    labels:
+      org.homelab.transcribe.revision: "{{ lookup('file', '../files/transcribe/worker.py') | hash('sha256') }}"
