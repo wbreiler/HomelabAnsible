@@ -63,6 +63,14 @@ class HomelabMap(unittest.IsolatedAsyncioTestCase):
         self.assertIn("system/1/a/101", places)
         self.assertIn("system/3/storage/0", places)
 
+    async def test_denied_integration_returns_no_source_data(self):
+        self.ctx.resolve_integration.side_effect = AdapterError("Private detail", code="forbidden")
+        result = await ADAPTER.fetch("map", {}, {"sources": [1]}, self.ctx)
+        self.ctx.resolve_integration.assert_awaited_once_with(1)
+        self.pve.fetch.assert_not_awaited()
+        self.assertNotIn("Private detail", str(result.meta))
+        self.assertEqual(result.meta["topology"]["places"][-1]["detail"], "Unavailable")
+
     async def test_duplicate_sources_are_collected_once(self):
         result = await ADAPTER.fetch("map", {}, {"sources": [1, 1]}, self.ctx)
         self.ctx.resolve_integration.assert_awaited_once_with(1)

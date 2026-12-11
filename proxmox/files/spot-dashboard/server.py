@@ -195,17 +195,26 @@ def read_gpu(destination):
         return None
 
 
+PUBLIC_FIELDS = {
+    "/status": ("demo", "nodes", "guests"),
+    "/status/pbs": ("demo", "storage", "active_backups", "configured"),
+    "/status/truenas": ("demo", "storage", "configured"),
+    "/status/gpu": ("demo", "devices", "configured"),
+}
+
+
 class Dashboard(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/":
             self.send_content(200, "text/html; charset=utf-8", self.server.page)
-        elif path in self.server.status:
+        elif path in PUBLIC_FIELDS and path in self.server.status:
             data = self.server.status[path]()
             if data is None:
                 self.send_content(503, "application/json", b'{"error":"Source unavailable"}')
             else:
-                self.send_content(200, "application/json", json.dumps(data).encode())
+                public = {key: data[key] for key in PUBLIC_FIELDS[path] if key in data}
+                self.send_content(200, "application/json", json.dumps(public).encode())
         else:
             self.send_error(404)
 

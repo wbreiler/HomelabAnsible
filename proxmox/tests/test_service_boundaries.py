@@ -53,6 +53,9 @@ class ServiceBoundaries(unittest.TestCase):
                       lookup=lambda kind, name: (role / 'files' / name).read_text())
         services = yaml.safe_load(render(**values))['services']
         self.assertNotIn('discord-preview', services)
+        self.assertNotIn('ports', services['zipline'])
+        for flag in ('FEATURES_USER_REGISTRATION', 'FEATURES_OAUTH_REGISTRATION', 'INVITES_ENABLED'):
+            self.assertEqual(services['zipline']['environment'][flag], 'false')
         self.assertFalse(any('/srv/zipline-media' in str(mount) for mount in services['zipline']['volumes']))
         services = yaml.safe_load(render(**values, zipline_clips_export='nas:/clips/Shared',
                                          zipline_clips_snapshot_exports={'v1': 'nas:/clips/.zfs/snapshot/v1/Shared'}))['services']

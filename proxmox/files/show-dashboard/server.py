@@ -112,7 +112,8 @@ class Dashboard(BaseHTTPRequestHandler):
             content_type = "text/html; charset=utf-8"
         elif self.path == "/status":
             now = datetime.now(self.server.zone)
-            data = self.server.snapshot(now)
+            snapshot = self.server.snapshot(now)
+            data = {key: snapshot[key] for key in ("weather", "moon", "agenda", "demo")}
             content = json.dumps({**data, "timezone": self.server.zone.key}).encode()
             content_type = "application/json"
         else:

@@ -1,13 +1,24 @@
 import argparse
 import os
 import subprocess
+import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from server import GPU_QUERY, TrueNAS, configure_sources, read_gpu, read_pbs, summarize_pbs, summarize_truenas
+from server import Dashboard, GPU_QUERY, TrueNAS, configure_sources, read_gpu, read_pbs, summarize_pbs, summarize_truenas
 
 
 class StorageStatusTests(unittest.TestCase):
+    def test_status_only_returns_display_fields(self):
+        sources = configure_sources(argparse.Namespace(demo=True), argparse.ArgumentParser())
+        for path, source in sources.items():
+            with self.subTest(path=path):
+                data = source()
+                handler = Mock(path=path)
+                handler.server.status = {path: lambda: {**data, "token": "private"}}
+                Dashboard.do_GET(handler)
+                self.assertEqual(json.loads(handler.send_content.call_args.args[2]), data)
+
     def test_pbs_distinguishes_failed_and_unknown_datastores(self):
         result = summarize_pbs([
             {"store": "ready", "used": 25, "total": 100},

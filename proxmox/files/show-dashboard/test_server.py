@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import datetime
 from importlib.util import find_spec
@@ -6,10 +7,18 @@ from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from live import icloud_events
-from server import HomeAssistant, agenda
+from server import Dashboard, HomeAssistant, agenda
 
 
 class DashboardTests(unittest.TestCase):
+    def test_status_only_returns_display_fields(self):
+        data = dict(weather=None, moon=None, agenda=None, demo=False)
+        handler = Mock(path="/status")
+        handler.server.zone = ZoneInfo("UTC")
+        handler.server.snapshot.return_value = {**data, "token": "private"}
+        Dashboard.do_GET(handler)
+        self.assertEqual(json.loads(handler.wfile.write.call_args.args[0]), {**data, "timezone": "UTC"})
+
     @unittest.skipUnless(find_spec("caldav"), "requires python3-caldav")
     def test_icloud_reads_the_selected_calendar_and_formats_events(self):
         from icalendar import Calendar

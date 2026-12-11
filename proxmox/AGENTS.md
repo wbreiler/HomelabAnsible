@@ -162,11 +162,11 @@ namespace in the ignored Terraform deployment instead.
 
 ## Development Conventions
 
-The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens. It reads TrueNAS and NVIDIA GPU status with fixed commands over SSH. Keep credentials on the LAN service host.
+The standalone [Echo Spot dashboard](files/spot-dashboard/README.md) reads PVE and PBS with audit tokens. It reads TrueNAS and NVIDIA GPU status with fixed commands over SSH. Keep credentials on the LAN service host. Keep the status field allowlist in sync with the display.
 The PVE panel lists offline nodes first and names a single offline node in the status line.
 Keep the four-panel rotation at 10 seconds per panel.
 
-The [Echo Show desk dashboard](files/show-dashboard/README.md) can read iCloud directly from an existing Debian guest. Keep calendar credentials server-side and require private authenticated access for the agenda.
+The [Echo Show desk dashboard](files/show-dashboard/README.md) can read iCloud directly from an existing Debian guest. Keep calendar credentials server-side and require private authenticated access for the agenda. Keep the status field allowlist in sync with the display.
 
 * **Secrets Management**: NEVER commit sensitive files. Use the provided `.example` files as templates.
 * **Idempotency**: Ensure all tasks are idempotent. The playbook should be safely runnable multiple times.
@@ -658,7 +658,8 @@ Use `../terraform/README.md` for provisioning and media management.
 * The fallback is Prometheus, VMID 126. Confirm live and configured ID usage.
 * Keep the application on its private Docker bridge and verify its owner before starting guest ingress.
   Keep the setup route blocked on guest ingress. Registration and
-  invitations are disabled. Preserve `/var/lib/zipline` and `/opt/zipline`.
+  invitations are disabled. Keep the shared password and TOTP limit in guest nginx.
+  Preserve `/var/lib/zipline` and `/opt/zipline`.
 * Optional `zipline_manage_proxy` manages an isolated NPM configuration and
   requires the `homelab-zipline` certificate first. See `docs/zipline.md`.
 * The Mac client and Automator action are under `files/zipline/`.

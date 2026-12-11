@@ -31,6 +31,13 @@ file. A password that passes Zipline's first MFA step suffices for this check.
 Subsequent runs verify the saved account ID and database role. Back up
 `/opt/zipline/verified-owner` with the database. A mismatch requires review of
 the restored database and account before enabling ingress.
+
+Guest nginx limits password and TOTP requests to 10 per minute per connecting
+address. It permits five excess requests immediately and returns HTTP 429
+above that burst. Clients behind the same reverse proxy share the limit.
+File transfers do not consume this allowance. Run the local ingress test in
+[the test guide](../tests/README.md) before changing the policy.
+
 Use the dashboard to upload videos and other files up to 512 MiB each.
 For files over 25 MiB, the dashboard sends 25 MiB chunks through the proxy.
 The proxy limits each request to 26 MiB, including multipart overhead.

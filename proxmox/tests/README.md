@@ -33,6 +33,10 @@ for this guard test. They no longer reconcile jobs or download test images.
 ```sh
 python3 tests/test_iptag.py
 python3 tests/test_zipline_client.py
+python3 tests/test_zipline_bootstrap.py
+python3 tests/test_zipline_ingress.py
+python3 -B -m unittest discover -s files/spot-dashboard
+python3 -B -m unittest discover -s files/show-dashboard
 python3 tests/test_service_boundaries.py
 python3 tests/test_logging_ingress.py
 python3 tests/test_lxc_auto_update.py
@@ -46,7 +50,10 @@ python3 tests/test_app_observer.py
 ```
 
 These cover IP-tag parsing/filtering, the local upload client, and application
-filesystem/credential boundaries. The boundary fixtures use PyYAML from the
+filesystem/credential boundaries. The ingress test needs nginx on PATH.
+It uses loopback and a temporary Unix socket to check setup denial, login
+throttling, and normal file requests. The dashboard tests inject a synthetic
+token into status data and check the fields returned to the browser. The boundary fixtures use PyYAML from the
 Ansible environment and run without application code, downloads, or live hosts.
 The logging fixtures also use Jinja2 to check the explicit source policy,
 listener addresses, permitted ingress routes, and isolated retention ports.
