@@ -10,6 +10,7 @@ ProtectSystem=strict
 ProtectHome=yes
 WorkingDirectory=/opt/cobalt/{{ item }}-{{ cobalt_archives[item] }}
 {% if item == 'api' %}
+Environment=NODE_ENV=production LOG_LEVEL=silent
 EnvironmentFile=/etc/cobalt.env
 {% set runtime = '/opt/cobalt/api-runtime-' + cobalt_archives['api-runtime'] %}
 Environment=LD_LIBRARY_PATH={{ runtime }}/usr/lib

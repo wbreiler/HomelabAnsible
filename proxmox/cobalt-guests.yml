@@ -109,6 +109,26 @@
       retries: 15
       delay: 2
 
+    - name: Verify the pinned fork and authentication before cutover
+      ansible.builtin.assert:
+        that:
+          - cobalt_status.results[1].json.git.remote == 'zImPatrick/cobalt'
+          - cobalt_status.results[1].json.git.commit == 'b560379b4991b8cd7ff7f17f324a19a7cc207239'
+          - cobalt_status.results[1].json.cobalt.version == '11.8'
+          - cobalt_status.results[1].json.cobalt.turnstileSitekey | default('') | length > 0
+
+    - name: Check that anonymous requests cannot download
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9000/
+        method: POST
+        headers:
+          Accept: application/json
+        body_format: json
+        body: {}
+        status_code: [400, 401, 403]
+      register: cobalt_anonymous
+      failed_when: cobalt_anonymous.json.error.code | default('') != 'error.api.auth.jwt.missing'
+
   handlers:
     - name: Restart native services
       ansible.builtin.systemd_service:

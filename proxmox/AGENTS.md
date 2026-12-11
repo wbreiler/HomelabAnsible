@@ -27,7 +27,10 @@ The private relay supplies selected game and media observations to the [Hermes d
 
 Backup investigations and owner-approved snapshot retries use the [relay and worker guide](docs/hermes-relay.md#numbered-job-history-and-backup-retries).
 
-The native [Cobalt guest](docs/cobalt.md) uses the protected release manifest and preserves the public frontend and API authentication.
+The native [Cobalt guest](docs/cobalt.md) targets zImPatrick/cobalt.
+Keep the source checksum, revision, compatibility patch, and smoke test together.
+Use the private release manifest. Preserve Turnstile and the loopback helper.
+Keep the Erebus deployment available until a protected download passes.
 
 ## Project Overview
 

@@ -1,0 +1,37 @@
+diff --git a/api/src/processing/helpers/youtube-session.js b/api/src/processing/helpers/youtube-session.js
+index b6ec526..c9aa17f 100644
+--- a/api/src/processing/helpers/youtube-session.js
++++ b/api/src/processing/helpers/youtube-session.js
+@@ -46 +46 @@ const loadSession = async () => {
+-        { method: 'POST', dispatcher: defaultAgent }
++        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', dispatcher: defaultAgent }
+diff --git a/api/src/processing/services/youtube.js b/api/src/processing/services/youtube.js
+index a0f90aa..f842e68 100644
+--- a/api/src/processing/services/youtube.js
++++ b/api/src/processing/services/youtube.js
+@@ -315,17 +315 @@ export default async function (o) {
+-    let useSession =
+-        env.ytSessionServer && (
+-            (
+-                !useHLS
+-                && innertubeClient === "IOS"
+-                && (
+-                    (quality > 1080 && o.codec !== "h264")
+-                    || (quality > 1080 && o.codec !== "vp9")
+-                )
+-            )
+-        );
+-
+-    // we can get subtitles reliably only from the iOS client
+-    // if (o.subtitleLang) {
+-    //     innertubeClient = "IOS";
+-    //     useSession = false;
+-    // }
++    const useSession = env.ytSessionServer && !useHLS && innertubeClient === "IOS" && !o.subtitleLang;
+diff --git a/web/src/lib/libav.ts b/web/src/lib/libav.ts
+index 6c15402..7c65abb 100644
+--- a/web/src/lib/libav.ts
++++ b/web/src/lib/libav.ts
+@@ -35 +35 @@ export default class LibAVWrapper {
+-                base: '/_libav'
++                base: '/_libav-v2'

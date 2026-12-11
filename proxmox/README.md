@@ -1410,6 +1410,11 @@ The Ansible entry point can also use the private inventory in
 web interface, worker scripts, and ping/download endpoints after installation.
 It starts nginx and PHP FPM automatically after a guest reboot.
 
+## Cobalt downloader
+
+Use the [native Cobalt guide](docs/cobalt.md) to stage the zImPatrick fork
+for a Debian LXC. Keep the original TrueNAS app available through acceptance.
+
 ## Shlink URL shortener
 
 `shlink-guests.yml` configures Shlink and its web client in a dedicated Debian

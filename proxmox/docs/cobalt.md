@@ -1,35 +1,60 @@
 # Native Cobalt guest
 
-Use an unprivileged x86-64 Debian 13 LXC. Terraform provisions the guest
-with `app: cobalt`. The [Cobalt guest playbook](../cobalt-guests.yml) runs
-the API and session helper under separate systemd dynamic users. Nginx
-serves the existing web build on port 9001. The API listens on port 9000.
-The session helper binds to loopback on port 4416.
+The PVE release uses [zImPatrick/cobalt 11.8](https://github.com/zImPatrick/cobalt/tree/b560379b4991b8cd7ff7f17f324a19a7cc207239).
+The [Erebus deployment](../../truenas/files/cobalt/SETUP.md) uses imputnet 11.7.1.
+Keep both releases separate. Staging does not change ingress or deploy a guest.
 
-## Prepare the private release
+Terraform provisions an unprivileged x86-64 Debian 13 LXC with `app: cobalt`.
+The [guest playbook](../cobalt-guests.yml) runs the API and helper under
+separate systemd dynamic users. Nginx serves the web build on port 9001.
+The API uses port 9000. The helper listens on loopback port 4416.
+The API uses production mode and disables Pino logs. The helper discards output.
 
-For the first migration, preserve the tested [Erebus build](../../truenas/files/cobalt/SETUP.md).
-From the running deployment, export these gzip tar archives. Each archive
-must contain the contents of the source directory at its root.
+## Build the PVE release
 
-| Archive | Source |
-| --- | --- |
-| api.tgz | The API container's `/app`, including hidden files, native modules and FFmpeg |
-| web.tgz | The web container's `/usr/share/nginx/html` |
-| session.tgz | The session helper's `/app`, including native canvas libraries |
-| api-runtime.tgz | The API image's `usr/local/bin/node`, `usr/lib/libstdc++.so.6`, and `usr/lib/libgcc_s.so.1`, with links dereferenced |
-| session-runtime.tgz | The session helper image's `usr/local/bin/node` |
+Use a Linux amd64 BuildKit builder. The guest needs no Docker runtime.
+The [Dockerfile](../files/cobalt/Dockerfile) verifies the source archive and
+pins the Node image. It supplies the Git metadata that version-info reads.
+The [patch](../files/cobalt/compat.patch) sends JSON to the session helper,
+selects the session client for ordinary non-HLS requests without subtitles,
+and preserves the browser cache fix at `/_libav-v2`. The fork includes the HLS
+MIME fix. Keep the [Nginx mapping](../../truenas/files/cobalt/nginx.conf).
 
-Record the source image IDs and SHA-256 digest of each archive. Store a private
-application variables file with `cobalt_archive_dir`, `cobalt_archives` (archive
-basename without `.tgz` mapped to its digest), and `cobalt_env_file`.
-Use absolute controller paths. Pass this file through the profile's
-`app_vars_file`. Keep the environment file mode 0600. Copy the existing
-API address, allowed origin, authentication, and session-client settings.
-Set `YOUTUBE_SESSION_SERVER=http://127.0.0.1:4416/`. Keep Turnstile and
-JWT credentials in the private environment file.
+Run from the repository root. Set WEB_HOST to the public web hostname
+and WEB_DEFAULT_API to the HTTPS API origin with a trailing slash.
+Use a protected output directory outside the build context.
 
-Before switching the two existing proxy hosts, verify the helper, API,
-frontend assets, and authentication. Keep the existing public hostnames
-and TLS settings. Check a real download through the protected frontend
-before retiring the source. Restore both original upstreams if it fails.
+```sh
+umask 077
+docker buildx build --platform linux/amd64 \
+  --build-arg WEB_HOST="$WEB_HOST" --build-arg WEB_DEFAULT_API="$WEB_DEFAULT_API" \
+  --output "type=tar,dest=$OUT/pve.tar" proxmox/files/cobalt
+python3 proxmox/files/cobalt/stage.py "$BASE" "$OUT/pve.tar" "$OUT/release"
+```
+
+Set BASE to the original private staging directory. It must contain the
+original candidate.profile.json, app-vars.json, session.tgz and session-runtime.tgz.
+Keep the original protected API environment file at its absolute path.
+Preserve Turnstile, JWT, CORS, MWEB and `YOUTUBE_SESSION_SERVER=http://127.0.0.1:4416/`.
+The staging script verifies both helper hashes and creates a new release directory.
+It records five SHA-256 digests and points the new profile at that manifest.
+Use a fresh destination for each attempt. Preserve the tested archives for recovery.
+
+The [offline test](../files/cobalt/smoke.mjs) checks API and web metadata
+and anonymous rejection with dummy credentials. The build also runs FFmpeg.
+For upgrades, review the source, update the archive checksum and commit in
+the Dockerfile and guest assertion, then check the patch and version tests.
+
+## Deploy and verify
+
+1. Check the static address and live guest inventory. Use the new profile with the
+   [guest workflow](../../terraform/README.md#create-a-guest-and-install-its-application).
+   Review the creation-only preview before any apply.
+2. Check the API, frontend, helper and anonymous rejection. Repeat Ansible and require
+   `changed=0`. Confirm the browser loads LibAV modules as JavaScript.
+3. Record both proxy upstreams. Change only their addresses after approval.
+   Preserve TLS, hostnames and authentication.
+4. Complete Turnstile in a browser. Test YouTube video and audio, Reddit,
+   Instagram and X GIF processing. Decode the downloaded media with FFmpeg.
+5. If acceptance fails, restore both proxy upstreams to Erebus.
+   Keep the original deployment available until acceptance passes.
