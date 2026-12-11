@@ -75,6 +75,10 @@ edits to the appliance filesystem or database.
 
 ## Application and backup workflows
 
+Lidarr, spotDL, Pinchflat, Threadfin, and FastChannels are retired on Erebus.
+Their scoped playbooks remain for reference. Preserve the downloaded media,
+appdata, and the Tdarr YouTube library.
+
 - `playbooks/apps-startup.yml` owns the Apps boot recovery hook. Keep the
   legacy hook out of `truenas_initshutdown_scripts` to avoid conflicting writes.
   See [Apps after a power outage](README.md#apps-after-a-power-outage).

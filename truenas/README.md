@@ -318,6 +318,10 @@ to make it pass.
 
 ## Application guides
 
+Erebus retired Lidarr, spotDL, Pinchflat, Threadfin, and FastChannels on
+2026-12-11. Their guides below describe the former deployments. The music
+collections, YouTube archive, and appdata directories are retained.
+
 - [IDrive e2 cloud backups](files/cloud-backup/SETUP.md) — encrypted native backups,
   exclusions, consistent SQLite copies, a metadata-only media catalog, and
   restore validation. Media contents remain excluded.
