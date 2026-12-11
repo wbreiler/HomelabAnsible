@@ -104,3 +104,5 @@ under `transcribe/editor-state` on Erebus.
 ansible-playbook playbooks/transcript-editor.yml --check
 ansible-playbook playbooks/transcript-editor.yml -e truenas_allow_changes=true
 ```
+
+A confirmed overlapping voice can have its own passage at the same time as another speaker. Edit its words or name in that passage.

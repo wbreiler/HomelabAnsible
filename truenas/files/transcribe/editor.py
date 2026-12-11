@@ -32,8 +32,12 @@ def recording(name):
 def segments(job):
     final = job / "transcript.json"
     if final.is_file():
-        return json.loads(final.read_text())["segments"]
-    return [row for path in sorted(job.glob("local-*.json")) for row in json.loads(path.read_text())]
+        rows = json.loads(final.read_text())["segments"]
+    else:
+        rows = [row for path in sorted(job.glob("local-*.json")) for row in json.loads(path.read_text())]
+    with closing(database(job)) as db:
+        extra = db.execute("SELECT start, end, speaker, text FROM overlaps").fetchall()
+    return sorted(rows + [dict(row) for row in extra], key=lambda row: row["start"])
 
 
 def key(row):
@@ -45,6 +49,8 @@ def database(job):
     db = sqlite3.connect(STATE / (job.name + ".sqlite"), timeout=10)
     db.row_factory = sqlite3.Row
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS overlaps(start REAL, end REAL, speaker TEXT, text TEXT,
+                                            PRIMARY KEY(start, end, speaker));
         CREATE TABLE IF NOT EXISTS edits(id TEXT PRIMARY KEY, text TEXT, name TEXT, rev INTEGER);
         CREATE TABLE IF NOT EXISTS voices(id TEXT PRIMARY KEY, vector BLOB);
     """)

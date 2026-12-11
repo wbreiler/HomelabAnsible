@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +15,20 @@ SAMPLE = Path(sys.argv.pop()) if len(sys.argv) == 2 and not sys.argv[1].startswi
 
 
 class EditorTest(unittest.TestCase):
+    def test_overlap_survives_final_transcript(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(editor, "STATE", Path(directory)):
+            job = Path(directory) / "job-a"
+            job.mkdir()
+            original = dict(start=40.1, end=44.2, speaker="A", text="original")
+            (job / "local-00001.json").write_text(json.dumps([original]))
+            with closing(editor.database(job)) as db, db:
+                db.execute("INSERT INTO overlaps VALUES (40,45,'Overlapping voice','')")
+            partial = editor.segments(job)
+            (job / "transcript.json").write_text(json.dumps({"segments": [original]}))
+            self.assertEqual(partial, editor.segments(job))
+            self.assertEqual(partial[1], original)
+            self.assertEqual(len(partial), 2)
+
     def test_learning_and_correction(self):
         vectors = {"a": np.array([1., 0]), "b": np.array([.99, .01]), "c": np.array([0., 1.])}
         self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Alice"}}), {"b": "Alice"})
