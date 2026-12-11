@@ -2,6 +2,7 @@
 spotdl_config_path: /mnt/tank/appdata/spotdl
 spotdl_music_path: /mnt/tank/media/spotdl
 spotdl_bind_address: 192.0.2.10
+spotdl_proxy_address: 192.0.2.11  # Replace with the private HTTPS proxy peer.
 spotdl_uid: 1000
 spotdl_gid: 1000
 spotdl_timezone: Etc/UTC

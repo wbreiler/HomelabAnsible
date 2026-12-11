@@ -88,7 +88,7 @@ edits to the appliance filesystem or database.
   Keep local inference behind the shared GPU queue. Verify a real completion before changing clients. See the
   [Magnitude guide](files/magnitude/SETUP.md).
 - `playbooks/transcribe.yml` owns the CUDA Whisper worker. Preserve per-job consent for OpenAI audio uploads and the private queue. See the [worker guide](files/transcribe/README.md).
-- `playbooks/transcript-editor.yml` owns the private HTTPS editor and paired upload queue. Keep proxy and login checks, read-only source recordings in the editor, and job-scoped edits and voice examples. Generate OpenAI summaries only on request from the saved transcript. Its GPU dashboard reads the unprivileged sampler’s metrics snapshot. Keep model credentials and chat storage out of the editor’s telemetry mount.
+- `playbooks/transcript-editor.yml` owns the private HTTPS editor and paired upload queue. Preserve proxy and login throttling, decoded audio limits, queue quotas, and the rolling cloud budget. Keep source recordings read-only and edits scoped to their jobs. Generate OpenAI summaries only on request from the saved transcript. Its GPU dashboard reads the unprivileged sampler’s metrics snapshot. Keep model credentials and chat storage out of the editor’s telemetry mount.
 - Keep the four [on-demand diagnostics](files/hermes/SETUP.md#on-demand-diagnostics) separate from scheduled alerts.
 
 - The Hermes home-channel hook handles numbered job lookups and owner-only backup retry approvals. See the [job guide](files/hermes/SETUP.md#ask-about-a-job).
@@ -103,7 +103,8 @@ edits to the appliance filesystem or database.
   hook limited to the allowlisted Discord home channel and model tools disabled.
   Keep media service aliases aligned with the monitored app and HTTPS inventories.
   Test with simulated events before schedule changes.
-- Review spotDL's version-checked web launcher with each image update. Preserve
+- Keep spotDL behind the private proxy and authenticate all queue and session routes.
+  Review its version-checked web launcher with each image update. Preserve
   the server-controlled download directory and verify a real download.
 - `playbooks/cloud-backup.yml` configures native encrypted backup tasks and
   preparation scripts. The sequential runner owns the nightly cron schedule.
@@ -116,6 +117,8 @@ edits to the appliance filesystem or database.
   fixed private dashboard address. Preserve the local DNS forwarding path and
   network reservations. See `files/lancache/SETUP.md` before any network change.
 - FastChannels requires `fastchannels_public_base_url` with an HTTPS origin.
+  Authenticate management routes and restrict playback exceptions to the configured
+  media clients. The HTTPS proxy must overwrite the client address header.
   Threadfin uses the canonical playlist/XMLTV links. Proxy/DNS ownership remains
   in `../proxmox/docs/local-services.md`. TrueNAS API proxy upstreams require TLS.
 

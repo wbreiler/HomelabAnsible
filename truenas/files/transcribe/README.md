@@ -74,7 +74,12 @@ on the RTX 5050. Speaker identification uses the CPU. Run the apply command agai
 
 Open the configured private HTTPS address and sign in as `editor` with the
 editor password. Browser uploads and transcription run independently of SSH.
-The browser accepts recordings up to 100 MiB.
+Each browser recording can contain up to two hours of audio and 100 MiB of compressed input.
+Studio checks the decoded audio before accepting the upload. It admits one upload at a time.
+The pending queue includes paused browser jobs and allows eight jobs and 256 MiB of source files.
+Browser comparisons reserve up to 240 minutes of OpenAI transcription in each rolling 24-hour window.
+Each uncached request reserves its duration rounded up to a minute, including retries.
+The worker resumes waiting jobs when budget becomes available. SSH submissions keep their existing policy.
 
 1. Choose an audio file. Select **Transcribe locally + with OpenAI** to authorize both jobs.
 2. Open **Edit passages** to correct speaker names and text. Use a timestamp to hear the original audio.
@@ -82,7 +87,7 @@ The browser accepts recordings up to 100 MiB.
 4. Choose **Use local section** or **Use OpenAI section**. To merge, check individual passages in either column and select **Combine checked passages**. Edit the draft and select **Save section**.
 5. Use **Export final transcript** to download the saved choices. Sections without a saved choice use available local passages. Export after both jobs finish for complete source coverage.
 
-Open **Summary** after the local transcript finishes. Select **Generate summary** to send the saved text to OpenAI GPT-5.4 mini. The summary uses the same section choices as the final export. Studio keeps the result with the recording. After an edit, select **Update summary** to include it. Opening the tab is free.
+Open **Summary** after the local transcript finishes. Select **Generate summary** to send the saved text to OpenAI GPT-5.4 mini. The summary uses the same section choices as the final export. Studio displays a matching transcript excerpt beside each generated claim. Review each excerpt before relying on a decision or named owner. Studio keeps the result with the recording. After an edit, select **Update summary** to include it. Opening the tab is free.
 
 For a paused recording, select **Resume transcription** beside its status. Both paused passes continue from their saved checkpoints.
 
@@ -106,7 +111,7 @@ to the reverse proxy's actual source IP. Set `editor_openai_key_file` and
 `editor_password_file` to protected controller files. The playbook mounts the
 key into the comparison and editor services and the password into the editor service.
 Configure the private HTTPS listener using the [proxy guide](../../../proxmox/docs/local-services.md).
-The editor accepts authenticated requests from that proxy. It reads the
+The editor accepts authenticated requests from that proxy. The proxy must overwrite `X-Real-IP` with its TCP peer address. Ten failed password attempts per client or 60 across clients trigger a 60-second rolling limit. Initial browser password challenges do not consume attempts. It reads the
 worker's recordings and cached speaker model. It stores edits and embeddings
 under `transcribe/editor-state` on Erebus.
 

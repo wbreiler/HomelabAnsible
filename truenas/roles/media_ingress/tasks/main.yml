@@ -1,0 +1,64 @@
+---
+- name: Validate ingress peer and listener addresses
+  ansible.builtin.assert:
+    that:
+      - item is match('^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)')
+      - item is match('^([0-9]{1,3}\.){3}[0-9]{1,3}\Z')
+      - item.split('.') | map('int') | max <= 255
+  loop:
+    - "{{ media_ingress_proxy }}"
+    - "{{ media_ingress_bind }}"
+
+- name: Require a SHA-512 crypt password verifier
+  ansible.builtin.assert:
+    that:
+      - media_ingress_hash is match('^\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}\Z')
+  no_log: true
+
+- name: Create private ingress directory
+  ansible.builtin.file:
+    path: "{{ media_ingress_dir }}"
+    state: directory
+    owner: root
+    group: "101"
+    mode: "0750"
+
+- name: Install operator password verifier
+  ansible.builtin.copy:
+    content: "operator:{{ media_ingress_hash }}\n"
+    dest: "{{ media_ingress_dir }}/htpasswd"
+    owner: root
+    group: "101"
+    mode: "0640"
+  diff: false
+  no_log: true
+
+- name: Install private media ingress configuration
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ media_ingress_dir }}/nginx.conf"
+    owner: root
+    group: "101"
+    mode: "0640"
+
+- name: Define the only published media app listener
+  ansible.builtin.set_fact:
+    media_ingress_service:
+      image: nginx:1.30.7-alpine@sha256:bef154735288bc38d99fac41ae63730684bcc661503673a04a0f9bc526ba8598
+      user: "101:101"
+      entrypoint: [nginx]
+      command: [-c, /ingress/nginx.conf, -g, "daemon off;"]
+      restart: unless-stopped
+      read_only: true
+      cap_drop: [ALL]
+      security_opt: [no-new-privileges:true]
+      tmpfs:
+        - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+        - /var/cache/nginx:rw,noexec,nosuid,size=16m,mode=1777
+      depends_on: ["{{ media_ingress_app }}"]
+      volumes:
+        - "{{ media_ingress_dir }}:/ingress:ro"
+      ports:
+        - "{{ media_ingress_bind }}:{{ media_ingress_port }}:8080"
+      labels:
+        org.homelab.ingress.config: "{{ lookup('template', 'nginx.conf.j2') | hash('sha256') }}"

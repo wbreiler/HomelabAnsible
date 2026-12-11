@@ -1,5 +1,9 @@
 """Run inside the editor environment. Optional argument: public two-speaker WAV."""
+import io
 import json
+import os
+import wave
+from collections import deque
 import sys
 import tempfile
 import time
@@ -10,11 +14,113 @@ from unittest.mock import patch
 
 import numpy as np
 import editor
+import browser_audio
+import compare
 
 SAMPLE = Path(sys.argv.pop()) if len(sys.argv) == 2 and not sys.argv[1].startswith("-") else None
 
 
 class EditorTest(unittest.TestCase):
+    def test_shared_login_budget_expires_and_ignores_forwarded_addresses(self):
+        client = editor.app.test_client()
+        with patch.object(editor, "ORIGIN", "https://localhost"), patch.dict(os.environ, EDITOR_PROXY="127.0.0.1"), \
+                patch.object(editor, "failed_logins", deque()), patch.object(Path, "read_bytes", return_value=b"test-only"), \
+                patch.object(editor.time, "monotonic", return_value=100) as clock:
+            for _ in range(12):
+                self.assertEqual(client.get("/", headers={"X-Real-IP": "192.0.2.1"}).status_code, 401)
+            for n in range(10):
+                response = client.get("/", auth=("editor", "wrong"), headers={"X-Real-IP": "192.0.2.1", "X-Forwarded-For": str(n)})
+                self.assertEqual(response.status_code, 401)
+            response = client.get("/", auth=("editor", "test-only"), headers={"X-Real-IP": "192.0.2.1"})
+            self.assertEqual(response.status_code, 429)
+            self.assertGreater(int(response.headers["Retry-After"]), 0)
+            self.assertEqual(client.get("/", auth=("editor", "test-only")).status_code, 403)
+            with client.get("/", auth=("editor", "test-only"), headers={"X-Real-IP": "192.0.2.2"}) as fresh:
+                self.assertEqual(fresh.status_code, 200)
+            for peer in range(2, 7):
+                for _ in range(10):
+                    self.assertEqual(client.get("/", auth=("editor", "wrong"), headers={"X-Real-IP": f"192.0.2.{peer}"}).status_code, 401)
+            self.assertEqual(client.get("/", auth=("editor", "wrong"), headers={"X-Real-IP": "192.0.2.99"}).status_code, 429)
+            clock.return_value = 161
+            with client.get("/", auth=("editor", "test-only"), headers={"X-Real-IP": "192.0.2.1"}) as response:
+                self.assertEqual(response.status_code, 200)
+
+    def test_audio_admission_and_shared_worker_limit(self):
+        out = io.BytesIO()
+        with wave.open(out, "wb") as wav:
+            wav.setparams((1, 2, 8000, 0, "NONE", ""))
+            wav.writeframes(b"\x00\x00" * 8000)
+        data = out.getvalue()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox, jobs = root / "inbox", root / "jobs"
+            inbox.mkdir()
+            jobs.mkdir()
+            with patch.object(editor, "INBOX", inbox), patch.object(editor, "JOBS", jobs):
+                client = editor.app.test_client()
+                def submit():
+                    return client.post("/upload?providers=local,openai&title=one", data=data,
+                                       content_type="application/octet-stream", headers={"Origin": "http://localhost"})
+                receipt = submit()
+                self.assertEqual(receipt.status_code, 202)
+                audio = inbox / receipt.json["id"] / "audio"
+                self.assertEqual(len(browser_audio.read_audio(audio, collect=True)), 16000)
+                with patch.object(browser_audio, "MAX_QUEUE_BYTES", 2 * len(data) - 1):
+                    self.assertEqual(submit().status_code, 429)
+                    job = jobs / audio.parent.name
+                    job.mkdir()
+                    (job / "local-web-ready").touch()
+                    audio.rename(job / "audio")
+                    (audio.parent / "ready").unlink()
+                    self.assertEqual(submit().status_code, 429)
+                    (job / "local-web-ready").rename(job / "local-web-ready.paused")
+                    self.assertEqual(submit().status_code, 429)
+                    (job / "local-web-ready.paused").unlink()
+                    companion = jobs / ("job-openai-" + job.name.removeprefix("job-"))
+                    companion.mkdir()
+                    (companion / "cloud-ready.paused").touch()
+                    self.assertEqual(submit().status_code, 429)
+                with patch.object(browser_audio, "MAX_RECORDING_MINUTES", 0.01):
+                    self.assertEqual(submit().status_code, 413)
+                    with self.assertRaises(browser_audio.AudioTooLong):
+                        browser_audio.read_audio(job / "audio", collect=True)
+                self.assertEqual(len(list(inbox.iterdir())), 1)
+
+    def test_budget_survives_reopen_and_charges_retries(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(browser_audio, "MAX_PAID_MINUTES", 2), \
+                patch.object(browser_audio.time, "time", return_value=10) as clock:
+            path = Path(directory) / "budget.sqlite"
+            for _ in range(2):
+                browser_audio.reserve_cloud_minutes(path, 1)
+            with self.assertRaises(browser_audio.BudgetExceeded) as exc:
+                browser_audio.reserve_cloud_minutes(path, 1)
+            self.assertEqual(exc.exception.retry_at, 86410)
+            clock.return_value = exc.exception.retry_at
+            browser_audio.reserve_cloud_minutes(path, 1)
+
+    def test_cloud_reserves_before_request_and_keeps_completed_parts_free(self):
+        with tempfile.TemporaryDirectory() as directory:
+            job = Path(directory)
+            (job / "comparison.json").write_text('{"references":[]}')
+            (job / "audio").write_bytes(compare.wav(np.zeros(16000, dtype=np.float32)))
+            budget = job / "budget.sqlite"
+            with patch.object(browser_audio, "MAX_PAID_MINUTES", 1), patch.object(compare, "request", return_value=[]) as provider:
+                compare.compare(job, object(), browser_budget=budget)
+                compare.compare(job, object(), browser_budget=budget)
+                (job / "comparison-0001.json").unlink()
+                with self.assertRaises(browser_audio.BudgetExceeded):
+                    compare.compare(job, object(), browser_budget=budget)
+                self.assertEqual(provider.call_count, 1)
+
+    def test_summary_demands_matching_source_for_every_claim(self):
+        source = "[00:00:01] Ana: We meet Thursday."
+        def result(quote):
+            return json.dumps({"points": [{"claim": "Meeting on Thursday.", "quote": quote}]})
+        self.assertIn("We meet Thursday.", editor.cited_summary(result("We meet Thursday."), source))
+        for bad in ("", "We meet Monday."):
+            with self.assertRaises(ValueError):
+                editor.cited_summary(result(bad), source)
+
     def test_resume_requests_only_paused_passes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -6,3 +6,7 @@ vault_plex_claim_token: replace-with-a-current-or-new-claim-token
 # Passwords cannot be recovered from TrueNAS discovery. Define them here only
 # if password reconciliation is explicitly enabled.
 vault_truenas_user_passwords: {}
+
+# Generate separate operator verifiers with an interactive openssl passwd -6 prompt.
+# vault_fastchannels_operator_hash: 'set-in-local-vault'
+# vault_spotdl_operator_hash: 'set-in-local-vault'

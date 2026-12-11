@@ -52,6 +52,17 @@
         owner: "{{ spotdl_uid }}"
         group: "{{ spotdl_gid }}"
         mode: '0644'
+    - name: Install authenticated private ingress
+      ansible.builtin.include_role:
+        name: media_ingress
+      vars:
+        media_ingress_app: spotdl
+        media_ingress_port: 8800
+        media_ingress_bind: "{{ spotdl_bind_address }}"
+        media_ingress_proxy: "{{ spotdl_proxy_address }}"
+        media_ingress_hash: "{{ vault_spotdl_operator_hash }}"
+        media_ingress_dir: "{{ spotdl_config_path }}-ingress"
+
     - name: Read current spotDL application configuration
       ansible.builtin.raw: >-
         midclt call app.query '[["name","=","spotdl"]]'
@@ -71,6 +82,7 @@
           state: RUNNING
           custom_compose_config:
             services:
+              ingress: "{{ media_ingress_service }}"
               spotdl:
                 image: "{{ spotdl_image }}"
                 restart: unless-stopped
@@ -94,8 +106,7 @@
                 environment:
                   TZ: "{{ spotdl_timezone | default('Etc/UTC') }}"
                   PYTHONPATH: /opt/spotdl/yt-dlp
-                ports:
-                  - "{{ spotdl_bind_address }}:8800:8800"
+                ports: []
                 volumes:
                   - "{{ spotdl_config_path }}/yt-dlp-{{ spotdl_ytdlp_version }}:/opt/spotdl/yt-dlp:ro"
                   - "{{ spotdl_config_path }}/web_search.py:/opt/spotdl/web_search.py:ro"

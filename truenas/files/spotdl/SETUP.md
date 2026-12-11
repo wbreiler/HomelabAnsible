@@ -10,7 +10,9 @@ Run these commands from `truenas/`:
 
 1. Copy `files/spotdl/vars.yml.example` to the ignored
    `artifacts/spotdl-vars.yml`. Set the existing storage paths, UID/GID, and LAN
-   address. Pin the release image by its registry digest.
+   address. Set `spotdl_proxy_address` to the IPv4 peer address of the private HTTPS proxy. Pin the release image by its registry digest.
+   Route a private HTTPS hostname to the configured listener on port 8800. Preserve Host and Authorization. Overwrite `X-Real-IP` with the client address and disable proxy buffering for the event stream.
+   Generate a service-specific verifier at the interactive `openssl passwd -6` prompt. Save it as `vault_spotdl_operator_hash` in the encrypted host vault. Supply the normal vault credential to the playbook.
 2. Create a protected configuration backup with `playbooks/backup.yml`.
    Override `truenas_backup_local_path` and `truenas_backup_remote_path` with
    fresh dated paths.
@@ -22,14 +24,13 @@ Run these commands from `truenas/`:
    ```
 
 4. Repeat the deployment command. Require `changed=0`, a healthy container,
-   and an HTTP 200 response from `http://<LAN-address>:8800/`.
+   and an HTTPS 401 challenge before login. Check that a direct request to port 8800 from an ordinary LAN client returns 403.
 
 ## Use
 
-Open `http://<LAN-address>:8800/` and enter a Spotify track or playlist URL.
+Open the private HTTPS hostname and sign in as `operator`. Enter a Spotify track or playlist URL. Verify queue progress and one completed download.
 Downloads remain in the configured `spotdl_music_path`. Existing files are
-skipped by default. The app has no authentication, so use it only on a trusted
-LAN. Do not add a public port-forward.
+skipped by default. Only the ingress publishes port 8800. It accepts the configured proxy peer and requires operator authentication for all browser and API routes. Keep the proxy-to-app network private. The UI shares one operator identity and one queue. Give the password only to users trusted with every job.
 
 An HTTP health check proves the web server works. It does not prove downloads
 from Spotify or YouTube work. Those services can require account credentials

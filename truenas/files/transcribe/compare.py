@@ -10,8 +10,6 @@ import sys
 import wave
 from pathlib import Path
 
-import httpx2 as httpx
-from faster_whisper.audio import decode_audio
 from worker import RATE, save
 
 ENDPOINT = "https://api.openai.com/v1/audio/transcriptions"
@@ -38,10 +36,19 @@ def request(client, samples, refs):
     return response.json()["segments"]
 
 
-def compare(job, client):
+def compare(job, client, *, browser_budget=None):
     config = json.loads((job / "comparison.json").read_text())
-    audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
-    isolated = decode_audio(str(job / "isolated.wav"), sampling_rate=RATE) if (job / "isolated.wav").exists() else None
+    isolated = None
+    if browser_budget is None:
+        from faster_whisper.audio import decode_audio
+        if (job / "isolated.wav").exists():
+            isolated = decode_audio(str(job / "isolated.wav"), sampling_rate=RATE)
+        audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
+    else:
+        from browser_audio import read_audio, reserve_cloud_minutes
+        if config["references"] or (job / "isolated.wav").exists():
+            raise ValueError("Browser comparisons accept only the submitted recording")
+        audio = read_audio(job / "audio", collect=True)
     refs = []
     for ref in config["references"]:
         source = isolated if ref["isolated"] else audio
@@ -56,7 +63,10 @@ def compare(job, client):
         save(job / "status", f"OpenAI comparison: part {i} of {count}\n")
         cache = job / f"comparison-{i:04}.json"
         if not cache.exists():
-            save(cache, json.dumps(request(client, audio[start:start + RATE * 300], refs)))
+            chunk = audio[start:start + RATE * 300]
+            if browser_budget is not None:
+                reserve_cloud_minutes(browser_budget, len(chunk))
+            save(cache, json.dumps(request(client, chunk, refs)))
         for seg in json.loads(cache.read_text()):
             label = seg["speaker"]
             rows.append(dict(start=start / RATE + seg["start"], end=start / RATE + seg["end"],
@@ -75,6 +85,8 @@ def compare(job, client):
 
 
 def main():
+    import httpx2 as httpx
+
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument("job", type=Path)

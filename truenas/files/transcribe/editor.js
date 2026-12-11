@@ -30,6 +30,7 @@ function button(text, click, cls) {
 function stamp(seconds) { return new Date(Math.floor(seconds) * 1000).toISOString().slice(11,19); }
 async function api(url, opts) {
   const r = await fetch(url, opts);
+  if (!r.ok && url.startsWith("/upload") && r.headers.get("content-type")?.includes("application/json")) throw Error((await r.json()).error);
   if (!r.ok) throw Error(r.status === 409 ? "Another tab saved this passage. Cancel and reopen it to load the latest version." : "Request failed (" + r.status + ").");
   return r.json();
 }
@@ -167,7 +168,7 @@ function drawMode(){
     el("generateSummary").textContent=summary.text ? "Update summary" : "Generate summary";
     let status="Send the saved transcript to OpenAI to generate a summary.";
     if(!summary.ready) status="Available when the transcript is complete.";
-    if(summary.text) status=summary.current ? "Summary matches the saved transcript." : "The transcript has changed. Update the summary to include your edits.";
+    if(summary.text) status=summary.current ? "AI summary with excerpts from the saved transcript." : "Update the summary for the latest text and source excerpts.";
     el("summaryStatus").textContent=summary.pending ? "Generating summary…" : summary.error || status;
     el("summaryText").textContent=summary.text;
   }

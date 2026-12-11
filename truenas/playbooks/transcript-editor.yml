@@ -69,7 +69,7 @@
         src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
         dest: '{{ editor_dir }}/editor-code/{{ item }}'
         mode: '0644'
-      loop: [editor.py, editor.html, editor.js, gpu.html, gpu.js, parallel.py, compare.py, worker.py, whisper_gpu.py]
+      loop: [browser_audio.py, editor.py, editor.html, editor.js, gpu.html, gpu.js, parallel.py, compare.py, worker.py, whisper_gpu.py]
 
     - name: Inspect only the editor app
       ansible.builtin.command:

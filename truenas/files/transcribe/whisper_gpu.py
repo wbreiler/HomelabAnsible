@@ -40,7 +40,12 @@ def run(job):
     from worker import RATE, recognize, save
 
     save(job / "status", "Decoding audio\n")
-    rows = recognize(job, decode_audio(str(job / "audio"), sampling_rate=RATE))
+    if (job / "local-web-ready").exists():
+        from browser_audio import read_audio
+        audio = read_audio(job / "audio", collect=True)
+    else:
+        audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
+    rows = recognize(job, audio)
     if not rows:
         raise ValueError("No speech detected")
     save(job / "transcript.json", json.dumps(dict(provider="local", segments=rows), ensure_ascii=False))

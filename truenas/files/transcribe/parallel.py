@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx2 as httpx
 
+from browser_audio import BudgetExceeded
 from compare import compare
 from whisper_gpu import transcribe
 from worker import save
@@ -89,6 +90,8 @@ def cloud_queue():
     os.umask(0o077)
     while True:
         for marker in sorted(JOBS.glob("job-*/cloud-ready")):
+            if marker.stat().st_mtime > time.time():
+                continue
             job = marker.parent
             try:
                 with (job / ".comparison.lock").open("a") as lock:
@@ -96,7 +99,11 @@ def cloud_queue():
                     if not (job / "transcript.json").exists():
                         key = Path("/run/secrets/openai").read_text().strip()
                         with httpx.Client(headers={"Authorization": "Bearer " + key}, timeout=600, trust_env=False) as client:
-                            compare(job, client)
+                            compare(job, client, browser_budget=INBOX / "cloud-budget.sqlite")
+            except BudgetExceeded as exc:
+                save(job / "status", "Waiting for the daily browser transcription budget\n")
+                os.utime(marker, (exc.retry_at, exc.retry_at))
+                continue
             except Exception as exc:
                 reason = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
                 save(job / "status", f"OpenAI failed ({reason})\n")

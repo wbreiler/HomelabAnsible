@@ -336,11 +336,11 @@ to make it pass.
   Keep the TrueNAS deployment guard in place until an explicit redeployment.
 
 - [FastChannels](files/fastchannels/SETUP.md) — channel aggregator with dedicated
-  appdata and a required HTTPS public origin in local variables.
+  appdata, operator authentication, and scoped access for private playback clients.
 
 - [Threadfin](files/threadfin/SETUP.md) — FastChannels tuner bridge for Plex.
 
-- [spotDL](files/spotdl/SETUP.md) — scoped Spotify downloader with a LAN web interface.
+- [spotDL](files/spotdl/SETUP.md) — scoped Spotify downloader with an authenticated private HTTPS interface.
 
 - [Lidarr](files/lidarr/SETUP.md) — scoped music-library application deployment.
 

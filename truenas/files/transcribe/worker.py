@@ -140,7 +140,7 @@ def notes(lines):
             content = response.choices[0].message.content
             if not content or not content.strip():
                 raise ValueError("Magnitude returned empty notes")
-            yield content.strip()
+            yield "AI notes\n" + content.strip() + "\n\nTranscript excerpt\n" + "\n".join(batch)
             batch = []
         batch.append(line)
 
