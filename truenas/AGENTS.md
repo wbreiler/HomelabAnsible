@@ -75,6 +75,9 @@ edits to the appliance filesystem or database.
 
 ## Application and backup workflows
 
+Keep the original Cobalt deployment on Erebus during [PVE staging](../proxmox/docs/cobalt.md).
+The zImPatrick build belongs to the PVE guest only.
+
 Lidarr, spotDL, Pinchflat, Threadfin, and FastChannels are retired on Erebus.
 Their scoped playbooks remain for reference. Preserve the downloaded media,
 appdata, and the Tdarr YouTube library.

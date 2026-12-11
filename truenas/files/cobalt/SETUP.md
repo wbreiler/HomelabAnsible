@@ -1,5 +1,9 @@
 # Cobalt custom app
 
+This guide covers the original imputnet 11.7.1 deployment on Erebus.
+Use the [PVE guide](../../../proxmox/docs/cobalt.md) for the staged zImPatrick fork.
+Keep the original images and configuration for rollback.
+
 Deploys the upstream Cobalt API and a locally built static web app
 as one TrueNAS custom application. No datasets, host mounts, or GPU devices are
 required. The API copies video streams and converts audio; it has no supported
