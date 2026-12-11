@@ -40,9 +40,10 @@ notifications remain independent.
 
 Quorum requires at least three sites and exactly one primary. There is no
 primary election or failover. Preserve stale-vote handling and transition-only
-notifications. The relay listens on all IPv4 interfaces. Container loopback
-does not reach this host service, despite the current webhook template's
-loopback URL. Review and test that path before any new deployment.
+notifications. The relay derives site identity from a per-site Vault
+credential. Its local Kuma notification uses Docker's host gateway. Use the
+private setup tunnel before enabling remote access to a fresh Kuma database.
+See the [deployment guide](README.md) for both procedures.
 
 Setting the relay flag false stops and removes an existing relay unit.
 It is not a read-only disable flag. Docker socket monitoring remains off by

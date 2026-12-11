@@ -42,6 +42,26 @@
     group: root
     mode: "0755"
 
+- name: Inspect the current Kuma data mount before enabling remote access
+  community.docker.docker_container_info:
+    name: uptime-kuma
+  register: uptime_kuma_existing
+
+- name: Verify the configured owner against the same running database
+  ansible.builtin.command:
+    argv: [docker, exec, -i, uptime-kuma, node, -e, "{{ lookup('file', 'verify-owner.cjs') }}"]
+    stdin: "{{ {'username': uptime_kuma_admin_username, 'password': uptime_kuma_admin_password} | to_json }}"
+  register: uptime_kuma_owner
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - uptime_kuma_existing.exists
+    - uptime_kuma_existing.container.State.Running
+    - >-
+      uptime_kuma_existing.container.Mounts | selectattr('Destination', 'equalto', '/app/data')
+      | selectattr('Source', 'equalto', uptime_kuma_data_dir) | list | length == 1
+
 - name: Deploy Uptime Kuma container
   community.docker.docker_container:
     name: uptime-kuma
@@ -50,7 +70,8 @@
     state: started
     restart_policy: unless-stopped
     ports:
-      - "{{ uptime_kuma_port }}:3001"
+      - "{{ '0.0.0.0' if uptime_kuma_owner.rc | default(1) == 0 else '127.0.0.1' }}:{{ uptime_kuma_port }}:3001"
+    etc_hosts: "{{ {'kuma-relay.internal': 'host-gateway'} if uptime_kuma_quorum_relay_enabled else {} }}"
     volumes: >-
       {{
         [uptime_kuma_data_dir ~ ':/app/data'] +

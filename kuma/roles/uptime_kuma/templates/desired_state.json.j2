@@ -31,8 +31,9 @@
           "type": "webhook",
           "isDefault": false,
           "config": {
-            "webhookURL": "http://127.0.0.1:" ~ uptime_kuma_quorum_relay_port ~ "/notify",
-            "webhookContentType": "json"
+            "webhookURL": "http://kuma-relay.internal:" ~ uptime_kuma_quorum_relay_port ~ "/notify",
+            "webhookContentType": "json",
+            "webhookAdditionalHeaders": {"Authorization": "Bearer " ~ uptime_kuma_quorum_tokens[uptime_kuma_location]} | to_json
           }
         }
       ] if relay_active else []

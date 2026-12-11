@@ -246,13 +246,15 @@ uptime_kuma_peers:
 
 With this on, every quorum site's copy of `uptime_kuma_shared_monitors`
 notifies through a small local relay service instead of Discord directly.
-The notification template uses `127.0.0.1`, but the role runs Kuma in a
-Docker bridge container and the relay on the host. Container loopback does not
-reach the host relay. Configure and verify a reachable endpoint before use.
-The relay listens on `0.0.0.0`, so its port is not loopback-only. Peer access
-must follow the intended network policy. The relay tags the event with its
-own site name and forwards it to the primary's relay over Tailscale; the primary only pages Discord once a majority of
-sites currently agree the target is down, and only once per down/up
+Set `uptime_kuma_quorum_tokens` in host-specific Vault data. Use a different
+random URL-safe token of 32 to 128 characters per site. Give the primary all
+site tokens and each secondary only its own. Restrict the peer port to the
+expected Tailscale peers. Always configure the primary's Tailscale address.
+Kuma sends its local bearer token to `http://kuma-relay.internal:3002/notify`
+through Docker's host gateway. Adjust the port when using a custom relay port.
+For manual UI setup, use the Authorization header with the site's bearer token.
+The relay derives each vote's site from that credential. The primary pages
+Discord only when a majority of sites currently agree the target is down, and only once per down/up
 transition (not once per site's report). One flaky path on one site can no
 longer page alone, and it can no longer stay silently wrong either — the
 other sites outvote it. The relay does not elect a replacement primary when
@@ -355,7 +357,10 @@ diun_watch_images:
 The third-party `uptime_kuma_api` client used by the original role does not
 support Kuma 2, so automatic admin, notification, group, and monitor
 reconciliation is disabled by default. Complete initial configuration in the
-Kuma v2 UI.
+Kuma v2 UI through an SSH local forward to the host's loopback port 3001.
+Use the configured administrator name and Vault password. Rerun the Kuma role
+after setup. It checks the credentials against the running database before
+publishing the port for peers. A failed check keeps the listener on loopback.
 
 ## Monitoring Docker containers
 

@@ -14,6 +14,17 @@
           uptime_kuma_peers entry to have both location and tailscale_ip --
           location must match that peer's own uptime_kuma_location.
 
+    - name: Restrict bearer transport to IPv4 Tailscale peers
+      ansible.builtin.assert:
+        that:
+          - item.tailscale_ip is match('^100\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z')
+          - 64 <= item.tailscale_ip.split('.')[1] | int <= 127
+          - item.tailscale_ip.split('.') | map('int') | max <= 255
+          - item.tailscale_ip.split('.') | map('int') | join('.') == item.tailscale_ip
+      loop: "{{ uptime_kuma_peers }}"
+      loop_control:
+        label: "{{ item.location }}"
+
     - name: Require at least 2 peers
       ansible.builtin.assert:
         that: uptime_kuma_peers | length >= 2
@@ -30,6 +41,19 @@
           Exactly one quorum site must be the primary: either this host has
           uptime_kuma_is_primary_notifier: true, or exactly one entry in
           uptime_kuma_peers has is_primary: true -- not both, not neither.
+
+    - name: Require a distinct private bearer credential for each authorized site
+      ansible.builtin.assert:
+        that:
+          - uptime_kuma_quorum_tokens is mapping
+          - sites | unique | length == sites | length
+          - sites | difference(uptime_kuma_quorum_tokens.keys()) | length == 0
+          - uptime_kuma_quorum_tokens.values() | select('match', '^[A-Za-z0-9_-]{32,128}$') | list | length == uptime_kuma_quorum_tokens | length
+          - uptime_kuma_quorum_tokens.values() | unique(case_sensitive=true) | length == uptime_kuma_quorum_tokens | length
+        quiet: true
+      vars:
+        sites: "{{ [uptime_kuma_location] + (uptime_kuma_peers | map(attribute='location') | list if uptime_kuma_is_primary_notifier else []) }}"
+      no_log: true
 
     - name: Require a Discord webhook on the primary
       ansible.builtin.assert:

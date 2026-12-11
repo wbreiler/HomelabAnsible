@@ -14,6 +14,8 @@ Best-effort against Kuma's generic webhook notification payload shape,
 which is not a stable/versioned contract -- check parse_kuma_status()
 first if alerts stop firing after a Kuma upgrade.
 """
+import hmac
+import http.client
 import json
 import sys
 import time
@@ -107,8 +109,12 @@ def make_handler(config, state):
 
         def _read_json(self):
             length = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(length) if length else b"{}"
-            return json.loads(raw or b"{}")
+            if not 0 < length <= 65536:
+                raise ValueError("invalid body length")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("expected an object")
+            return data
 
         def _respond(self, code=200):
             self.send_response(code)
@@ -117,25 +123,46 @@ def make_handler(config, state):
 
         def do_POST(self):
             if self.path == "/notify":
-                payload = self._read_json()
-                report = {
-                    "site": config["site_name"],
-                    "monitor": payload.get("monitor", {}).get("name", "unknown"),
-                    "status": parse_kuma_status(payload),
-                }
-                if config["is_primary"]:
-                    handle_report(config, state, report)
-                else:
-                    try:
-                        post_json(config["primary_url"] + "/report", report)
-                    except Exception:
-                        pass  # primary unreachable this round -- vote is simply missing
-                self._respond()
+                sites = [config["site_name"]]
             elif self.path == "/report" and config["is_primary"]:
-                handle_report(config, state, self._read_json())
-                self._respond()
+                sites = [site for site in config["known_sites"] if site != config["site_name"]]
             else:
-                self._respond(404)
+                return self._respond(404)
+            authorization = self.headers.get("Authorization", "").encode()
+            site = next((site for site in sites if hmac.compare_digest(
+                authorization, ("Bearer " + config["site_tokens"][site]).encode()
+            )), None)
+            if site is None:
+                return self._respond(403)
+            try:
+                payload = self._read_json()
+                if self.path == "/notify":
+                    monitor = payload.get("monitor", {}).get("name")
+                    status = parse_kuma_status(payload)
+                else:
+                    monitor = payload.get("monitor")
+                    status = payload.get("status")
+                if not isinstance(monitor, str) or not 0 < len(monitor) <= 255 or status not in ("up", "down"):
+                    raise ValueError("invalid report")
+            except (ValueError, AttributeError, RecursionError):
+                return self._respond(400)
+            report = {"site": site, "monitor": monitor, "status": status}
+            if config["is_primary"]:
+                handle_report(config, state, report)
+            else:
+                # Direct tailnet peer only. Never forward its credential to a redirect or HTTP proxy.
+                peer = http.client.HTTPConnection(config["primary_address"], config["port"], timeout=10)
+                try:
+                    peer.request("POST", "/report", json.dumps(report).encode(), {
+                        "Content-Type": "application/json", "Authorization": "Bearer " + config["site_tokens"][site],
+                    })
+                    if peer.getresponse().status != 200:
+                        return self._respond(502)
+                except (OSError, http.client.HTTPException):
+                    return self._respond(502)
+                finally:
+                    peer.close()
+            self._respond()
 
     return Handler
 

@@ -42,8 +42,10 @@ uptime_kuma_peers: []
 #     is_primary: false
 
 # Off by default. Flip true on every site once all 3 quorum sites exist and
-# every site's uptime_kuma_peers lists the other two: shared monitors then
+# each site has its Vault credential and lists the other two peers: shared monitors then
 # only page once a majority of sites agree, instead of one static primary
 # deciding alone. See the README's "Three or more sites" section and
 # kuma/HANDOFF.md.
 uptime_kuma_quorum_relay_enabled: false
+
+# Set uptime_kuma_quorum_tokens in this host's encrypted vault. See README.md.

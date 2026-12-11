@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Self-check for files/quorum_relay.py. Run directly: python3 test_quorum_relay.py
-Only exercises the pure vote-tallying logic -- no HTTP server, no network.
+Exercises vote tallying and request authorization without a network listener.
 """
+import io
+import json
+from unittest.mock import MagicMock, patch
 import sys
 import unittest
 from pathlib import Path
@@ -62,6 +65,31 @@ class QuorumStateTests(unittest.TestCase):
 
         result = state.record("svc", "tx", "up", 200)
         self.assertTrue(state.transitioned("svc", result))  # only 1/3 down now -- recovers
+
+
+class RelayIdentityTests(unittest.TestCase):
+    def request(self, path, credential, payload):
+        config = {"site_name": "home", "is_primary": True, "known_sites": ["home", "peer"],
+                  "site_tokens": {"home": "local-token", "peer": "peer-token"}}
+        handler = qr.make_handler(config, None)
+        body = json.dumps(payload).encode()
+        request = MagicMock()
+        request.makefile.return_value = io.BytesIO(
+            f"POST {path} HTTP/1.0\r\nAuthorization: {credential}\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+        with patch.object(qr, "handle_report") as record:
+            handler(request, ("127.0.0.1", 1234), None)
+        return request.sendall.call_args_list[0].args[0].split()[1], record
+
+    def test_identity_comes_from_peer_credential(self):
+        status, record = self.request("/report", "Bearer peer-token", {"site": "home", "monitor": "db", "status": "up"})
+        self.assertEqual(status, b"200")
+        self.assertEqual(record.call_args.args[-1]["site"], "peer")
+
+    def test_denied_credentials_do_not_record_votes(self):
+        for path, credential in [("/notify", ""), ("/report", "Bearer local-token"), ("/notify", "Bearer peer-token")]:
+            status, record = self.request(path, credential, {})
+            self.assertEqual(status, b"403")
+            record.assert_not_called()
 
 
 class ParseKumaStatusTests(unittest.TestCase):
