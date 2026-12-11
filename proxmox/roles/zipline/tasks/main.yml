@@ -96,7 +96,7 @@
       retries: 12
       delay: 5
 
-    - name: Install the Discord preview worker
+    - name: Install the guest ingress and optional Discord preview configuration
       ansible.builtin.command:
         argv:
           - pct
@@ -107,7 +107,7 @@
           - -ceu
           - |
             install -d -m 0755 /opt/zipline/preview-catalog
-            file=/opt/zipline/discord-preview.cjs
+            file=/opt/zipline/{{ item }}
             tmp=$(mktemp)
             trap 'rm -f "$tmp"' EXIT
             cat > "$tmp"
@@ -115,10 +115,10 @@
               install -m 0644 "$tmp" "$file"
               echo changed
             fi
-        stdin: "{{ lookup('file', 'discord-preview.cjs') }}"
+        stdin: "{{ lookup('file', item) }}"
+      loop: "{{ ['access.conf'] + (['discord-preview.cjs'] if zipline_clips_export | default('') else []) }}"
       register: zipline_preview_worker
       changed_when: "'changed' in zipline_preview_worker.stdout"
-      when: zipline_clips_export | default('') | length > 0
 
     - name: Remove the managed preview worker when Shared publication is disabled
       ansible.builtin.command:
@@ -136,6 +136,14 @@
       register: zipline_preview_remove
       changed_when: zipline_preview_remove.stdout | length > 0
       when: zipline_clips_export | default('') | length == 0
+
+    - name: Verify existing ownership before replacing a serving backend
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, -, --preflight]
+        stdin: "{{ lookup('file', 'initialize.py') }}"
+      register: zipline_existing_owner
+      changed_when: "'created' in zipline_existing_owner.stdout"
+      no_log: true
 
     - name: Render Zipline Compose configuration
       ansible.builtin.template:
@@ -165,7 +173,7 @@
       when: zipline_compose.checksum | default('') != zipline_deployed.stdout.split(' ')[0]
       changed_when: true
 
-    - name: Reconcile Zipline container
+    - name: Start the private Zipline backend
       ansible.builtin.command:
         argv:
           - pct
@@ -178,8 +186,67 @@
           - /opt/zipline
           - up
           - -d
+          - zipline
       register: zipline_up
       changed_when: "zipline_up.stderr is search('(?i)creat|start|pull')"
+
+    - name: Verify Zipline HTTP health
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - docker
+          - compose
+          - --project-directory
+          - /opt/zipline
+          - exec
+          - -T
+          - zipline
+          - node
+          - -e
+          - "fetch('http://127.0.0.1:3000/api/healthcheck').then(r => process.exit(r.ok ? 0 : 1))"
+      changed_when: false
+      register: zipline_health
+      until: zipline_health.rc == 0
+      retries: 30
+      delay: 5
+      when: not ansible_check_mode
+
+    - name: Initialize the private administrator before public exposure
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, -]
+        stdin: "{{ lookup('file', 'initialize.py') }}"
+      register: zipline_initialize
+      changed_when: "'created' in zipline_initialize.stdout"
+      no_log: true
+
+    - name: Start verified Zipline ingress and configured services
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, docker, compose, --project-directory, /opt/zipline, up, -d]
+      register: zipline_ingress_up
+      changed_when: "zipline_ingress_up.stderr is search('(?i)creat|start|pull')"
+
+    - name: Verify guest ingress health and the private setup boundary
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - sh
+          - -ceu
+          - |
+            curl --noproxy '*' --fail --silent --output /dev/null "$1/api/healthcheck"
+            test "$(curl --noproxy '*' --silent --output /dev/null --write-out '%{http_code}' "$1/api/setup")" = 404
+          - sh
+          - "http://{{ zipline_ip.stdout | trim }}:{{ zipline_port }}"
+      register: zipline_access_health
+      until: zipline_access_health.rc == 0
+      retries: 10
+      delay: 2
+      changed_when: false
 
     - name: Enforce the preview worker's no-swap limit
       ansible.builtin.command:
@@ -202,34 +269,6 @@
       register: zipline_preview_swap
       changed_when: "'changed' in zipline_preview_swap.stdout"
       when: zipline_clips_export | default('') | length > 0
-
-    - name: Verify Zipline HTTP health
-      ansible.builtin.command:
-        argv:
-          - pct
-          - exec
-          - "{{ lxc_resolved_vmid }}"
-          - --
-          - curl
-          - --fail
-          - --silent
-          - --output
-          - /dev/null
-          - "http://127.0.0.1:{{ zipline_port }}/api/healthcheck"
-      changed_when: false
-      register: zipline_health
-      until: zipline_health.rc == 0
-      retries: 30
-      delay: 5
-      when: not ansible_check_mode
-
-    - name: Initialize the private administrator before public exposure
-      ansible.builtin.command:
-        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, python3, -]
-        stdin: "{{ lookup('file', 'initialize.py') }}"
-      register: zipline_initialize
-      changed_when: "'created' in zipline_initialize.stdout"
-      no_log: true
 
     - name: Configure existing HTTPS ingress
       ansible.builtin.include_tasks: proxy.yml

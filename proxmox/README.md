@@ -1389,6 +1389,7 @@ SSH. Provision it with `terraform/proxmox/scripts/deploy_guest.py` and the
 sanitized `guest-librespeed.profile.json.example` profile. Set `app` to
 `librespeed`. Do not run this role against Proxmox hosts through `site.yml`.
 
+nginx denies hidden paths throughout the release web root.
 The role installs pinned, checksum-verified LibreSpeed sources, nginx, and PHP
 FPM directly in the guest. It disables compression, response/request buffering,
 telemetry, ISP lookups, and the default 6% bandwidth compensation. Results show

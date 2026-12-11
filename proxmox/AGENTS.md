@@ -356,7 +356,7 @@ Use `../terraform/README.md` for provisioning and media management.
   selection. Show the lost scan marker and partial-failure risk. Unexpected
   catalogs stop the second write. Never retry or roll back automatically.
 * `app-observer.yml` adds fixed app self-checks and filtered diagnostics. Preserve
-  source allowlists, redaction, ingestion-time labels, and unknown/partial
+  source allowlists, diagnostic categories without message text, ingestion-time labels, and unknown/partial
   health states. Do not replace these with arbitrary URL, shell, or LogQL tools.
   Minecraft uses status queries only, never RCON or login. Exclude player samples
   and MOTD. Keep dated identity snapshots distinct from live reported versions.
@@ -649,9 +649,10 @@ Use `../terraform/README.md` for provisioning and media management.
 
 * Authenticated uploads with public root-level file URLs. Use the dashboard
   for large files so each chunk fits within the proxy request limit.
-* Uses digest-pinned Zipline and PostgreSQL in an unprivileged LXC.
+* Uses digest-pinned Zipline, PostgreSQL, and nginx in an unprivileged LXC.
 * The fallback is Prometheus, VMID 126. Confirm live and configured ID usage.
-* Creates a private administrator before public exposure. Registration and
+* Keep the application on its private Docker bridge and verify its owner before starting guest ingress.
+  Keep the setup route blocked on guest ingress. Registration and
   invitations are disabled. Preserve `/var/lib/zipline` and `/opt/zipline`.
 * Optional `zipline_manage_proxy` manages an isolated NPM configuration and
   requires the `homelab-zipline` certificate first. See `docs/zipline.md`.
@@ -678,7 +679,7 @@ Use `../terraform/README.md` for provisioning and media management.
 
 * Guest-only role, invoked by `librespeed-guests.yml` after Terraform creates a
   Debian 13 guest. Do not add it to the node-targeted `site.yml`.
-* Pins and checksum-verifies LibreSpeed, with native nginx and PHP FPM.
+* Pins and checksum-verifies LibreSpeed, with native nginx and PHP FPM. Deny hidden paths under the release web root.
 * Local tests disable telemetry, ISP lookup, compression, buffering, and
   bandwidth overhead compensation. Use the direct guest HTTP address.
 

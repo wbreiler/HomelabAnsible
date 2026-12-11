@@ -49,7 +49,7 @@ The model has no SSH credentials, update commands, or shell tool.
 The optional native repair tool permits only configured app API operations
 after the owner reviews and approves the exact proposal with its message buttons.
 Its Netdata allowlist excludes `execute_function` and function discovery.
-Separate app observers expose bounded, filtered diagnostic excerpts. Built-in WebUI tools are disabled for this model.
+Separate app observers expose diagnostic categories and timestamps. Built-in WebUI tools are disabled for this model.
 The allowlist is enforced by Open WebUI. An administrator can change it.
 
 The Docker socket remains a privileged interface. A `:ro` bind mount does not

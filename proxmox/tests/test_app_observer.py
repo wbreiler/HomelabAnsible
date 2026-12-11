@@ -78,6 +78,8 @@ class Observations(unittest.TestCase):
             result = self.app.health('sonarr')
         self.assertEqual(result['status'], 'degraded')
         self.assertTrue(result['checks']['queue']['errors'])
+        self.assertEqual(result['checks']['health_issues'], {'warning': 1})
+        self.assertNotIn('Client unavailable', json.dumps(result))
         self.assertNotIn('Private media', json.dumps(result))
         self.assertNotIn('private-app-key', json.dumps(result))
         self.assertEqual([x.args[0].rsplit('/', 1)[-1] for x in read.call_args_list], ['status', 'health', 'status'])
@@ -104,8 +106,9 @@ class Observations(unittest.TestCase):
         text = json.dumps(result)
         for secret in ['canary123', 'user:pass', 'apikey=abc', 'me@example.com', 'private-app-key', 'routine request']:
             self.assertNotIn(secret, text)
-        self.assertIn('[redacted]', text)
-        self.assertIn('[url]', text)
+        self.assertEqual({event['category'] for event in result['entries']}, {'error'})
+        self.assertNotIn('message', result['entries'][0])
+        self.assertNotIn('rejected', text)
         for bad in ['ERROR password = short', 'ERROR Cookie: id=abc', 'ERROR -----BEGIN PRIVATE KEY-----']:
             self.assertEqual(observer.safe_text(bad), '[sensitive diagnostic withheld]')
 

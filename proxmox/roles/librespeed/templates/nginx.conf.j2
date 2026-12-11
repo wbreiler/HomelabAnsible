@@ -9,6 +9,10 @@ server {
     access_log off;
     gzip off;
 
+    location ~ /\. {
+        return 404;
+    }
+
     location / {
         try_files $uri $uri/ =404;
     }

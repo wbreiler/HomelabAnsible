@@ -13,7 +13,7 @@ Enable `install_zipline: true` in local variables. From `proxmox/`:
 ansible-playbook site.yml --tags zipline -e install_zipline=true --ask-vault-pass
 ```
 
-The role pins both Docker images by digest. It preserves the PostgreSQL
+The role pins the Zipline, PostgreSQL, and nginx images by digest. It preserves the PostgreSQL
 and upload directories, the application secret, and administrator credentials.
 Existing data is never deleted. Check mode validates configuration but skips
 container operations. Back up `/var/lib/zipline` and `/opt/zipline` together.
@@ -23,6 +23,14 @@ Terraform manages the guest's root disk. The role locates the existing guest
 by hostname before configuring Zipline.
 The first administrator is `wbreiler`. Its password is generated inside the
 container at `/opt/zipline/admin.json`, mode 0600. No default password exists.
+The backend stays on the private Docker bridge. The role verifies the owner's password
+and database role before starting guest ingress. The guest nginx listener denies
+the setup route and forwards other requests to Zipline. NPM keeps its existing
+backend port. Initial adoption needs the current password in the protected local
+file. A password that passes Zipline's first MFA step suffices for this check.
+Subsequent runs verify the saved account ID and database role. Back up
+`/opt/zipline/verified-owner` with the database. A mismatch requires review of
+the restored database and account before enabling ingress.
 Use the dashboard to upload videos and other files up to 512 MiB each.
 For files over 25 MiB, the dashboard sends 25 MiB chunks through the proxy.
 The proxy limits each request to 26 MiB, including multipart overhead.
@@ -179,6 +187,14 @@ Move a clip out of Shared to withdraw it. The next scan removes its Zipline
 record. Deleting a file in Zipline leaves the NAS file intact and suppresses
 republication until a scan observes removal or a change. Anyone who already
 downloaded the clip can keep their copy.
+
+The raw URL follows the source path. A writer can replace the clip behind an
+existing public link, even when the timer is off. Limit write access to trusted
+publishers. A permanent fix requires a retained immutable copy or snapshot.
+To preserve no-copy publication, export a read-only snapshot view of Shared and
+retain each snapshot for the lifetime of its links. The current NFS export
+only exposes the live Shared directory. Before changing the publisher, decide
+the snapshot location, retention owner, and migration of existing links.
 
 The guest stores a small JPEG preview, a symlink, and metadata. The original
 video remains on Erebus and does not go through the HTTP upload limit.

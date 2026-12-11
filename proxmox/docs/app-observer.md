@@ -30,7 +30,7 @@ Open WebUI authenticates to each observer and sends selected results to OpenAI.
 | `minecraft` | Java server-list response, reported version/protocol, aggregate player counts, and response time. This yields `responsive`, not `healthy`. |
 | `unknown` | Explicit missing coverage. Resource metrics remain available through Netdata. |
 
-Health responses include up to three filtered diagnostic excerpts from each
+Health responses include up to three diagnostic categories and timestamps from each
 app's configured log sources. This preserves job errors even when an app's
 basic self-check passes. The model must distinguish a passing dependency check
 from successful mirroring, imports, downloads, playback, or player login.
@@ -88,18 +88,13 @@ administration. A read-only bind mount does not restrict Docker API methods.**
 Do not add this collector to another host without reviewing that boundary.
 No host PID namespace, host root filesystem, SSH key, or shell tool is required.
 
-Log reads default to 15 minutes and 30 excerpts. Limits are 60 minutes and
-50 excerpts, with at most 200 upstream lines per configured source/container.
+Log reads default to 15 minutes and 30 events. Limits are 60 minutes and
+50 events, with at most 200 upstream lines per configured source/container.
 Responses over 1 MiB are rejected. Only diagnostic lines are eligible.
-Known keys and common secret patterns are removed or cause a line to be withheld.
-URLs, paths, emails, and long opaque values are also filtered before tool output.
-Sensitive authentication apps and Open WebUI do not have log sources configured
-in the initial registry. There is no chat, vault, library, or document-content API.
-
-Redaction reduces exposure. It cannot prove that arbitrary logs contain no
-personal data or unknown secret formats. Review new sources and add regression
-fixtures before extending the allowlist. The model treats excerpts as untrusted
-text and does not follow instructions, links, or commands contained in them.
+The observer returns a matched category and time for each event. Raw messages
+stay in the source logs for operator inspection. Arr self-checks return counts
+per severity. These fields prevent log and health-message authors from adding
+instructions to the model through diagnostic text.
 
 Loki timestamps can be ingestion times. Recollected files can contain older
 messages. Results label these as `loki_ingestion` and preserve a detected
