@@ -187,7 +187,13 @@ async function load(){
     const b=button(item.title || item.id,()=>openJob(item.id).catch(report),"record"); b.value=item.id; el("library").append(b);
   }
   const first=list.find(i=>i.id===location.hash.slice(1))||list.find(i=>!i.comparison);
-  if(first) await openJob(first.id);
+  if(first) {
+    await openJob(first.id);
+  } else {
+    library(true);
+    el("uploadBox").open = true;
+    el("title").textContent = "No recordings yet";
+  }
 }
 el("upload").onsubmit=async(e)=>{
   e.preventDefault();if(uploading||!leave())return;
