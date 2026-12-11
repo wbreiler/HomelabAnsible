@@ -78,9 +78,11 @@ The browser accepts recordings up to 100 MiB.
 
 1. Choose an audio file. Select **Transcribe locally + with OpenAI** to authorize both jobs.
 2. Open **Edit passages** to correct speaker names and text. Use a timestamp to hear the original audio.
-3. Open **Compare and merge**. Choose a 30-second section. Each passage belongs to the section containing its start time.
+3. Open **Compare and merge**. Select a passage timestamp in either source to replay just that passage. Use **Go to playback time** to open the section you are listening to. Choose a 30-second section. Each passage belongs to the section containing its start time.
 4. Choose **Use local section** or **Use OpenAI section**. To merge, check individual passages in either column and select **Combine checked passages**. Edit the draft and select **Save section**.
 5. Use **Export final transcript** to download the saved choices. Sections without a saved choice use available local passages. Export after both jobs finish for complete source coverage.
+
+On a phone, use **Recordings** to switch files or add audio. The player stays visible while you read. The section picker remembers your last section for each recording in the same browser tab.
 
 Every recording has a separate editor database. Only names you confirm supply
 voice examples. Changing or clearing a name updates that recording's suggestions.

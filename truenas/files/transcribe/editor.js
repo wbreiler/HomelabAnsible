@@ -2,7 +2,20 @@
 const el = id => document.getElementById(id);
 const audio = el("audio");
 let job = "", data = {rows: [], names: []}, selected = "", saving = false, version = 0;
-let stopAt = null;
+let stopAt = null, passageDirty = false, draftDirty = false, lastResponse = "";
+function library(open) {
+  el("sidebar").classList.toggle("open", open);
+  el("libraryToggle").setAttribute("aria-expanded", String(open));
+}
+el("libraryToggle").onclick = () => library(!el("sidebar").classList.contains("open"));
+function playRange(start, end = null) {
+  stopAt = end;
+  audio.currentTime = start;
+  audio.play().catch(report);
+}
+function rememberSection() {
+  try { sessionStorage.setItem("section-"+job, String(slot)); } catch {}
+}
 audio.addEventListener("timeupdate",()=>{if(stopAt!==null && audio.currentTime>=stopAt){audio.pause();stopAt=null;}});
 let compareMode = false, cloud = {rows:[]}, slot = 0, dirty = false, choice = "Merged", uploading = false;
 function node(tag, text, cls) {
@@ -21,41 +34,52 @@ async function api(url, opts) {
   return r.json();
 }
 function report(err) { el("message").textContent = err.message; }
-function leave() { return !saving && (!(selected || dirty) || confirm("Discard the open edit?")); }
+function leave() { return !saving && (!(passageDirty || dirty) || confirm("Discard the open edit?")); }
 async function openJob(id) {
-  if (id === job || !leave()) return;
-  stopAt=null; job = id; selected = ""; dirty=false; compareMode=false; slot=0; version++; location.hash = id;
+  if (id === job) {library(false);return;}
+  if (!leave()) return;
+  library(false); lastResponse=""; passageDirty=false; draftDirty=false; stopAt=null; job = id; selected = ""; dirty=false; compareMode=false; slot=0; version++; location.hash = id;
+  try { slot = Math.max(0, parseInt(sessionStorage.getItem("section-"+id),10) || 0); } catch {}
   audio.src = "/jobs/" + id + "/audio"; data = {rows: [], names: []}; el("rows").replaceChildren();
   document.querySelectorAll(".record").forEach(b => b.setAttribute("aria-current", String(b.value === job)));
   el("title").textContent = document.querySelector(".record[aria-current=true]").textContent;
   el("message").textContent = ""; el("search").value = ""; el("only").checked = false;
   await refresh();
 }
-async function refresh() {
+async function refresh(force = false) {
   if (!job || selected || dirty) return;
   const epoch = ++version;
   const next = await api("/jobs/" + job);
   const other = next.companion ? await api("/jobs/" + next.companion) : {rows:[]};
   if (epoch !== version || selected || dirty) return;
+  const response = JSON.stringify([next,other]);
+  if (!force && response === lastResponse) return;
+  lastResponse = response;
   cloud=other;
   data = next;
   el("status").textContent = next.status + "  ·  " + next.rows.length + " passages" + (next.analyzing ? "  ·  Comparing voices…" : "");
-  if (next.companion) el("status").textContent = "Local: "+next.status+" · OpenAI: "+other.status;
+  if (next.companion) {
+    const state = value => value === "done" ? "complete" : value.replace(/^OpenAI comparison: /, "");
+    el("status").textContent = next.status==="done" && other.status==="done" ? "Both transcripts complete" :
+      "Local: "+state(next.status)+" · OpenAI: "+state(other.status);
+  }
   el("tabs").hidden=!next.companion;
   el("names").replaceChildren(...next.names.map(n => node("span", n, "tag")));
   if (!next.names.length) el("names").append(node("small","Name a speaker in a passage to start matching voices here."));
   el("people").replaceChildren(...next.names.map(n => {const o = node("option"); o.value = n; return o;}));
+  const offsets = [el("left").scrollTop, el("right").scrollTop];
   el("export").disabled = !next.rows.length && !other.rows.length; drawMode();
+  if (compareMode) {el("left").scrollTop=offsets[0];el("right").scrollTop=offsets[1];}
 }
 function render() {
   const box = el("rows"), fragment = document.createDocumentFragment(), query = el("search").value.trim().toLowerCase();
   for (const row of data.rows) {
     if (row.id !== selected && ((el("only").checked && !row.suggestion) || ![row.text,row.speaker,row.name,row.suggestion].join(" ").toLowerCase().includes(query))) continue;
     const line = node("div", undefined, "row"); fragment.append(line);
-    const time = button(stamp(row.start), () => {stopAt=null;audio.currentTime=row.start; audio.play().catch(report);}, "time");
+    const time = button(stamp(row.start), () => playRange(row.start), "time");
     time.title = "Play from " + stamp(row.start); line.append(time);
     if (row.id !== selected) {
-      const action = button("", () => { if (leave()) {selected=row.id; render(); el("speaker").focus({preventScroll:true});} }, "line");
+      const action = button("", () => { if (leave()) {selected=row.id; passageDirty=false; render(); el("speaker").focus({preventScroll:true});} }, "line");
       action.append(node("strong", row.name || row.speaker), node("span",row.text.trim()));
       if (row.suggestion) action.append(document.createElement("br"),node("small","Suggested: "+row.suggestion,"suggest"));
       line.append(action); continue;
@@ -64,15 +88,17 @@ function render() {
     name.id="speaker"; name.value=row.name; name.maxLength=100; name.setAttribute("list","people"); name.placeholder=row.speaker;
     text.value=row.text; text.rows=3; text.maxLength=16000;
     const a=node("label","Speaker"), b=node("label","Transcript"); a.append(name); b.append(text);
-    const actions=node("div",undefined,"actions"); form.append(a,b,actions); line.append(form);
-    if (row.suggestion) actions.append(button("Use "+row.suggestion,()=>{name.value=row.suggestion;}));
+    const actions=node("div",undefined,"actions"); form.append(a,b,actions);
+    name.oninput = text.oninput = () => {passageDirty=true;};
+    actions.append(button("Replay passage",()=>playRange(row.start,row.end))); line.append(form);
+    if (row.suggestion) actions.append(button("Use "+row.suggestion,()=>{name.value=row.suggestion;passageDirty=true;}));
     actions.append(button("Save", async () => {
       if (saving) return; saving=true;
       try {
         await api("/jobs/"+job+"/"+row.id,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:text.value,name:name.value,rev:row.rev})});
-        selected=""; el("message").textContent="Saved"; await refresh();
+        selected=""; passageDirty=false; el("message").textContent="Passage saved"; await refresh(true);
       } catch(err) {report(err);} finally {saving=false;}
-    },"primary"),button("Cancel",()=>{if(!saving){selected=""; refresh().catch(report);}}));
+    },"primary"),button("Cancel",()=>{if(!saving){selected=""; passageDirty=false; refresh(true).catch(report);}}));
   }
   if (!fragment.childNodes.length) fragment.append(node("p",data.rows.length ? "No matching passages." : "Passages will appear here as transcription completes.","meta"));
   box.replaceChildren(fragment);
@@ -89,29 +115,44 @@ function drawMode(){
   el("export").textContent=data.companion?"Export final transcript":"Export text";
   if(compareMode) drawSection(); else render();
 }
-function changeMode(value){if(!leave())return; selected="";dirty=false;compareMode=value;drawMode();}
+function changeMode(value){if(value===compareMode || !leave())return; selected="";passageDirty=false;dirty=false;draftDirty=false;compareMode=value;drawMode();}
 el("editTab").onclick=()=>changeMode(false); el("compareTab").onclick=()=>changeMode(true);
 function drawSection(){
-  const count=sectionCount(),saved=data.sections[slot];
-  el("section").replaceChildren(...Array.from({length:count},(_,i)=>{const o=node("option",stamp(i*30)+" – "+stamp((i+1)*30));o.value=i;return o;}));
+  const count=sectionCount();
+  slot=Math.min(slot,count-1);
+  const saved=data.sections[slot];
+  el("section").replaceChildren(...Array.from({length:count},(_,i)=>{const o=node("option",stamp(i*30)+" – "+stamp((i+1)*30)+(data.sections[i]?" · saved":""));o.value=i;return o;}));
   el("section").value=slot; el("prev").disabled=slot===0;el("next").disabled=slot>=count-1;
   for(const [id,rows,pick] of [["left",data.rows,"pickLocal"],["right",cloud.rows,"pickCloud"]]){
     const group=inSection(rows,slot), box=el(id);box.replaceChildren();
     for(const row of group){
       const l=node("label",undefined,"choice"),c=node("input");c.type="checkbox";c.value=row.id;
-      c.onchange=()=>{dirty=true;};l.append(c,node("span",lineText(row)));box.append(l);
+      const item=node("div",undefined,"sourceRow");
+      const play=button(stamp(row.start),()=>playRange(row.start,row.end),"time");
+      play.setAttribute("aria-label","Play "+(row.name||row.speaker)+" at "+stamp(row.start));
+      const words=node("span");words.append(node("strong",row.name||row.speaker),node("span",row.text.trim()));
+      c.onchange=updateChecks;l.append(c,words);item.append(play,l);box.append(item);
     }
     if(!group.length)box.append(node("small","No passages available here."));
     el(pick).disabled=!group.length;
   }
   choice=saved?.source||"Local"; el("draft").value=saved?saved.text:sectionText(inSection(data.rows,slot));
   el("draftLabel").textContent=saved?"Saved selection · "+saved.source:"Local draft";
-  el("saveSection").disabled=true; el("discard").disabled=true;
+  draftDirty=false;updateChecks();el("saveSection").disabled=true;
 }
-function setSlot(n){if(!leave()){el("section").value=slot;return;}dirty=false;slot=Number(n);drawSection();}
+function updateChecks(){
+  const count=el("comparison").querySelectorAll(".choice input:checked").length;
+  dirty=draftDirty || count>0;
+  el("combine").disabled=!count;
+  el("combine").textContent=count?"Combine "+count+" selected":"Combine checked passages";
+  el("discard").disabled=!dirty;
+}
+el("atAudio").onclick=()=>setSlot(Math.min(sectionCount()-1,Math.floor(audio.currentTime/30)));
+el("reviewDraft").onclick=()=>{el("draft").focus();};
+function setSlot(n){if(!leave()){el("section").value=slot;return;}dirty=false;slot=Number(n);rememberSection();drawSection();}
 el("prev").onclick=()=>setSlot(slot-1);el("next").onclick=()=>setSlot(slot+1);el("section").onchange=e=>setSlot(e.target.value);
-el("listen").onclick=()=>{stopAt=(slot+1)*30;audio.currentTime=slot*30; audio.play().catch(report);};
-function mark(source){dirty=true;choice=source;el("saveSection").disabled=false;el("discard").disabled=false;el("draftLabel").textContent="Unsaved · "+source;}
+el("listen").onclick=()=>{playRange(slot*30,(slot+1)*30);};
+function mark(source){draftDirty=true;dirty=true;choice=source;el("saveSection").disabled=false;el("discard").disabled=false;el("draftLabel").textContent="Unsaved · "+source;}
 el("pickLocal").onclick=()=>{el("draft").value=sectionText(inSection(data.rows,slot));mark("Local");};
 el("pickCloud").onclick=()=>{el("draft").value=sectionText(inSection(cloud.rows,slot));mark("OpenAI");};
 el("draft").oninput=()=>mark("Merged");
@@ -124,21 +165,21 @@ el("combine").onclick=()=>{
   if(!picked.length){el("message").textContent="Check the passages you want to combine.";return;}
   el("draft").value=sectionText(picked.sort((a,b)=>a.start-b.start));mark("Merged");
 };
-el("discard").onclick=()=>{dirty=false;refresh().catch(report);};
+el("discard").onclick=()=>{dirty=false;draftDirty=false;refresh(true).catch(report);};
 el("saveSection").onclick=async()=>{
   if(saving)return;saving=true;
   try{await api("/jobs/"+job+"/sections/"+slot,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:choice,text:el("draft").value,rev:data.sections[slot]?.rev||0})});
-    dirty=false;el("message").textContent="Section saved";await refresh();
+    dirty=false;draftDirty=false;el("message").textContent="Section saved";await refresh(true);
   }catch(err){report(err);}finally{saving=false;}
 };
 for (const id of ["search","only"]) el(id).oninput=()=>{if(!selected) render();};
 el("export").onclick=()=>{
-  if(dirty || selected){el("message").textContent="Save or discard the open edit before exporting.";return;}
+  if(dirty || passageDirty){el("message").textContent="Save or discard the open edit before exporting.";return;}
   const lines=data.companion ? Array.from({length:sectionCount()},(_,i)=>data.sections[i]?.text ?? sectionText(inSection(data.rows,i))).filter(Boolean) : data.rows.map(lineText);
   const link=node("a"); link.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/plain"}));
   link.download=job+"-edited.txt"; link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
-window.addEventListener("beforeunload",e=>{if(selected||dirty||uploading){e.preventDefault();e.returnValue="";}});
+window.addEventListener("beforeunload",e=>{if(passageDirty||dirty||uploading){e.preventDefault();e.returnValue="";}});
 async function load(){
   const list=await api("/jobs");
   el("library").replaceChildren();

@@ -1,22 +1,62 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transcript Studio</title>
 <style>
-:root{color-scheme:light;font:16px/1.5 "Instrument Sans",system-ui,sans-serif;color:#222926;background:#fff;--green:#1c5143;--line:#d3d6ca}*{box-sizing:border-box}body{margin:0}
-header{height:62px;background:#202b2b;color:white;display:flex;align-items:center;gap:12px;padding:0 clamp(18px,4vw,64px)}header b{font-size:20px;letter-spacing:-.05em}header span{border-left:1px solid #749589;padding-left:14px;color:#d8e6de;font-size:14px}
-main{max-width:1320px;margin:auto;display:grid;grid-template-columns:240px 1fr;gap:32px;padding:30px clamp(16px,3vw,48px)}
-aside{border-right:1px solid var(--line);padding-right:18px}h1{font-family:inherit;font-weight:650;letter-spacing:-.045em;line-height:1.13;font-size:clamp(24px,2.4vw,34px);margin:0 0 8px;overflow-wrap:anywhere}h2,label{font-size:14px;font-weight:650}h2{margin:0 0 12px}aside h2+div{margin-bottom:32px}
-button,input,textarea{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:#fff;color:inherit;border-radius:6px;padding:7px 12px}button:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:default}.primary{background:var(--green);color:white;border-color:var(--green)}
-.record{display:block;width:100%;text-align:left;margin:5px 0;overflow-wrap:anywhere;background:transparent;border-color:transparent}.record[aria-current=true]{background:#e1e9dd;color:#183f32}.meta,small{color:#505e54;font-size:13px}audio{width:100%;margin:12px 0}.toolbar,.actions,.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.heading{justify-content:space-between}.toolbar{border-block:1px solid var(--line);padding:12px 0;margin:10px 0}.toolbar input[type=search]{flex:1;min-width:140px}
-input,textarea{color:inherit;background:#fff;border:1px solid #a6afa3;border-radius:5px;padding:7px 9px}input[type=checkbox]{accent-color:var(--green)}.row{display:grid;grid-template-columns:80px 1fr;gap:12px;border-bottom:1px solid var(--line);padding:12px 0;align-items:start}.time{font:13px/1.8 ui-monospace,monospace;background:transparent}.line{text-align:left;background:transparent;border:0;padding:0}.line strong{display:block;color:var(--green);font-size:13px}.line span{white-space:pre-wrap}.suggest{color:#785218;background:#f6e9c8;padding:2px 6px;border-radius:4px;font-size:12px;display:inline-block}.form{display:grid;gap:9px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}.form label{display:grid;gap:4px}textarea{width:100%;resize:vertical}.actions{font-size:14px}#message{color:#814e10}#names{display:flex;gap:6px;flex-wrap:wrap}.tag{font-size:13px;background:#e1e9dd;padding:3px 8px;border-radius:5px}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #c17d36;outline-offset:2px}
-@media(max-width:720px){main{grid-template-columns:1fr;gap:18px;padding-top:16px}aside{border:0;padding:0}aside h2{margin-bottom:4px}aside h2+div{margin-bottom:8px}#library{display:flex;overflow:auto}.record{min-width:155px;width:auto}.row{grid-template-columns:73px 1fr;gap:7px}}
-[hidden]{display:none!important}#upload{display:grid;gap:7px;margin:8px 0 18px}#file{display:block;font-size:12px;border:0;padding:5px 0;max-width:100%}nav{display:flex;gap:5px;border-bottom:1px solid var(--line);padding:6px 0}nav [aria-pressed=true]{font-weight:700;border-bottom:3px solid var(--green)}.sources{display:grid;grid-template-columns:1fr 1fr;gap:22px}.sources section+section{border-left:1px solid var(--line);padding-left:20px}.choice{display:flex;gap:7px;align-items:baseline;font-weight:400;padding:6px 0;white-space:pre-wrap}.choice input{flex:none}.assembly{border-top:1px solid var(--line);margin-top:20px;padding-top:14px}.assembly textarea{margin:6px 0}.sources button{margin-top:10px}select{font:inherit;padding:4px}@media(max-width:660px){.sources{grid-template-columns:1fr}.sources section+section{border:0;padding-left:0}}
-</style><header><b>Transcript Studio</b></header>
-<main><aside><h2>Recordings</h2><form id="upload"><label>Audio file<input id="file" type="file" accept="audio/*,video/*" required></label><button type="submit">Transcribe locally + with OpenAI</button><small id="uploadStatus" role="status"></small></form><div id="library"></div><h2>Speakers in this recording</h2><div id="names"></div></aside>
+:root{color-scheme:light;font:16px/1.5 "Instrument Sans",system-ui,sans-serif;color:#192b30;background:#fff;--accent:#125a56;--wash:#e6f1ee;--muted:#52646a;--line:#d7dfe0}
+*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
+header{background:#193036;color:white;display:flex;align-items:center;justify-content:space-between;padding:10px clamp(16px,3vw,48px);min-height:50px}
+header b{font-size:19px;font-weight:620;letter-spacing:-.025em}
+main{max-width:1460px;margin:auto;display:grid;grid-template-columns:minmax(190px,225px) minmax(0,1fr);gap:clamp(20px,3vw,46px);padding:28px clamp(16px,3vw,48px)}
+main>*,.sources>*,.row>*,.choice>*{min-width:0}
+aside{border-right:1px solid var(--line);padding-right:20px}aside h2{margin:6px 0 8px}
+h1{font-size:clamp(22px,2.2vw,32px);font-weight:640;line-height:1.18;letter-spacing:-.035em;margin:0;overflow-wrap:anywhere}
+h2{font-size:16px;letter-spacing:-.01em;margin:0}label{font-size:14px;font-weight:570}
+button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}
+button,select,input[type=search],input:not([type]),textarea{border:1px solid #b6c5c6;border-radius:5px;background:#fff;padding:6px 10px}
+button,select,summary{min-height:36px;font-size:14px;font-weight:550}button:hover,summary:hover{background:#f0f5f4}button:disabled{opacity:.46;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #197a90;outline-offset:2px}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{background:#0c4947}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.heading,.toolbar,.actions,.sourceHead,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.heading,.sourceHead{justify-content:space-between}.heading{margin-bottom:5px}
+.meta,small,#draftLabel{font-size:13px;color:var(--muted)}.player{position:sticky;top:0;z-index:2;background:white;padding:8px 0}audio{display:block;width:100%;height:42px}
+nav{border-bottom:1px solid var(--line);gap:14px}nav button{border:0;border-radius:0;background:none;padding-inline:2px;border-bottom:3px solid transparent}
+nav [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.toolbar{margin:12px 0;gap:8px}.toolbar input[type=search]{flex:1;min-width:160px}.toolbar label{display:flex;align-items:center;gap:5px}
+#libraryToggle{display:none}#uploadBox{margin:12px 0 22px}summary{color:var(--accent);padding:6px 0}
+#upload{display:grid;gap:8px;padding:4px 0}#file{display:block;font-size:12px;width:100%;padding:4px 0}
+.record{display:block;width:100%;text-align:left;margin:3px 0;border-color:transparent;background:none;overflow-wrap:anywhere}
+.record[aria-current=true]{background:var(--wash);color:var(--accent);font-weight:650}
+#names{display:flex;flex-wrap:wrap;gap:5px}.tag{color:var(--accent);background:var(--wash);padding:2px 7px;border-radius:3px;font-size:13px}
+.row{display:grid;grid-template-columns:78px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.time{font:13px/1.5 ui-monospace,monospace;color:var(--accent);padding:4px 6px;white-space:nowrap}
+.line{text-align:left;border:0;background:none;padding:3px 4px;font-size:16px;font-weight:400}.line strong,.choice strong{display:block;color:var(--accent);font-size:13px}
+.line span,.choice span{white-space:pre-wrap;overflow-wrap:anywhere}.line span{display:inline-block;max-width:76ch}
+.suggest{display:inline-block;color:#724b13;background:#fcf1d6;border-radius:3px;padding:1px 5px;font-size:12px}
+.form,.form label{display:grid;gap:6px}.form{padding:10px;background:#f5f8f8}.form label{gap:3px}
+textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin:6px 0;color:var(--accent)}
+.sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.sourceHead{border-bottom:2px solid var(--line);padding:6px 0}.sourceHead button{font-size:13px}
+.sourceList{max-height:clamp(200px,32vh,360px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.sourceRow{display:grid;grid-template-columns:65px minmax(0,1fr);align-items:start;gap:6px;border-bottom:1px solid var(--line);padding:5px 0}
+.sourceRow .time{border:0;font-size:12px}.choice{display:flex;gap:8px;padding:2px;cursor:pointer;font-size:14px;font-weight:400}.choice input{flex:none;margin-top:4px}
+.sourceRow:has(input:checked){background:var(--wash)}.assembly{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.assembly textarea{margin:5px 0}
+.actions{gap:8px}.assembly .actions button:last-child{margin-left:auto}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);padding:16px;gap:14px}#libraryToggle{display:block;border-color:#a6babb;background:transparent;color:white}aside{display:none;border:0;border-bottom:1px solid var(--line);padding:0 0 14px}aside.open{display:block}#library{max-height:32vh;overflow:auto}.row{grid-template-columns:72px 1fr;gap:6px}.heading{align-items:start}.heading button{font-size:13px}.sources{gap:12px}.toolbar{margin:8px 0}button,summary,select{min-height:40px}}
+@media(max-width:590px){.sources{grid-template-columns:minmax(0,1fr)}.sourceList{max-height:220px}.heading h1{flex:1;min-width:155px}.assembly .actions button:last-child{margin-left:0}.sourceRow{grid-template-columns:72px minmax(0,1fr)}}
+#reviewDraft{display:none}textarea{scroll-margin-top:72px}
+@media(max-width:590px){.sectionTools{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}.sectionTools select,.sectionTools label{width:100%;min-width:0}.sectionCaption{display:none}#reviewDraft{display:block}.sectionTools button{padding-inline:6px}}
+</style></head><body>
+<header><b>Transcript Studio</b><button id="libraryToggle" aria-expanded="false" aria-controls="sidebar">Recordings</button></header>
+<main><aside id="sidebar"><h2>Recordings</h2><div id="library"></div>
+<details id="uploadBox"><summary>Add recording</summary><form id="upload"><label>Audio file<input id="file" type="file" accept="audio/*,video/*" required></label><button type="submit">Transcribe locally + with OpenAI</button><small id="uploadStatus" role="status"></small></form></details>
+<h2>Speakers</h2><div id="names"></div></aside>
 <section><div class="heading"><h1 id="title">Select a recording</h1><button id="export" disabled>Export text</button></div><div id="status" class="meta" role="status"></div>
-<audio id="audio" controls preload="metadata"></audio><nav id="tabs" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button></nav><div id="editControls" class="toolbar"><input id="search" type="search" aria-label="Search transcript" placeholder="Search transcript or speaker"><label><input id="only" type="checkbox"> Suggestions only</label></div>
+<div class="player"><audio id="audio" controls preload="metadata" aria-label="Recording playback"></audio></div>
+<nav id="tabs" aria-label="Workspace" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button></nav>
+<div id="editControls" class="toolbar"><input id="search" type="search" aria-label="Search transcript" placeholder="Search words or speakers"><label><input id="only" type="checkbox"> Suggestions only</label></div>
 <div id="message" role="status"></div><div id="rows"></div>
 <div id="comparison" hidden>
-<div class="toolbar"><button id="prev" aria-label="Previous section">Previous</button><label>Section <select id="section"></select></label><button id="next">Next</button><button id="listen">Play section</button></div>
-<div class="sources"><section><h2>Local</h2><div id="left"></div><button id="pickLocal">Use local section</button></section><section><h2>OpenAI</h2><div id="right"></div><button id="pickCloud">Use OpenAI section</button></section></div>
-<div class="assembly"><h2>Final transcript</h2><label for="draft" id="draftLabel">Section text</label><textarea id="draft" rows="7"></textarea><div class="actions"><button id="combine">Combine checked passages</button><button class="primary" id="saveSection">Save section</button><button id="discard">Discard draft</button></div></div>
-</div><datalist id="people"></datalist></section></main><script src="/editor.js"></script></html>
+<div class="toolbar sectionTools"><button id="prev" aria-label="Previous section">Previous</button><label><span class="sectionCaption">Section</span> <select id="section" aria-label="Section"></select></label><button id="next">Next</button><button id="listen">Play section</button><button id="atAudio">Go to playback time</button><button id="reviewDraft">Review draft</button></div>
+<div class="sources">
+<section><div class="sourceHead"><h2>Local</h2><button id="pickLocal">Use local section</button></div><div id="left" class="sourceList"></div></section>
+<section><div class="sourceHead"><h2>OpenAI</h2><button id="pickCloud">Use OpenAI section</button></div><div id="right" class="sourceList"></div></section></div>
+<div class="assembly"><div class="sourceHead"><h2>Final transcript</h2><button id="combine" disabled>Combine checked passages</button></div><label for="draft" id="draftLabel">Section text</label><textarea id="draft" rows="5"></textarea><div class="actions"><button class="primary" id="saveSection">Save section</button><button id="discard">Discard draft</button></div></div>
+</div><datalist id="people"></datalist></section></main><script src="/editor.js"></script></body></html>
