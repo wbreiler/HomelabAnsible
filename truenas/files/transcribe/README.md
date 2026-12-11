@@ -8,7 +8,7 @@ truenas/files/transcribe/submit "/path/to/recording.m4a"
 
 Wait for a job ID. After that, you can disconnect or turn off the Mac.
 Erebus processes one job at a time. It uses sherpa-onnx for speaker labels
-across the recording and faster-whisper for speech recognition. Magnitude
+within each section and faster-whisper for speech recognition. Magnitude
 on Erebus generates notes from transcript excerpts. The original transcript
 keeps the speech model's words, speaker labels, and timestamps.
 
@@ -28,8 +28,7 @@ in seconds, retrieve `transcript.json` from the same directory. Speaker labels
 identify voices. Overlap and crosstalk can produce wrong labels or `Unknown`.
 
 Jobs and recordings persist under the private appdata directory. After a worker
-restart, pending jobs resume. A job interrupted during local recognition starts
-recognition again. If a job fails, read its status. After correcting the cause,
+restart, pending jobs resume. Long jobs resume from the last completed five-minute section. If a job fails, read its status. After correcting the cause,
 run this command on Erebus to retry it. The worker reuses a completed transcript.
 
 ```sh
@@ -70,3 +69,38 @@ The worker uses four CPU cores and up to 6 GiB of RAM. It downloads packages
 and public speech models on first use. It stores them in its own cache.
 The app has no published port. SSH carries uploads. The GPU remains available
 to Magnitude. Run the apply command again to check for zero changes.
+
+## Edit a recording in your browser
+
+The editor runs on Erebus. Open an SSH tunnel from the Mac and leave that
+session open while editing. If the tunnel is already open, use the link directly.
+
+```sh
+ssh -N -p 2747 -i ~/.ssh/erebus.pub -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:18087:127.0.0.1:18087 root@10.10.10.7
+```
+
+1. Open [Transcript Studio](http://127.0.0.1:18087/) and select a recording.
+2. Select a timestamp to listen. Select the passage text to edit it.
+3. Enter a speaker name and select **Save**. Choose a clear passage with one voice lasting at least 1.5 seconds.
+4. Select **Suggestions only** to review similar voices. Open a passage, choose **Use**, then **Save** to confirm it.
+5. Select **Export text** to download the saved edits and speaker names for the available passages.
+
+Every recording has a separate editor database. Only names you confirm supply
+voice examples. Changing or clearing a name updates that recording's suggestions.
+A wording correction changes the text only. Suggestions can be wrong when
+voices overlap. Text export includes confirmed labels. The worker keeps the
+original transcript and notes. Reopen the recording to continue saved edits.
+
+Long local jobs checkpoint each five-minute section. The editor refreshes every
+ten seconds while no passage is open for editing. Anonymous labels in long jobs
+include a part number. Confirmed names and voice matching span the recording.
+
+Deploy the loopback-only editor from `truenas/` after the worker. It reads the
+worker's recordings and cached speaker model. It stores edits and embeddings
+under `transcribe/editor-state` on Erebus.
+
+```sh
+ansible-playbook playbooks/transcript-editor.yml --check
+ansible-playbook playbooks/transcript-editor.yml -e truenas_allow_changes=true
+```

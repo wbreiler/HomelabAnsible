@@ -1,0 +1,24 @@
+services:
+  editor:
+    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+    command: ["uv", "run", "--script", "/app/editor.py"]
+    user: "568:568"
+    init: true
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:18087:8080"
+    volumes:
+      - "{{ editor_dir }}/editor-code:/app:ro"
+      - "{{ editor_dir }}/jobs:/jobs:ro"
+      - "{{ editor_dir }}/editor-state:/state"
+      - "{{ editor_dir }}/cache/hf/hub/models--csukuangfj--speaker-embedding-models:/models:ro"
+    environment:
+      HOME: /state
+      UV_CACHE_DIR: /state/uv
+      OPENBLAS_NUM_THREADS: "1"
+    labels:
+      org.homelab.editor.revision: "{{ lookup('file', '../files/transcribe/editor.py') | hash('sha256') }}"

@@ -1,0 +1,57 @@
+---
+- name: Deploy the private recording editor on Erebus
+  hosts: truenas
+  gather_facts: false
+  vars:
+    editor_dir: /mnt/gaia/appdata/transcribe
+  tasks:
+    - name: Require a scoped deployment
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - editor_dir is match('^/mnt/[^/]+/appdata/transcribe$')
+
+    - name: Inspect the existing recording queue
+      ansible.builtin.stat:
+        path: '{{ editor_dir }}/jobs'
+      register: editor_queue
+
+    - name: Require worker storage
+      ansible.builtin.assert:
+        that:
+          - editor_queue.stat.isdir | default(false)
+          - not editor_queue.stat.islnk
+
+    - name: Prepare editor directories
+      ansible.builtin.file:
+        path: '{{ editor_dir }}/{{ item }}'
+        state: directory
+        owner: "{{ 'root' if item == 'editor-code' else '568' }}"
+        mode: "{{ '0755' if item == 'editor-code' else '0700' }}"
+      loop: [editor-code, editor-state]
+
+    - name: Install editor files
+      ansible.builtin.copy:
+        src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
+        dest: '{{ editor_dir }}/editor-code/{{ item }}'
+        mode: '0644'
+      loop: [editor.py, editor.html, editor.js]
+
+    - name: Inspect only the editor app
+      ansible.builtin.command:
+        argv: [midclt, call, app.query, '[["name","=","transcript-editor"]]', '{"extra":{"retrieve_config":true}}']
+      register: editor_app
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: Reconcile the editor app
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/app.yml
+      vars:
+        truenas_entities_apps: '{{ editor_app.stdout | from_json }}'
+        desired_app:
+          name: transcript-editor
+          custom_app: true
+          state: RUNNING
+          custom_compose_config: "{{ lookup('template', '../files/transcribe/editor-compose.yml.j2') | from_yaml }}"
+      no_log: true

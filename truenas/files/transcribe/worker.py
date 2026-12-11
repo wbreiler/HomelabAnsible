@@ -40,7 +40,7 @@ def submit(allow_openai, size):
     print(job.name)
 
 
-def local(audio, status):
+def local(audio, status, prefix=""):
     import sherpa_onnx as s
     from faster_whisper import WhisperModel
     from huggingface_hub import hf_hub_download
@@ -62,7 +62,7 @@ def local(audio, status):
         nonlocal percent
         current = 100 * done // max(1, total)
         if current != percent:
-            save(status, f"identifying speakers: {current}%\n")
+            save(status, f"{prefix}identifying speakers: {current}%\n")
             percent = current
         return 0
 
@@ -73,7 +73,7 @@ def local(audio, status):
     # Bound Whisper feature memory while retaining one speaker map for the recording.
     window = RATE * 300
     for offset in range(0, len(audio), window):
-        save(status, f"transcribing from minute {offset // RATE // 60} of {len(audio) // RATE // 60}\n")
+        save(status, f"{prefix}transcribing from minute {offset // RATE // 60} of {len(audio) // RATE // 60}\n")
         segments, _ = model.transcribe(audio[offset:offset + window],
                                        word_timestamps=True, vad_filter=True)
         for segment in segments:
@@ -96,7 +96,7 @@ def local(audio, status):
                 result[-1]["text"] += word.word
                 result[-1]["end"] = end
                 previous = speaker
-    if not any(row["speaker"] != "Unknown" for row in result):
+    if result and not any(row["speaker"] != "Unknown" for row in result):
         raise ValueError("No speech with a speaker label")
     return result
 
@@ -144,6 +144,26 @@ def notes(lines):
         batch.append(line)
 
 
+def recognize(job, audio):
+    window = RATE * 300
+    if len(audio) <= window:
+        return local(audio, job / "status")
+    rows = []
+    count = (len(audio) + window - 1) // window
+    for part, offset in enumerate(range(0, len(audio), window), 1):
+        checkpoint = job / f"local-{part:05}.json"
+        if not checkpoint.exists():
+            prefix = f"Part {part}/{count}: "
+            section = local(audio[offset:offset + window], job / "status", prefix)
+            for row in section:
+                row["start"] += offset / RATE
+                row["end"] += offset / RATE
+                row["speaker"] = f'Part {part} / {row["speaker"]}'
+            save(checkpoint, json.dumps(section, ensure_ascii=False))
+        rows.extend(json.loads(checkpoint.read_text()))
+    return rows
+
+
 def process(job):
     from faster_whisper.audio import decode_audio
 
@@ -154,7 +174,9 @@ def process(job):
         provider = "local"
         save(job / "status", "local speech recognition and speaker identification\n")
         try:
-            rows = local(audio, job / "status")
+            rows = recognize(job, audio)
+            if not rows:
+                raise ValueError("No speech detected")
         except Exception:
             if not (job / "allow-openai").exists() or not os.getenv("OPENAI_API_KEY"):
                 raise

@@ -1,0 +1,60 @@
+"""Run inside the editor environment. Optional argument: public two-speaker WAV."""
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import editor
+
+SAMPLE = Path(sys.argv.pop()) if len(sys.argv) == 2 and not sys.argv[1].startswith("-") else None
+
+
+class EditorTest(unittest.TestCase):
+    def test_learning_and_correction(self):
+        vectors = {"a": np.array([1., 0]), "b": np.array([.99, .01]), "c": np.array([0., 1.])}
+        self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Alice"}}), {"b": "Alice"})
+        self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Bob"}}), {"b": "Bob"})
+        self.assertEqual(editor.suggestions(vectors, {"a": {"name": ""}}), {})
+
+    @unittest.skipUnless(SAMPLE, "supply a speech WAV for the real speaker model check")
+    def test_recording_scoped_audio_matches_and_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(editor, "STATE", root), patch.object(editor, "JOBS", root):
+                rows = [dict(start=2., end=7., speaker="Speaker 1", text="original"),
+                        dict(start=2.1, end=6.9, speaker="Speaker 2", text="same voice")]
+                for name in ["job-first", "job-next"]:
+                    job = root / name
+                    job.mkdir()
+                    (job / "audio").symlink_to(SAMPLE)
+                    (job / "status").write_text("done")
+                    (job / "transcript.json").write_text(json.dumps({"segments": rows}))
+                client = editor.app.test_client()
+                url = "/jobs/job-first/" + editor.key(rows[0])
+                edit = dict(text="corrected", name="Alice", rev=0)
+                self.assertEqual(client.put(url, json=edit).status_code, 403)
+                headers = {"Origin": "http://localhost"}
+                self.assertEqual(client.put(url, json=edit, headers=headers).status_code, 200)
+                self.assertEqual(client.put(url, json=edit, headers=headers).status_code, 409)
+                for _ in range(100):
+                    data = client.get("/jobs/job-first").json
+                    if not data["analyzing"]:
+                        break
+                    time.sleep(.1)
+                self.assertEqual(data["rows"][0]["text"], "corrected")
+                self.assertEqual(data["rows"][1]["suggestion"], "Alice")
+                self.assertEqual(client.get("/jobs/job-next").json["names"], [])
+                self.assertIsNone(client.get("/jobs/job-next").json["rows"][1]["suggestion"])
+                edit.update(name="Bob", rev=1)
+                self.assertEqual(client.put(url, json=edit, headers=headers).status_code, 200)
+                self.assertEqual(client.get("/jobs/job-first").json["rows"][1]["suggestion"], "Bob")
+                with client.get("/jobs/job-first/audio", headers={"Range": "bytes=0-8"}) as response:
+                    self.assertEqual(response.status_code, 206)
+
+
+if __name__ == "__main__":
+    unittest.main()

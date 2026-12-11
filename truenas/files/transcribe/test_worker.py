@@ -29,6 +29,19 @@ class WorkerTest(unittest.TestCase):
                 cloud.assert_called_once()
                 self.assertEqual(json.loads((Path(directory) / "transcript.json").read_text())["provider"], "openai")
 
+    def test_local_checkpoints_resume_and_preserve_timestamps(self):
+        with TemporaryDirectory() as directory:
+            job = Path(directory)
+            (job / "local-00001.json").write_text(json.dumps([
+                dict(start=0, end=2, text="first", speaker="Part 1 / Speaker 1")]))
+            with patch.object(worker, "local", return_value=[
+                dict(start=1, end=3, text="second", speaker="Speaker 1")]) as recognize:
+                rows = worker.recognize(job, range(worker.RATE * 305))
+                self.assertEqual(rows[1]["start"], 301)
+                self.assertEqual(rows[1]["speaker"], "Part 2 / Speaker 1")
+                self.assertEqual(worker.recognize(job, range(worker.RATE * 305)), rows)
+                recognize.assert_called_once()
+
     def test_two_hour_cloud_timeline_from_saved_parts(self):
         with TemporaryDirectory() as directory, patch("openai.OpenAI") as client:
             job = Path(directory)
