@@ -151,3 +151,18 @@ appears as a separate recording in the editor. Reload its library after staging.
 The **GPU dashboard** link opens the [RTX 5050 monitor](../magnitude/SETUP.md#rtx-5050-dashboard).
 It measures Magnitude requests, including local notes. The dashboard also shows the active GPU owner and waiting requests.
 On-demand OpenAI summaries and the parallel OpenAI audio pass run remotely.
+
+## Discord completion ping
+
+The separate Erebus app checks paired browser uploads every 15 seconds. When
+both final transcripts exist, it mentions the configured owner with “Your
+transcription is ready.” A SQLite receipt prevents another ping on routine
+polls or restarts. Previously completed recordings are skipped on first setup.
+If Discord accepts a message but the receipt is lost before it is saved, a
+retry can produce a duplicate.
+
+Deploy from the TrueNAS project with `playbooks/transcript-notify.yml`. Pass
+`transcript_notify_webhook_file` (a private controller file containing the
+Discord webhook URL) and `transcript_notify_owner` (the recipient’s numeric
+Discord ID as a string) through protected variables. Run check mode, apply
+with the usual mutation gate, and verify zero changes on a repeat run.

@@ -1,0 +1,17 @@
+services:
+  notifier:
+    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+    command: ["python3", "-I", "-B", "/app/notify.py"]
+    user: "568:568"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - "{{ notify_dir }}/code:/app:ro"
+      - "{{ notify_dir }}/secrets:/secrets:ro"
+      - "{{ notify_dir }}/state:/state"
+      - "{{ editor_dir }}/jobs:/jobs:ro"
+    labels:
+      org.homelab.notifier.revision: "{{ lookup('file', '../files/transcribe/notify.py') | hash('sha256') }}"

@@ -1,0 +1,66 @@
+---
+- name: Notify the Studio owner when paired transcripts finish
+  hosts: truenas
+  gather_facts: false
+  vars:
+    editor_dir: /mnt/gaia/appdata/transcribe
+    notify_dir: "{{ editor_dir }}/notifier"
+  tasks:
+    - name: Validate the private notification deployment
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or truenas_allow_changes | default(false) | bool
+          - editor_dir is match('^/mnt/[^/]+/appdata/transcribe$')
+          - transcript_notify_owner | string is match('^[0-9]{16,20}$')
+      no_log: true
+
+    - name: Prepare notification storage
+      ansible.builtin.file:
+        path: "{{ notify_dir }}/{{ item }}"
+        state: directory
+        owner: "{{ 'root' if item == 'code' else '568' }}"
+        mode: "{{ '0755' if item == 'code' else '0700' }}"
+      loop: [code, secrets, state]
+
+    - name: Install the notifier
+      ansible.builtin.copy:
+        src: "{{ playbook_dir | dirname }}/files/transcribe/notify.py"
+        dest: "{{ notify_dir }}/code/notify.py"
+        mode: '0644'
+
+    - name: Install the webhook
+      ansible.builtin.copy:
+        src: "{{ transcript_notify_webhook_file }}"
+        dest: "{{ notify_dir }}/secrets/webhook"
+        owner: '568'
+        mode: '0400'
+      diff: false
+      no_log: true
+
+    - name: Install the Discord mention target
+      ansible.builtin.copy:
+        content: "{{ transcript_notify_owner }}"
+        dest: "{{ notify_dir }}/secrets/owner"
+        owner: '568'
+        mode: '0400'
+      diff: false
+      no_log: true
+
+    - name: Inspect the separate notification app
+      ansible.builtin.command:
+        argv: [midclt, call, app.query, '[["name","=","transcript-notifier"]]', '{"extra":{"retrieve_config":true}}']
+      register: transcript_notify_app
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Reconcile the notification app
+      ansible.builtin.include_tasks: ../roles/truenas_entities/tasks/app.yml
+      vars:
+        truenas_entities_apps: '{{ transcript_notify_app.stdout | from_json }}'
+        desired_app:
+          name: transcript-notifier
+          custom_app: true
+          state: RUNNING
+          custom_compose_config: "{{ lookup('template', '../files/transcribe/notify-compose.yml.j2') | from_yaml }}"
+      no_log: true
