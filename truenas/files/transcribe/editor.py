@@ -232,7 +232,12 @@ def gpu_sample():
     sample = Path("/metrics/sample.json")
     if not sample.is_file():
         abort(503)
-    return send_file(sample, mimetype="application/json", conditional=False)
+    metrics = json.loads(sample.read_text())
+    try:
+        metrics["queue"] = json.loads(Path("/gpu-view/state.json").read_text())
+    except (OSError, ValueError):
+        metrics["queue"] = None
+    return jsonify(metrics)
 
 
 @app.get("/jobs")

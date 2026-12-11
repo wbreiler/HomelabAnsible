@@ -67,8 +67,8 @@ ansible-playbook playbooks/transcribe.yml -e @artifacts/magnitude-vars.json -e t
 
 The worker uses four CPU cores and up to 6 GiB of RAM. It downloads packages
 and public speech models on first use. It stores them in its own cache.
-The app has no published port. SSH carries uploads. The GPU remains available
-to Magnitude. Run the apply command again to check for zero changes.
+The app has no published port. SSH carries CLI uploads. Whisper uses CUDA FP16
+on the RTX 5050. Speaker identification uses the CPU. Run the apply command again to check for zero changes.
 
 ## Edit a recording in your browser
 
@@ -142,5 +142,5 @@ are checkpointed. Use the same command to resume after a failure. The comparison
 appears as a separate recording in the editor. Reload its library after staging.
 
 The **GPU dashboard** link opens the [RTX 5050 monitor](../magnitude/SETUP.md#rtx-5050-dashboard).
-It measures Magnitude requests, including local notes. Speech recognition uses
-the CPU, and on-demand OpenAI summaries run remotely.
+It measures Magnitude requests, including local notes. The dashboard also shows the active GPU owner and waiting requests.
+On-demand OpenAI summaries and the parallel OpenAI audio pass run remotely.

@@ -2,6 +2,8 @@
 - name: Deploy the private Magnitude inference app
   hosts: truenas
   gather_facts: false
+  vars:
+    magnitude_gate_dir: "{{ magnitude_models_dir | dirname }}/.homelab-gpu"
   tasks:
     - name: Validate the deployment scope and secret
       ansible.builtin.assert:
@@ -30,6 +32,44 @@
         that:
           - magnitude_models.stat.isdir | default(false)
           - not magnitude_models.stat.islnk | default(false)
+
+    - name: Prepare GPU queue directories
+      ansible.builtin.file:
+        path: "{{ magnitude_gate_dir }}/{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: gate-code, owner: root, group: root, mode: '0755'}
+        - {path: queue, owner: '1000', group: '568', mode: '2750'}
+        - {path: queue/view, owner: '1000', group: '568', mode: '0750'}
+
+    - name: Build the Linux inference queue on the controller
+      ansible.builtin.command:
+        argv:
+          - go
+          - build
+          - -trimpath
+          - -o
+          - "{{ playbook_dir | dirname }}/artifacts/magnitude-gpu-gate"
+          - "{{ playbook_dir | dirname }}/files/magnitude/gate/main.go"
+      environment: {GOOS: linux, GOARCH: amd64, CGO_ENABLED: '0'}
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+
+    - name: Install the inference queue
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ magnitude_gate_dir }}/gate-code/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - {src: "{{ playbook_dir | dirname }}/artifacts/magnitude-gpu-gate", dest: gate}
+        - {src: "{{ playbook_dir | dirname }}/files/magnitude/gate/start.sh", dest: start.sh}
 
     - name: Read only the Magnitude application
       ansible.builtin.command:

@@ -109,3 +109,18 @@ unprivileged systemd sampler immediately. It runs without networking and reads
 Magnitude's serving-usage database with SQLite in read-only mode. Studio mounts
 only its metrics snapshot from `/run/homelab-magnitude-metrics`. Five minutes
 of utilization history accumulate in memory after each sampler start.
+
+### Whisper and Qwen handoff
+
+The Magnitude playbook builds the Linux inference proxy with Go on the
+controller. Deploy Magnitude before either Whisper worker. The proxy fronts
+the pinned native inference engine on loopback. Magnitude owns the public API,
+UI, and authentication. Verify the native startup handshake during upgrades.
+
+One local request or Whisper recording holds the GPU at a time. A waiting
+Whisper worker connects to the private Unix socket. At handoff, the proxy
+stops resident model instances and passes a kernel lock to the CUDA child.
+After the child exits, the next Qwen request can load its model. Clients that
+wait for a long recording need a request timeout long enough to receive the
+result. Studio displays the owner and the waiting counts on the GPU dashboard.
+Cloud transcription and cloud summaries run independently of the queue.

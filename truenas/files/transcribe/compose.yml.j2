@@ -9,7 +9,15 @@ services:
     cpus: 4
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["{{ magnitude_gpu_id }}"]
+              capabilities: [gpu]
     volumes:
+      - "{{ transcribe_dir | dirname | dirname }}/.homelab-gpu/queue:/gpu-queue:ro"
       - "{{ transcribe_dir }}/code:/app:ro"
       - "{{ transcribe_dir }}/jobs:/jobs"
       - "{{ transcribe_dir }}/cache:/cache"
@@ -24,4 +32,4 @@ services:
       MAGNITUDE_MODEL: "{{ transcribe_model }}"
       OPENAI_API_KEY: {{ transcribe_openai_key | default('') | to_json }}
     labels:
-      org.homelab.transcribe.revision: "{{ lookup('file', '../files/transcribe/worker.py') | hash('sha256') }}"
+      org.homelab.transcribe.revision: "{{ (lookup('file', '../files/transcribe/worker.py') ~ lookup('file', '../files/transcribe/whisper_gpu.py')) | hash('sha256') }}"

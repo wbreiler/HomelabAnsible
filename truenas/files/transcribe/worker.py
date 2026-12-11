@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["faster-whisper==1.2.1", "sherpa-onnx==2.0.4", "openai==3.66.0", "av==16.0.1"]
+# dependencies = ["faster-whisper==1.2.1", "sherpa-onnx==2.0.4", "openai==3.66.0", "av==16.0.1", "nvidia-cublas-cu12==12.9.3.13", "nvidia-cudnn-cu12==9.29.0.40"]
 # ///
 """Sequential, disk-backed recording queue. Submission also works with bare Python."""
 import argparse
@@ -67,7 +67,7 @@ def local(audio, status, prefix=""):
         return 0
 
     turns = s.OfflineSpeakerDiarization(config).process(audio, callback=progress).sort_by_start_time()
-    model = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=4)
+    model = WhisperModel("small", device="cuda", compute_type="float16", cpu_threads=4)
     result = []
     first = 0
     # Bound Whisper feature memory while retaining one speaker map for the recording.
@@ -125,10 +125,11 @@ def cloud(job, audio):
 
 
 def notes(lines):
+    from httpx2 import Timeout
     from openai import OpenAI
 
     client = OpenAI(base_url=os.environ["MAGNITUDE_URL"], api_key=os.environ["MAGNITUDE_API_KEY"],
-                    timeout=600, max_retries=1)
+                    timeout=Timeout(60, read=None), max_retries=1)
     batch = []
     for line in lines + [""]:
         if batch and (not line or sum(map(len, batch)) + len(line) > 6000):
@@ -167,25 +168,21 @@ def recognize(job, audio):
 def process(job):
     from faster_whisper.audio import decode_audio
 
+    from whisper_gpu import transcribe
+
     transcript = job / "transcript.json"
     if not transcript.exists():
-        save(job / "status", "decoding audio\n")
-        audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
-        provider = "local"
-        save(job / "status", "local speech recognition and speaker identification\n")
         try:
-            rows = recognize(job, audio)
-            if not rows:
-                raise ValueError("No speech detected")
+            transcribe(job)
         except Exception:
             if not (job / "allow-openai").exists() or not os.getenv("OPENAI_API_KEY"):
                 raise
-            provider = "openai"
             save(job / "status", "OpenAI transcription\n")
+            audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
             rows = cloud(job, audio)
-        if not rows:
-            raise ValueError("No speech detected")
-        save(transcript, json.dumps(dict(provider=provider, segments=rows), ensure_ascii=False))
+            if not rows:
+                raise ValueError("No speech detected")
+            save(transcript, json.dumps(dict(provider="openai", segments=rows), ensure_ascii=False))
     rows = json.loads(transcript.read_text())["segments"]
     lines = []
     for row in rows:

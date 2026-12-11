@@ -39,7 +39,7 @@
         src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
         dest: '{{ transcribe_dir }}/code/{{ item }}'
         mode: '0644'
-      loop: [worker.py, compare.py]
+      loop: [worker.py, compare.py, whisper_gpu.py]
 
     - name: Read only the transcription application
       ansible.builtin.command:

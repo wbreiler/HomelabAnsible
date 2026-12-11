@@ -6,9 +6,17 @@ import unittest
 from unittest.mock import Mock, patch
 
 import worker
+import whisper_gpu
 
 
 class WorkerTest(unittest.TestCase):
+    def test_whisper_requires_a_kernel_lease(self):
+        with TemporaryDirectory() as directory, patch("whisper_gpu.socket.socket") as connect, patch("whisper_gpu.subprocess.run") as child:
+            connect.return_value.__enter__.return_value.recvmsg.return_value = (b"", [], 0, None)
+            with self.assertRaisesRegex(RuntimeError, "GPU lease unavailable"):
+                whisper_gpu.transcribe(Path(directory))
+            child.assert_not_called()
+
     def test_incomplete_upload_never_enters_queue(self):
         with TemporaryDirectory() as directory, patch.object(worker, "JOBS", Path(directory)):
             with patch("sys.stdin", Mock(buffer=io.BytesIO(b"abc"))):
@@ -18,7 +26,7 @@ class WorkerTest(unittest.TestCase):
 
     def test_local_failure_needs_job_consent_even_with_key(self):
         with TemporaryDirectory() as directory, patch.dict("os.environ", OPENAI_API_KEY="dummy"):
-            with patch("faster_whisper.audio.decode_audio"), patch.object(worker, "local", side_effect=ValueError), patch.object(worker, "cloud") as cloud:
+            with patch("faster_whisper.audio.decode_audio"), patch("whisper_gpu.transcribe", side_effect=ValueError), patch.object(worker, "cloud") as cloud:
                 with self.assertRaises(ValueError):
                     worker.process(Path(directory))
                 cloud.assert_not_called()

@@ -17,6 +17,7 @@ services:
       - "{{ editor_dir }}/editor-incoming:/incoming"
       - "{{ editor_dir }}/editor-secrets/password:/run/secrets/password:ro"
       - "{{ editor_dir }}/editor-secrets/openai:/run/secrets/openai:ro"
+      - "{{ editor_dir | dirname | dirname }}/.homelab-gpu/queue/view:/gpu-view:ro"
       - "/run/homelab-magnitude-metrics:/metrics:ro"
       - "{{ editor_dir }}/editor-state:/state"
       - "{{ editor_dir }}/cache/hf/hub/models--csukuangfj--speaker-embedding-models:/models:ro"
@@ -39,7 +40,15 @@ services:
     cpus: 4
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["{{ magnitude_gpu_id }}"]
+              capabilities: [gpu]
     volumes:
+      - "{{ editor_dir | dirname | dirname }}/.homelab-gpu/queue:/gpu-queue:ro"
       - "{{ editor_dir }}/editor-code:/app:ro"
       - "{{ editor_dir }}/jobs:/jobs"
       - "{{ editor_dir }}/editor-incoming:/incoming"
@@ -53,4 +62,4 @@ services:
       OMP_NUM_THREADS: "4"
       UV_CACHE_DIR: /cache/uv
     labels:
-      org.homelab.comparison.revision: "{{ (lookup('file', '../files/transcribe/parallel.py') ~ lookup('file', '../files/transcribe/compare.py')) | hash('sha256') }}"
+      org.homelab.comparison.revision: "{{ (lookup('file', '../files/transcribe/parallel.py') ~ lookup('file', '../files/transcribe/compare.py') ~ lookup('file', '../files/transcribe/worker.py') ~ lookup('file', '../files/transcribe/whisper_gpu.py')) | hash('sha256') }}"

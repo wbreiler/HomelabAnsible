@@ -1,6 +1,9 @@
 services:
   magnitude:
     image: magnitudedev/magnitude:0.3.19@sha256:acc55bd3008a2cebba6976929d8bc3260283fcd61461e8424b3c018020d350eb
+    entrypoint: ["tini", "--", "sh", "/gpu-code/start.sh"]
+    labels:
+      org.homelab.gpu-gate.revision: "{{ (lookup('file', '../files/magnitude/gate/main.go') ~ lookup('file', '../files/magnitude/gate/start.sh')) | hash('sha256') }}"
     restart: unless-stopped
     mem_limit: 48g
     ports:
@@ -9,6 +12,8 @@ services:
       - "{{ magnitude_proxy_bind_address }}:10100:10100"
 {% endif %}
     volumes:
+      - "{{ magnitude_gate_dir }}/gate-code:/gpu-code:ro"
+      - "{{ magnitude_gate_dir }}/queue:/gpu-queue"
       - magnitude:/data
       - "{{ magnitude_models_dir }}:/models/gguf:ro"
     environment:

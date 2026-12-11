@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["faster-whisper==1.2.1", "openai==3.66.0", "av==16.0.1", "sherpa-onnx==2.0.4"]
+# dependencies = ["faster-whisper==1.2.1", "openai==3.66.0", "av==16.0.1", "nvidia-cublas-cu12==12.9.3.13", "nvidia-cudnn-cu12==9.29.0.40", "sherpa-onnx==2.0.4"]
 # ///
 """Publish browser uploads into the local queue and run their OpenAI comparisons."""
 import fcntl
@@ -14,8 +14,8 @@ from pathlib import Path
 import httpx2 as httpx
 
 from compare import compare
-from faster_whisper.audio import decode_audio
-from worker import RATE, recognize, save
+from whisper_gpu import transcribe
+from worker import save
 
 INBOX, JOBS = Path("/incoming"), Path("/jobs")
 
@@ -60,13 +60,7 @@ def local_queue():
             job = marker.parent
             try:
                 if not (job / "transcript.json").exists():
-                    save(job / "status", "Decoding audio\n")
-                    audio = decode_audio(str(job / "audio"), sampling_rate=RATE)
-                    rows = recognize(job, audio)
-                    del audio
-                    if not rows:
-                        raise ValueError("No speech detected")
-                    save(job / "transcript.json", json.dumps(dict(provider="local", segments=rows), ensure_ascii=False))
+                    transcribe(job)
                     save(job / "status", "Transcript ready\n")
                 if not (job / "notes.txt").exists():
                     (job / "ready").touch()

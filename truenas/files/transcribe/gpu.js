@@ -21,6 +21,9 @@ async function poll() {
     const response=await fetch("/gpu/sample",{cache:"no-store"});
     if(!response.ok) throw Error();
     const s=await response.json(), stale=Date.now()/1000-s.time>20;
+    const queue=s.queue && Date.now()/1000-s.queue.sampled<20 ? s.queue : null;
+    el("owner").textContent=queue ? queue.active || "Idle" : "Unavailable";
+    el("waiting").textContent=queue ? Object.entries(queue.waiting).filter(([,n])=>n>0).map(([name,n])=>name+" × "+n).join(", ") || "None" : "—";
     const card=stale ? null : s.gpu;
     const at=new Date(s.time*1000).toLocaleTimeString();
     el("status").textContent=(stale?"Collector is stale":card?"Sampled every 5 seconds":"GPU reading unavailable")+" · Last sample "+at;
@@ -36,7 +39,7 @@ async function poll() {
     el("empty").textContent=s.requests===null?"Magnitude timings unavailable.":s.requests.length?"":"Waiting for a completed request.";
   } catch {
     el("status").textContent="Live readings unavailable. Retrying in 5 seconds.";
-    for(const id of ["usage","memory","temp","power"]) el(id).textContent="—";
+    for(const id of ["usage","memory","temp","power","owner","waiting"]) el(id).textContent="—";
   } finally { setTimeout(poll,5000); }
 }
 poll();
