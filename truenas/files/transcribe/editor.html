@@ -43,6 +43,7 @@ textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin
 @media(max-width:590px){.sources{grid-template-columns:minmax(0,1fr)}.sourceList{max-height:220px}.heading h1{flex:1;min-width:155px}.assembly .actions button:last-child{margin-left:0}.sourceRow{grid-template-columns:72px minmax(0,1fr)}}
 #reviewDraft{display:none}textarea{scroll-margin-top:72px}
 @media(max-width:590px){.sectionTools{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}.sectionTools select,.sectionTools label{width:100%;min-width:0}.sectionCaption{display:none}#reviewDraft{display:block}.sectionTools button{padding-inline:6px}}
+#summaryText{white-space:pre-wrap;max-width:72ch;line-height:1.6}#summaryStatus{margin:.75em 0}
 </style></head><body>
 <header><b>Transcript Studio</b><button id="libraryToggle" aria-expanded="false" aria-controls="sidebar">Recordings</button></header>
 <main><aside id="sidebar"><h2>Recordings</h2><div id="library"></div>
@@ -50,9 +51,12 @@ textarea{width:100%;resize:vertical;line-height:1.55}#message:not(:empty){margin
 <h2>Speakers</h2><div id="names"></div></aside>
 <section><div class="heading"><h1 id="title">Select a recording</h1><button id="export" disabled>Export text</button></div><div id="status" class="meta" role="status"></div>
 <div class="player"><audio id="audio" controls preload="metadata" aria-label="Recording playback"></audio></div>
-<nav id="tabs" aria-label="Workspace" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button></nav>
+<nav id="tabs" aria-label="Workspace" hidden><button id="editTab">Edit passages</button><button id="compareTab">Compare and merge</button><button id="summaryTab">Summary</button></nav>
 <div id="editControls" class="toolbar"><input id="search" type="search" aria-label="Search transcript" placeholder="Search words or speakers"><label><input id="only" type="checkbox"> Suggestions only</label></div>
 <div id="message" role="status"></div><div id="rows"></div>
+<section id="summaryPanel" aria-label="Summary" hidden>
+<p id="summaryStatus" role="status"></p><button id="generateSummary" class="primary">Generate summary</button>
+<div id="summaryText"></div></section>
 <div id="comparison" hidden>
 <div class="toolbar sectionTools"><button id="prev" aria-label="Previous section">Previous</button><label><span class="sectionCaption">Section</span> <select id="section" aria-label="Section"></select></label><button id="next">Next</button><button id="listen">Play section</button><button id="atAudio">Go to playback time</button><button id="reviewDraft">Review draft</button></div>
 <div class="sources">

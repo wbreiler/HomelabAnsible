@@ -17,7 +17,7 @@ function rememberSection() {
   try { sessionStorage.setItem("section-"+job, String(slot)); } catch {}
 }
 audio.addEventListener("timeupdate",()=>{if(stopAt!==null && audio.currentTime>=stopAt){audio.pause();stopAt=null;}});
-let compareMode = false, cloud = {rows:[]}, slot = 0, dirty = false, choice = "Merged", uploading = false;
+let mode = "edit", cloud = {rows:[]}, slot = 0, dirty = false, choice = "Merged", uploading = false;
 function node(tag, text, cls) {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
@@ -38,8 +38,9 @@ function leave() { return !saving && (!(passageDirty || dirty) || confirm("Disca
 async function openJob(id) {
   if (id === job) {library(false);return;}
   if (!leave()) return;
-  library(false); lastResponse=""; passageDirty=false; draftDirty=false; stopAt=null; job = id; selected = ""; dirty=false; compareMode=false; slot=0; version++; location.hash = id;
+  library(false); lastResponse=""; passageDirty=false; draftDirty=false; stopAt=null; job = id; selected = ""; dirty=false; mode="edit"; slot=0; version++; location.hash = id;
   try { slot = Math.max(0, parseInt(sessionStorage.getItem("section-"+id),10) || 0); } catch {}
+  el("tabs").hidden=true; el("summaryPanel").hidden=true; el("comparison").hidden=true;
   audio.src = "/jobs/" + id + "/audio"; data = {rows: [], names: []}; el("rows").replaceChildren();
   document.querySelectorAll(".record").forEach(b => b.setAttribute("aria-current", String(b.value === job)));
   el("title").textContent = document.querySelector(".record[aria-current=true]").textContent;
@@ -77,13 +78,13 @@ async function refresh(force = false) {
     ? "Local: "+localProgress+" · OpenAI: "+transcriptionProgress(other.status, audio.duration)
     : "Transcription: "+localProgress+" · "+next.rows.length+" passages";
   if (next.analyzing) el("status").textContent += " · Comparing voices…";
-  el("tabs").hidden=!next.companion;
+  el("tabs").hidden=false; el("compareTab").hidden=!next.companion;
   el("names").replaceChildren(...next.names.map(n => node("span", n, "tag")));
   if (!next.names.length) el("names").append(node("small","Name a speaker in a passage to start matching voices here."));
   el("people").replaceChildren(...next.names.map(n => {const o = node("option"); o.value = n; return o;}));
   const offsets = [el("left").scrollTop, el("right").scrollTop];
   el("export").disabled = !next.rows.length && !other.rows.length; drawMode();
-  if (compareMode) {el("left").scrollTop=offsets[0];el("right").scrollTop=offsets[1];}
+  if (mode === "compare") {el("left").scrollTop=offsets[0];el("right").scrollTop=offsets[1];}
 }
 function render() {
   const box = el("rows"), fragment = document.createDocumentFragment(), query = el("search").value.trim().toLowerCase();
@@ -124,13 +125,32 @@ function sectionCount() {
 }
 function sectionText(rows){return rows.map(lineText).join("\n");}
 function drawMode(){
-  el("comparison").hidden=!compareMode; el("rows").hidden=compareMode; el("editControls").hidden=compareMode;
-  el("compareTab").setAttribute("aria-pressed",String(compareMode)); el("editTab").setAttribute("aria-pressed",String(!compareMode));
+  el("comparison").hidden=mode !== "compare";
+  el("rows").hidden=el("editControls").hidden=mode !== "edit";
+  el("summaryPanel").hidden=mode !== "summary";
+  for (const tab of ["edit","compare","summary"]) el(tab+"Tab").setAttribute("aria-pressed",String(mode === tab));
   el("export").textContent=data.companion?"Export final transcript":"Export text";
-  if(compareMode) drawSection(); else render();
+  if(mode === "compare") drawSection();
+  if(mode === "edit") render();
+  if(mode === "summary"){
+    const summary=data.summary;
+    el("generateSummary").disabled=!summary.ready || summary.pending || summary.current;
+    el("generateSummary").textContent=summary.text ? "Update summary" : "Generate summary";
+    let status="Send the saved transcript to OpenAI to generate a summary.";
+    if(!summary.ready) status="Available when the transcript is complete.";
+    if(summary.text) status=summary.current ? "Summary matches the saved transcript." : "The transcript has changed. Update the summary to include your edits.";
+    el("summaryStatus").textContent=summary.pending ? "Generating summary…" : summary.error || status;
+    el("summaryText").textContent=summary.text;
+  }
 }
-function changeMode(value){if(value===compareMode || !leave())return; selected="";passageDirty=false;dirty=false;draftDirty=false;compareMode=value;drawMode();}
-el("editTab").onclick=()=>changeMode(false); el("compareTab").onclick=()=>changeMode(true);
+function changeMode(value){if(value===mode || !data.summary || !leave())return; selected="";passageDirty=false;dirty=false;draftDirty=false;mode=value;drawMode();}
+for(const tab of ["edit","compare","summary"]) el(tab+"Tab").onclick=()=>changeMode(tab);
+el("generateSummary").onclick=async()=>{
+  const id=job;
+  el("generateSummary").disabled=true;
+  try {await api("/jobs/"+id+"/summary",{method:"POST"}); if(job===id) await refresh(true);}
+  catch(err){if(job===id){report(err);drawMode();}}
+};
 function drawSection(){
   const count=sectionCount();
   slot=Math.min(slot,count-1);

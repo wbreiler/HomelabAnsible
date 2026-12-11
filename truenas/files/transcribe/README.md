@@ -82,6 +82,8 @@ The browser accepts recordings up to 100 MiB.
 4. Choose **Use local section** or **Use OpenAI section**. To merge, check individual passages in either column and select **Combine checked passages**. Edit the draft and select **Save section**.
 5. Use **Export final transcript** to download the saved choices. Sections without a saved choice use available local passages. Export after both jobs finish for complete source coverage.
 
+Open **Summary** after the local transcript finishes. Select **Generate summary** to send the saved text to OpenAI GPT-5.4 mini. The summary uses the same section choices as the final export. Studio keeps the result with the recording. After an edit, select **Update summary** to include it. Opening the tab is free.
+
 On a phone, use **Recordings** to switch files or add audio. The player stays visible while you read. The section picker remembers your last section for each recording in the same browser tab.
 
 Every recording has a separate editor database. Only names you confirm supply
@@ -98,7 +100,7 @@ Deploy from `truenas/` after the worker. Set `editor_origin` to the HTTPS origin
 `editor_bind_address` to the private NAS address, and `editor_proxy_address`
 to the reverse proxy's actual source IP. Set `editor_openai_key_file` and
 `editor_password_file` to protected controller files. The playbook mounts the
-key into the comparison service and the password into the web service.
+key into the comparison and editor services and the password into the editor service.
 Configure the private HTTPS listener using the [proxy guide](../../../proxmox/docs/local-services.md).
 The editor accepts authenticated requests from that proxy. It reads the
 worker's recordings and cached speaker model. It stores edits and embeddings

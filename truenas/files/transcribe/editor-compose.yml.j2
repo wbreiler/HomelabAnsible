@@ -16,6 +16,7 @@ services:
       - "{{ editor_dir }}/jobs:/jobs:ro"
       - "{{ editor_dir }}/editor-incoming:/incoming"
       - "{{ editor_dir }}/editor-secrets/password:/run/secrets/password:ro"
+      - "{{ editor_dir }}/editor-secrets/openai:/run/secrets/openai:ro"
       - "{{ editor_dir }}/editor-state:/state"
       - "{{ editor_dir }}/cache/hf/hub/models--csukuangfj--speaker-embedding-models:/models:ro"
     environment:

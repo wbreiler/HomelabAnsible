@@ -55,6 +55,39 @@ class EditorTest(unittest.TestCase):
                 self.assertEqual(saved["text"], "corrected")
                 self.assertEqual(client.get("/jobs/job-cloud").json["rows"][0]["text"], "cloud")
 
+    def test_saved_summary_tracks_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job = root / "job-a"
+            job.mkdir()
+            (job / "status").write_text("done")
+            rows = [dict(start=0, end=2, speaker="A", text="original"),
+                    dict(start=31, end=33, speaker="B", text="local")]
+            (job / "transcript.json").write_text(json.dumps({"segments": rows}))
+            with patch.object(editor, "STATE", root), patch.object(editor, "JOBS", root), patch.object(editor, "summarize", return_value="Overview") as model:
+                with closing(editor.database(job)) as db, db:
+                    db.execute("INSERT INTO sections VALUES (1,'Merged','merged text',1)")
+                    db.execute("INSERT INTO edits VALUES (?,'corrected','Sherry',1)", (editor.key(rows[0]),))
+                    db.execute("INSERT INTO voices VALUES (?,NULL)", (editor.key(rows[0]),))
+                    db.execute("INSERT INTO voices VALUES (?,NULL)", (editor.key(rows[1]),))
+                client = editor.app.test_client()
+                url = "/jobs/job-a/summary"
+                headers = {"Origin": "http://localhost"}
+                self.assertEqual(client.post(url).status_code, 403)
+                self.assertEqual(client.post(url, headers=headers).status_code, 202)
+                for _ in range(100):
+                    info = client.get("/jobs/job-a").json["summary"]
+                    if not info["pending"]:
+                        break
+                    time.sleep(.01)
+                self.assertTrue(info["current"])
+                self.assertEqual(info["text"], "Overview")
+                self.assertEqual(client.post(url, headers=headers).status_code, 200)
+                model.assert_called_once_with("[00:00:00] Sherry: corrected\nmerged text")
+                with closing(editor.database(job)) as db, db:
+                    db.execute("UPDATE sections SET text='updated'")
+                self.assertFalse(client.get("/jobs/job-a").json["summary"]["current"])
+
     def test_learning_and_correction(self):
         vectors = {"a": np.array([1., 0]), "b": np.array([.99, .01]), "c": np.array([0., 1.])}
         self.assertEqual(editor.suggestions(vectors, {"a": {"name": "Alice"}}), {"b": "Alice"})
