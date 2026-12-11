@@ -19,6 +19,12 @@ local_services_routes:
     port: 7912
 ```
 
+For a separate application on an existing private DNS name, add an entry to
+`local_services_alt_tls_routes` with `name`, `address`, `port`, and a dedicated
+`listen_port` of 1024 or higher. The listener uses the same wildcard certificate
+and private ingress rules. It preserves the port in the upstream Host header
+and strips cookies from the shared hostname.
+
 The default proxy node is `prometheus`. Override `local_services_proxy_node`
 when the guest moves. Terraform still owns the guest. These commands only
 configure software in an existing, running guest.

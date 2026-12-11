@@ -12,6 +12,12 @@
           - local_services_certificate is match('^/[a-zA-Z0-9/_.-]+$')
           - local_services_certificate_key is match('^/[a-zA-Z0-9/_.-]+$')
 
+    - name: Validate alternate private HTTPS listeners
+      ansible.builtin.assert:
+        that:
+          - item.listen_port | int >= 1024 and item.listen_port | int <= 65535
+      loop: "{{ local_services_alt_tls_routes | default([]) }}"
+
     - name: Validate each proxy route
       ansible.builtin.assert:
         that:
@@ -22,7 +28,7 @@
           - item.port | int <= 65535
           - item.scheme | default('http') in ['http', 'https']
           - not (item.require_tls_upstream | default(false) | bool) or item.scheme | default('http') == 'https'
-      loop: "{{ local_services_routes }}"
+      loop: "{{ local_services_routes + (local_services_alt_tls_routes | default([])) }}"
       loop_control:
         label: "{{ item.name }}"
 

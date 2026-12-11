@@ -719,6 +719,7 @@ Use `../terraform/README.md` for provisioning and media management.
 
 * `qwen-server-guests.yml` targets a dedicated Debian 13 guest. Terraform owns
   the guest. Keep the llama.cpp release and model revision checksum-pinned.
+* For a private HTTPS service on a dedicated port, keep the hostname and port in the upstream Host header. See [private routes](docs/local-services.md).
 * [Magnitude on Erebus](../truenas/files/magnitude/SETUP.md) serves Qwen4 as
   the primary endpoint. Retain this playbook for recovery.
 * The server listens on loopback. Use the SSH tunnel in the
