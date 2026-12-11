@@ -106,3 +106,29 @@ ansible-playbook playbooks/transcript-editor.yml -e truenas_allow_changes=true
 ```
 
 A confirmed overlapping voice can have its own passage at the same time as another speaker. Edit its words or name in that passage.
+
+### Run a separate OpenAI comparison
+
+A staged comparison job has its own private job directory, title, status,
+recording (`audio`), isolated voice clip (`isolated.wav`), and
+`comparison.json`. The recording can be a hard link to the source job.
+Keep the local worker's `ready` marker out of comparison directories.
+Stage references only from the selected recording with user-confirmed names.
+
+```json
+{"references":[{"name":"Alex","start":3,"end":8,"isolated":true}],"isolated_offset":37,"isolated_name":"Alex"}
+```
+
+Reference times are seconds relative to the selected source. Set `isolated`
+to false for samples from the original recording. Supply up to four samples
+of 2–10 seconds each. The isolated offset is the clip's start in the recording.
+
+From the Mac, replace JOB_ID and launch the staged job with the key on stdin:
+
+```sh
+ssh -T -p 2747 root@10.10.10.7 'docker exec -i ix-transcribe-worker-1 sh -c "exec /cache/uv/environments-v*/worker-*/bin/python /app/compare.py /jobs/JOB_ID --detach"' < ~/.oaikey
+```
+
+The detached process holds the key in memory. Successful five-minute requests
+are checkpointed. Use the same command to resume after a failure. The comparison
+appears as a separate recording in the editor. Reload its library after staging.

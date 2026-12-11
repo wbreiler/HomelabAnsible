@@ -34,11 +34,12 @@
         mode: "{{ '0755' if item == 'code' else '0700' }}"
       loop: ['', code, jobs, cache]
 
-    - name: Install the worker
+    - name: Install worker and comparison commands
       ansible.builtin.copy:
-        src: '{{ playbook_dir | dirname }}/files/transcribe/worker.py'
-        dest: '{{ transcribe_dir }}/code/worker.py'
+        src: '{{ playbook_dir | dirname }}/files/transcribe/{{ item }}'
+        dest: '{{ transcribe_dir }}/code/{{ item }}'
         mode: '0644'
+      loop: [worker.py, compare.py]
 
     - name: Read only the transcription application
       ansible.builtin.command:
