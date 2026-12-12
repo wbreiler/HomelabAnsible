@@ -144,6 +144,10 @@ Zipline mirrors the directory hierarchy, including empty folders. For example,
 `Shared/Overwatch` appears under **Shared clips → Overwatch**. Hidden entries
 and symbolic links are excluded. Browser playback depends on the codecs.
 
+The publisher sends UTF-8 text as hexadecimal digits in SQL batches through standard input.
+PostgreSQL decodes the text. File sizes must be positive integers within the PostgreSQL `bigint` range.
+Test with `python3 tests/test_zipline_shared_clips.py` from `proxmox/`.
+
 For Discord, paste the clip's public viewer URL (`/view/<filename>`) in a
 message. The copied public clip link also opens this viewer. The publishing
 account stores the rich-card appearance in its native Zipline **Viewing Files**

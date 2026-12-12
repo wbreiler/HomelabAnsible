@@ -24,6 +24,17 @@ consumer = module('relay_events', root / 'truenas/files/hermes/relay_events.py')
 
 
 class RelayTest(unittest.TestCase):
+    def test_job_text_round_trips_without_changing_other_jobs(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        server.job_history.initialize(db)
+        titles = ["Ana's backup; 50% _done", "東京 backup"]
+        for number, title in enumerate(titles, 1):
+            server.job_history.record(db, number, title, {}, {})
+        self.assertEqual(db.execute('SELECT summary FROM jobs ORDER BY id').fetchall(),
+                         [(title,) for title in titles])
+        self.assertIn(titles[0], server.job_history.describe(db, 1))
+
     def test_queue_retries_until_hermes_accepts(self):
         server.keys = {'writer': 'write', 'reader': 'read', 'approver': 'approve'}
         server.db = sqlite3.connect(':memory:', check_same_thread=False)

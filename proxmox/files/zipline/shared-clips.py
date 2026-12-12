@@ -51,7 +51,8 @@ def sql(statement):
 
 
 def literal(value):
-    return "'" + value.replace("'", "''") + "'"
+    # psql reads batches from stdin. Only hex digits from data enter the SQL text.
+    return f"convert_from(decode('{value.encode('utf-8').hex()}', 'hex'), 'UTF8')"
 
 
 def signature(source):
@@ -182,7 +183,7 @@ def folder_inserts(root_id, paths, user):
         name = "Shared clips" if is_root else path.name
         parent = "NULL" if is_root else literal(folder_id(root_id, path.parent))
         statements.append(f'''INSERT INTO "Folder" (id,"updatedAt",name,"userId","parentId")
-            VALUES ({literal(folder_id(root_id, path))},now(),{literal(name)},{user},{parent})
+            VALUES ({literal(folder_id(root_id, path))},now(),{literal(name)},{literal(user)},{parent})
             ON CONFLICT (id) DO NOTHING;''')
     return "\n".join(statements)
 
@@ -195,7 +196,7 @@ def sync_folders(state, folders, user):
     for path in sorted(old - current, key=lambda p: len(p.parts), reverse=True):
         fid = literal(folder_id(root_id, path))
         # Keep folders that the dashboard owner has repurposed or populated.
-        statements.append(f'''DELETE FROM "Folder" WHERE id={fid} AND "userId"={user}
+        statements.append(f'''DELETE FROM "Folder" WHERE id={fid} AND "userId"={literal(user)}
             AND "parentId"={literal(folder_id(root_id, path.parent))}
             AND name={literal(path.name)}
             AND NOT EXISTS (SELECT 1 FROM "File" WHERE "folderId"={fid})
@@ -257,8 +258,11 @@ def thumbnail(source, size):
 
 
 def publish(live, entry, root_id, user):
+    size = entry["sig"][1]
+    if type(size) is not int or not 0 < size < 2**63:
+        raise ValueError("Invalid clip size")
     source = SNAPSHOTS / entry["snapshot"] / live.relative_to(SHARED)
-    picture = thumbnail(source, entry["sig"][1])
+    picture = thumbnail(source, size)
     if not picture or signature(live) != entry["sig"]:
         return False
     storage = entry["storage"]
@@ -280,8 +284,8 @@ def publish(live, entry, root_id, user):
     sql(f"""BEGIN;
         {folder_inserts(root_id, parents, user)}
         INSERT INTO "File" (id,"updatedAt",name,"originalName",size,type,"userId","folderId")
-            VALUES ({fid},now(),{literal(storage)},{literal(source.name)},{entry['sig'][1]},
-                    {literal(MEDIA[source.suffix.lower()])},{user},{folder})
+            VALUES ({fid},now(),{literal(storage)},{literal(source.name)},{size},
+                    {literal(MEDIA[source.suffix.lower()])},{literal(user)},{folder})
             ON CONFLICT (id) DO NOTHING;
         INSERT INTO "Thumbnail" (id,"updatedAt",path,"fileId") VALUES ({fid},now(),{literal(thumb)},{fid})
             ON CONFLICT ("fileId") DO NOTHING;
@@ -432,10 +436,9 @@ def reconcile(manifest=None, mode=None):
     user = None
     structure_changed = folders != state.get("directories")
     if structure_changed or any(not entry.get("published") for entry in files.values()):
-        owner_id = sql('SELECT id FROM "User" WHERE username=' + literal(owner) + ';')
-        if not owner_id:
+        user = sql('SELECT id FROM "User" WHERE username=' + literal(owner) + ';')
+        if not user:
             raise RuntimeError("Zipline owner is missing")
-        user = literal(owner_id)
     if structure_changed:
         sync_folders(state, folders, user)
     for name, sig in current.items():

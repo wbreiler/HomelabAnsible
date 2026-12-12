@@ -677,6 +677,7 @@ Use `../terraform/README.md` for provisioning and media management.
   disabled container swap. Clip count must not reduce encoding quality. Queue
   new previews at capacity. Test nested silent/non-MP4 inputs before changing
   the encoder or publisher.
+* Keep clip text in the shared `literal()` encoder. Validate size before publication.
 * Honor `zipline_clips_start_timer: false` by disabling the publisher timer.
   Preserve existing records, originals, and RAM previews when publication stops.
 * NAS clips require explicit placement in the SMB Shared tree. Mirror its visible

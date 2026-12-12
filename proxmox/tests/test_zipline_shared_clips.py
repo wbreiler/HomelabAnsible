@@ -46,9 +46,17 @@ class SharedClipsTest(unittest.TestCase):
             relative = nested.relative_to(root)
             game_id = clips.folder_id(root_id, relative.parent)
             self.assertEqual(clips.folder_id(root_id, Path(".")), root_id)
-            inserts = clips.folder_inserts(root_id, [relative, *relative.parents], "'owner'")
-            self.assertIn(f"'Overwatch','owner','{root_id}'", inserts)
-            self.assertIn(f"'Player''s picks','owner','{game_id}'", inserts)
+            user = "owner"
+            inserts = clips.folder_inserts(root_id, [relative, *relative.parents], user)
+            for name, parent in (("Overwatch", root_id), ("Player's picks", game_id)):
+                self.assertIn(f"{clips.literal(name)},{clips.literal(user)},{clips.literal(parent)}", inserts)
+
+    def test_clip_text_is_utf8_hex_and_size_is_a_positive_bigint(self):
+        name = "Ana's picks; 50% " + chr(92) + " café\n東京"
+        self.assertEqual(clips.literal(name), f"convert_from(decode('{name.encode().hex()}', 'hex'), 'UTF8')")
+        for size in ("12", True, 1.5, 0, -1, 2**63):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, "Invalid clip size"):
+                clips.publish(Path("clip.mp4"), {"sig": [1, size, 2]}, "a" * 32, "owner")
 
     def test_snapshot_mount_policy(self):
         root = clips.SNAPSHOTS / "release-1"
@@ -173,7 +181,7 @@ class SharedClipsTest(unittest.TestCase):
                 sig = clips.signature(source)
                 self.assertEqual(clips.matching_version(source.name, sig, ["version-1"]), "version-1")
                 entry = {"snapshot": "version-1", "sig": sig, "id": "a" * 32, "storage": "shared-clip.webm"}
-                self.assertTrue(clips.publish(source, entry, "b" * 32, "'owner'"))
+                self.assertTrue(clips.publish(source, entry, "b" * 32, "owner"))
                 frame.assert_called_once_with(target, sig[1])
                 source.write_bytes(b"second revision")
                 self.assertEqual((uploads / entry["storage"]).read_bytes(), b"first revision")
