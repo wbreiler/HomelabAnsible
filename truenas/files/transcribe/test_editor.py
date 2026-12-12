@@ -45,6 +45,16 @@ class EditorTest(unittest.TestCase):
             with client.get("/", auth=("editor", "test-only"), headers={"X-Real-IP": "192.0.2.1"}) as response:
                 self.assertEqual(response.status_code, 200)
 
+    def test_non_audio_is_rejected_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(editor, "INBOX", root), patch.object(editor, "JOBS", root):
+                response = editor.app.test_client().post(
+                    "/upload?providers=local,openai&title=sample.wav", data=b"plain text",
+                    content_type="audio/wav", headers={"Origin": "http://localhost"})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(list(root.iterdir()), [])
+
     def test_audio_admission_and_shared_worker_limit(self):
         out = io.BytesIO()
         with wave.open(out, "wb") as wav:
