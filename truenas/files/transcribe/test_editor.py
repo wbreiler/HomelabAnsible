@@ -181,14 +181,14 @@ class EditorTest(unittest.TestCase):
                 client = editor.app.test_client()
                 self.assertEqual(client.get("/jobs/job-local").json["companion"], "job-cloud")
                 self.assertEqual(client.get("/jobs/job-cloud").json["rows"][0]["start"], 301)
-                selection = dict(rev=0, source="Merged", text="corrected")
+                selection = dict(rev=0, source="Merged", text="Ana's notes; 50% _done\n東京")
                 url = "/jobs/job-local/sections/10"
                 self.assertEqual(client.put(url, json=selection).status_code, 403)
                 headers = {"Origin": "http://localhost"}
                 self.assertEqual(client.put(url, json=selection, headers=headers).status_code, 200)
                 self.assertEqual(client.put(url, json=selection, headers=headers).status_code, 409)
                 saved = client.get("/jobs/job-local").json["sections"]["10"]
-                self.assertEqual(saved["text"], "corrected")
+                self.assertEqual(saved["text"], selection["text"])
                 self.assertEqual(client.get("/jobs/job-cloud").json["rows"][0]["text"], "cloud")
 
     def test_saved_summary_tracks_edits(self):
