@@ -441,6 +441,7 @@ Grafana is available at `http://10.10.40.193:3000` over the LAN/Tailscale
 subnet route. Local DNS now resolves the internal NPM name `http://graf-nash`.
 The [local services configuration](docs/local-services.md) also provides its
 private HTTPS route. Clients must use the UniFi resolver for these names.
+Private service routes and Zipline guest ingress block `.env` and `.git` paths.
 No public DNS record or port forward is required or created.
 
 The role manages `/etc/nginx/conf.d/homelab-grafana.conf` inside NPM. This

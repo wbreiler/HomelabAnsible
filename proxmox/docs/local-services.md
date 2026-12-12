@@ -110,6 +110,11 @@ replaces only upstream responses and logs in a temporary configuration. It
 tests every route for private HTTPS, private HTTP redirects, public denial, and
 public denial with forged private forwarding headers. Production Nginx stays up.
 
+The private proxy and Zipline guest return 404 for `.env` and `.git` path
+components, including nested files and dot suffixes such as `.env.local`.
+Keep private files outside web roots. The isolated test checks each HTTPS
+port and preserves Git clone URLs, ACME challenges and OpenID discovery.
+
 ```sh
 python3 -m unittest discover -s tests -p test_local_dns.py
 ansible-lint

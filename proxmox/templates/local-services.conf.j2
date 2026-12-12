@@ -31,6 +31,7 @@ server {
     error_log /data/logs/local-services_error.log warn;
     client_max_body_size 100m;
 
+    location ~* /\.(?:env|git)(?:[./~]|$) { return 404; }
     location / {
         proxy_pass {{ service.scheme | default('http') }}://{{ service.address }}:{{ service.port }};
         proxy_redirect default;

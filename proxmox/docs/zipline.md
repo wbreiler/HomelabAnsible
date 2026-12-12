@@ -161,6 +161,7 @@ The viewer includes the video URL and, when available, a JPEG thumbnail in
 its Open Graph metadata. Discord controls the final card layout. Paste a new
 viewer URL with a fresh query string after changing the settings to test it
 without reusing a previously cached card.
+The guest blocks `.env` and `.git` path components before forwarding requests.
 The guest disables MIME sniffing and sets a sandbox policy on `/raw/` responses.
 The `/raw/` URL serves the media itself. The proxy preserves direct PNG
 responses for the 16-character screenshot URLs used by the Mac and ShareX.

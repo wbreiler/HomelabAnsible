@@ -52,6 +52,9 @@ class Ingress(unittest.TestCase):
                     finally:
                         conn.close()
 
+                for path in ("/.env", "/app/.env.local", "/.git/config", "/dir/.GIT"):
+                    self.assertEqual(status(path), 404, path)
+                self.assertEqual(status("/.well-known/acme-challenge/sample"), 204)
                 self.assertEqual(status("/api/setup"), 404)
                 self.assertEqual(status("/api/setup/", "POST"), 404)
                 for _ in range(6):

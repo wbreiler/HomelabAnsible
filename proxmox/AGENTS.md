@@ -708,7 +708,8 @@ Use `../terraform/README.md` for provisioning and media management.
 
 * `local-services.yml` manages a separate NPM configuration with private-peer
   admission checks. Keep route data in ignored cluster variables. Never add
-  duplicate UI-managed NPM hosts for these names.
+  duplicate UI-managed NPM hosts for these names. Keep the `.env` and `.git`
+  rules aligned with Zipline guest ingress. Test each HTTPS listener in isolation.
 * `files/local_dns.py` adds records through UniFi's integration API over SSH.
   It rejects conflicts and never deletes records. Keep API keys and the real
   DNS JSON outside Git. See `docs/local-services.md` for checks and recovery.
