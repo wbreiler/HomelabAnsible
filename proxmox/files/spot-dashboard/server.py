@@ -1,7 +1,9 @@
 """Serve a read-only homelab status page for the Echo Spot."""
 
 import argparse
+import base64
 import csv
+import hashlib
 import json
 import os
 import ssl
@@ -203,6 +205,18 @@ PUBLIC_FIELDS = {
 }
 
 
+def page_policy(page):
+    def digest(tag):
+        # Each standalone dashboard has one static script and one stylesheet.
+        _, body = page.split(b"<" + tag + b">")
+        block, _ = body.split(b"</" + tag + b">")
+        return base64.b64encode(hashlib.sha256(block).digest()).decode("ascii")
+
+    return ("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'none'; connect-src 'self'; "
+            f"script-src 'sha256-{digest(b'script')}'; style-src 'sha256-{digest(b'style')}'")
+
+
 class Dashboard(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -225,6 +239,7 @@ class Dashboard(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", self.server.policy)
         self.end_headers()
         self.wfile.write(content)
 
@@ -288,7 +303,8 @@ def main():
 
     sources = configure_sources(args, parser)
     with ThreadingHTTPServer((args.bind, args.port), Dashboard) as server:
-        server.page = PAGE.read_bytes()
+        server.page = PAGE.read_text(encoding="utf-8").encode()
+        server.policy = page_policy(server.page)
         server.status = sources
         print(f"Dashboard listening on {args.bind}:{server.server_port}", flush=True)
         server.serve_forever()

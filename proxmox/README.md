@@ -303,6 +303,7 @@ The [Echo Spot dashboard](files/spot-dashboard/README.md) can run in a dedicated
 
 The [Echo Show desk dashboard](files/show-dashboard/README.md) displays Gallatin weather, the moon phase, and an iCloud agenda on an existing Debian guest.
 Both Echo servers allow only the top-level status fields used by their displays. Keep credentials out of nested display data.
+Each dashboard computes its Content Security Policy from the bundled script and stylesheet at startup. Restart the service after changing the page.
 
 Four opt-in roles cover complementary monitoring concerns:
 

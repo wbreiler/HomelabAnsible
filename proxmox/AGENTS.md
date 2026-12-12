@@ -168,6 +168,8 @@ Keep the four-panel rotation at 10 seconds per panel.
 
 The [Echo Show desk dashboard](files/show-dashboard/README.md) can read iCloud directly from an existing Debian guest. Keep calendar credentials server-side and require private authenticated access for the agenda. Keep the status field allowlist in sync with the display.
 
+Both Echo dashboards require one inline script and one style block. Keep dynamic labels as text. Test both dashboard suites after changing the policy.
+
 * **Secrets Management**: NEVER commit sensitive files. Use the provided `.example` files as templates.
 * **Idempotency**: Ensure all tasks are idempotent. The playbook should be safely runnable multiple times.
 * **Privilege Escalation**: The playbook runs with `become: true` by default (sudo to root).

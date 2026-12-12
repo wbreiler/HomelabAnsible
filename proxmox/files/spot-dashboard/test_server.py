@@ -1,14 +1,31 @@
 import argparse
-import os
-import subprocess
+import base64
+import hashlib
 import json
+import os
+import re
+import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from server import Dashboard, GPU_QUERY, TrueNAS, configure_sources, read_gpu, read_pbs, summarize_pbs, summarize_truenas
+from server import (
+    GPU_QUERY, PAGE, Dashboard, TrueNAS, configure_sources, page_policy,
+    read_gpu, read_pbs, summarize_pbs, summarize_truenas,
+)
 
 
 class StorageStatusTests(unittest.TestCase):
+    def test_page_policy_matches_bundled_code(self):
+        page = PAGE.read_text(encoding="utf-8").encode()
+        policy = page_policy(page)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("connect-src 'self'", policy)
+        self.assertNotIn("unsafe-", policy)
+        for tag in ("script", "style"):
+            block, = re.findall(f"<{tag}>(.*?)</{tag}>".encode(), page, re.S)
+            digest = base64.b64encode(hashlib.sha256(block).digest()).decode()
+            self.assertIn(f"{tag}-src 'sha256-{digest}'", policy)
+
     def test_status_only_returns_display_fields(self):
         sources = configure_sources(argparse.Namespace(demo=True), argparse.ArgumentParser())
         for path, source in sources.items():

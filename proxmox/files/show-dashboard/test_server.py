@@ -1,4 +1,7 @@
+import base64
+import hashlib
 import json
+import re
 import unittest
 from datetime import datetime
 from importlib.util import find_spec
@@ -7,10 +10,21 @@ from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from live import icloud_events
-from server import Dashboard, HomeAssistant, agenda
+from server import Dashboard, PAGE, page_policy, HomeAssistant, agenda
 
 
 class DashboardTests(unittest.TestCase):
+    def test_page_policy_matches_bundled_code(self):
+        page = PAGE.read_text(encoding="utf-8").encode()
+        policy = page_policy(page)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("connect-src 'self'", policy)
+        self.assertNotIn("unsafe-", policy)
+        for tag in ("script", "style"):
+            block, = re.findall(f"<{tag}>(.*?)</{tag}>".encode(), page, re.S)
+            digest = base64.b64encode(hashlib.sha256(block).digest()).decode()
+            self.assertIn(f"{tag}-src 'sha256-{digest}'", policy)
+
     def test_status_only_returns_display_fields(self):
         data = dict(weather=None, moon=None, agenda=None, demo=False)
         handler = Mock(path="/status")

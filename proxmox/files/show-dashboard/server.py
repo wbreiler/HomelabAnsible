@@ -1,6 +1,8 @@
 """Serve the Echo Show desk dashboard on a trusted local host."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -105,6 +107,18 @@ class HomeAssistant:
         return {"weather": weather, "moon": moon, "agenda": events, "demo": False}
 
 
+def page_policy(page):
+    def digest(tag):
+        # Each standalone dashboard has one static script and one stylesheet.
+        _, body = page.split(b"<" + tag + b">")
+        block, _ = body.split(b"</" + tag + b">")
+        return base64.b64encode(hashlib.sha256(block).digest()).decode("ascii")
+
+    return ("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'none'; connect-src 'self'; "
+            f"script-src 'sha256-{digest(b'script')}'; style-src 'sha256-{digest(b'style')}'")
+
+
 class Dashboard(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
@@ -125,6 +139,7 @@ class Dashboard(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", self.server.policy)
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(content)
@@ -178,7 +193,8 @@ def main():
         snapshot = partial(live_snapshot, calendar_source=calendar_source)
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Dashboard) as server:
-        server.page = PAGE.read_bytes()
+        server.page = PAGE.read_text(encoding="utf-8").encode()
+        server.policy = page_policy(server.page)
         server.snapshot = snapshot
         server.zone = zone
         print(f"Dashboard listening at http://127.0.0.1:{server.server_port}", flush=True)
