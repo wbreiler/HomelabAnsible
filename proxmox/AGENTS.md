@@ -659,6 +659,7 @@ Use `../terraform/README.md` for provisioning and media management.
 * Uses digest-pinned Zipline, PostgreSQL, and nginx in an unprivileged LXC.
 * The fallback is Prometheus, VMID 126. Confirm live and configured ID usage.
 * Keep the application on its private Docker bridge and verify its owner before starting guest ingress.
+  Preserve the raw file sandbox and MIME sniffing protection.
   Keep the setup route blocked on guest ingress. Registration and
   invitations are disabled. Keep the shared password and TOTP limit in guest nginx.
   Preserve `/var/lib/zipline` and `/opt/zipline`.

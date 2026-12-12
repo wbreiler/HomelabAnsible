@@ -22,7 +22,10 @@ class Ingress(unittest.TestCase):
             # Replace only the listener, temporary paths and application upstream.
             config = config.replace("/tmp/", f"{root}/").replace("listen 8080;", f"listen 127.0.0.1:{port};")
             backend = f"unix:{root}/backend.sock"
-            config = config.replace("http {", "http { server { listen " + backend + "; return 204; }")
+            config = config.replace("http {", "http { server { listen " + backend + "; "
+                                    "location /raw/handled { add_header Content-Security-Policy sandbox; "
+                                    "add_header X-Content-Type-Options nosniff; return 204; } "
+                                    "location / { return 204; } }")
             config = config.replace("set $backend zipline:3000;", f"set $backend {backend};")
             (root / "test.conf").write_text(config)
             proc = subprocess.Popen(["nginx", "-p", directory + "/", "-c", "test.conf",
@@ -41,7 +44,11 @@ class Ingress(unittest.TestCase):
                     conn = HTTPConnection("127.0.0.1", port, timeout=2)
                     try:
                         conn.request(method, path)
-                        return conn.getresponse().status
+                        response = conn.getresponse()
+                        self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+                        expected = "sandbox" if path.startswith("/raw/") else None
+                        self.assertEqual(response.getheader("Content-Security-Policy"), expected)
+                        return response.status
                     finally:
                         conn.close()
 
@@ -51,6 +58,9 @@ class Ingress(unittest.TestCase):
                     self.assertEqual(status("/api/auth/login", "POST"), 204)
                 self.assertEqual(status("/api/auth/login/", "POST"), 429)
                 self.assertEqual(status("/image.png"), 204)
+                self.assertEqual(status("/raw/sample.mp4"), 204)
+                self.assertEqual(status("/raw/handled"), 204)
+                self.assertEqual(status("/dashboard"), 204)
             finally:
                 proc.terminate()
                 proc.wait(timeout=5)

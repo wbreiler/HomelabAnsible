@@ -1382,6 +1382,7 @@ release until its migration and backup procedure have been reviewed.
 
 The `zipline` role deploys digest-pinned Zipline and PostgreSQL in an
 unprivileged LXC. Enable `install_zipline` and run the `zipline` tag.
+Guest nginx applies a sandbox policy to raw files.
 See the [upload guide](docs/zipline.md) for ingress, screenshot clients, large uploads, and no-copy publication from retained snapshots of the NAS Shared folder.
 
 ## LibreSpeed LAN bandwidth test
