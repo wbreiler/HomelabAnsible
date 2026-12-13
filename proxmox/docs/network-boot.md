@@ -26,6 +26,24 @@ checks the UUID again before it partitions `/dev/sda`. After verification,
 Terraform retires the automatic entry. Other machines receive the interactive
 netboot.xyz menu, which needs Internet access. Menu selection is manual.
 
+## Test memory with Memtest86+
+
+Run `ansible-playbook pxe-guests.yml --limit pxe-nash --tags pxe_memtest`
+from this directory on an existing PXE installation. The role verifies the
+release archive and serves its x86-64 EFI binary at `/memtest.efi`.
+Use the firmware one-time UEFI IPv4 boot menu. If no UUID entry exists,
+press lowercase **m** within four seconds. Otherwise the usual netboot.xyz
+menu opens. The diagnostic runs continuously. Record the installed and tested
+capacity, completed passes and errors before exiting. Save controller ECC
+logs before and after the test. Missing ECC readings remain unknown.
+
+For unattended console capture on a host with COM2 at 115200 baud,
+use a temporary `/srv/pxe/boot/<machine-uuid>.ipxe` containing
+`#!ipxe` followed by `chain --autofree http://PXE_HOST/memtest.efi console=ttyS1,115200 || exit 1`.
+Substitute the server address. Never overwrite an installer entry.
+Retire only this temporary file after the client fetches the binary.
+The UUID entry takes precedence on every network boot while present.
+
 ## Configure the existing PXE guest
 
 Run from `proxmox/`. Use `pxe-inventory.yml.example` as an inventory template,

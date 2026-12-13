@@ -67,7 +67,31 @@
     dest: /etc/netboot-xyz-managed-shim
     mode: "0644"
 
+- name: Install Memtest86+ for UEFI network boot
+  tags: [pxe_memtest]
+  block:
+    - name: Download the pinned Memtest86+ binaries
+      ansible.builtin.get_url:
+        url: https://memtest.org/download/v9.10/mt86plus_9.10.binaries.zip
+        dest: /var/lib/pxe/mt86plus_9.10.zip
+        checksum: sha256:a82fbb992639190fa489bf20b2aff79193616fa5ac4637efdc293f7d759f2a93
+        mode: "0644"
+
+    - name: Extract the verified Memtest86+ release
+      ansible.builtin.command:
+        argv: [python3, -m, zipfile, -e, /var/lib/pxe/mt86plus_9.10.zip, /var/lib/pxe]
+        creates: /var/lib/pxe/mt86p_910_x86_64
+
+    - name: Publish the x86-64 EFI diagnostic
+      ansible.builtin.copy:
+        remote_src: true
+        src: /var/lib/pxe/mt86p_910_x86_64
+        dest: /srv/pxe/memtest.efi
+        mode: "0644"
+      when: not ansible_check_mode
+
 - name: Configure the unattended dispatcher and interactive fallback
+  tags: [pxe_memtest]
   ansible.builtin.template:
     src: autoexec.ipxe.j2
     dest: /srv/tftp/autoexec.ipxe

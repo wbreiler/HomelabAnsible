@@ -746,6 +746,7 @@ Use `../terraform/README.md` for provisioning and media management.
   TFTP retries a failed bind every 30 seconds while its address comes up.
   Preserve router lease allocation, disable guest packet forwarding, and keep
   the managed-shim marker and updater protection.
+  Preserve UUID priority and the optional Memtest86+ hotkey (tag `pxe_memtest`).
   See [network boot](docs/network-boot.md) and [Terraform](../terraform/README.md#pxe-service-and-library).
 * `files/unifi_pxe.py` previews or partially updates DHCP boot settings through
   the UniFi controller API over verified SSH. It backs up before writing and

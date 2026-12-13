@@ -2,6 +2,10 @@
 dhcp || goto failed
 chain --autofree {{ pxe_http_url }}/boot/${uuid}.ipxe || goto menu
 :menu
+prompt --key 0x6d --timeout 4000 Press m for Memtest86+ or wait for netboot.xyz || goto netboot
+chain --autofree {{ pxe_http_url }}/memtest.efi || goto failed
+exit
+:netboot
 chain --autofree https://boot.netboot.xyz || goto failed
 :failed
 echo Network boot failed. No disk changes were requested.
