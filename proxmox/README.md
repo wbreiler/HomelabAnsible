@@ -418,6 +418,9 @@ Repository-owned roles in this section manage single-purpose LXCs; the Tailscale
 
 ### Sonarr and Radarr storage startup
 
+For guests stuck in `starting` with working IPv4, check the
+[ifupdown2 DHCPv6 diagnosis](docs/arr-storage.md#manual-ipv6-on-other-guests).
+
 The separate [arr storage playbook](docs/arr-storage.md) orders DHCP completion
 before NFS mounts and requires all configured media/download mounts before
 application startup. Native timers retry failed starts. Both LXCs passed

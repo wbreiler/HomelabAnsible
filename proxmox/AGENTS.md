@@ -459,6 +459,10 @@ Use `../terraform/README.md` for provisioning and media management.
 * Separate from the application roles and `site.yml`. It does not reboot guests.
 * Both guests passed explicit reboot verification on 2026-10-02.
 
+For other guests with IPv4 DHCP and manual IPv6, follow the
+[ifupdown2 checks](docs/arr-storage.md#manual-ipv6-on-other-guests).
+Keep router and Proxmox network configuration unchanged.
+
 ### radarr
 
 * Manages Radarr with repository-owned Ansible tasks.

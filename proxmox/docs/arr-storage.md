@@ -61,3 +61,19 @@ Rollback: stop and disable the retry timer, restore backed-up overrides (or
 remove the three files created by this playbook), then run
 `systemctl daemon-reload`. If additional mounts were configured, remove their
 fstab entries and unmount them separately. The application unit is intact.
+
+## Manual IPv6 on other guests
+
+If `systemctl list-jobs` shows `networking.service` waiting, inspect
+`journalctl -b -u networking`, `ip -br addr` and `ps -C dhclient -o pid,ppid,args`.
+Check for IPv4 DHCP and manual IPv6 on the same interface, repeated DHCPv6
+solicitations, and no global IPv6 lease. Exclude guests that require DHCPv6.
+
+Back up the guest's `/etc/network/ifupdown2/ifupdown2.conf`. Set
+`ifaceobj_squash_internal=0` there to keep the two methods separate.
+For an active wait, end only the verified DHCPv6 child for that interface
+with `SIGTERM`. Preserve the IPv4 client. Check `systemctl is-active networking`,
+`systemctl is-system-running`, the original IPv4 address and application health.
+Use `ifup --no-act --verbose --force eth0` to check the next activation.
+A dry run does not test a reboot. Restore the saved configuration to revert
+the setting. The NFS playbook is specific to Sonarr and Radarr.
