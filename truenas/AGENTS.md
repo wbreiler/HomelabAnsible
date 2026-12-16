@@ -37,8 +37,7 @@ edits to the appliance filesystem or database.
   authorized keys to an ignored mode-`0600` artifact; treat that archive as a
   credential-bearing file and review its dated paths before reuse.
 - Wait for the buffered configuration job before reading its URL. Keep both
-  export paths fail-closed. Use the [helper-only procedure](files/cloud-backup/SETUP.md#configuration-export-helper)
-  to update preparation without reconciling cloud credentials or schedules.
+  export paths fail-closed. Use `playbooks/backup.yml` for local exports.
 - Apply one configuration domain at a time, validate live health, and run it a
   second time to prove `changed=0`.
 
@@ -118,15 +117,9 @@ appdata, and the Tdarr YouTube library.
 - Keep spotDL behind the private proxy and authenticate all queue and session routes.
   Review its version-checked web launcher with each image update. Preserve
   the server-controlled download directory and verify a real download.
-- `playbooks/cloud-backup.yml` configures native encrypted backup tasks and
-  preparation scripts. The sequential runner owns the nightly cron schedule.
-  Preserve exclusions, 30-version retention, and the initial-success gate.
-  See `files/cloud-backup/SETUP.md` and `RESTORE.md` in that directory.
-- Keep the retired IDrive `system-config` task out of the role and runner.
-  Preserve historical backups and the separate local export playbook.
-- Appdata preparation now generates a metadata-only media catalog before
-  SQLite copies. Keep atomic publication and failure propagation. Media contents
-  remain excluded. Catalog restoration does not restore movies or music.
+- Keep the IDrive tasks, validation task and nightly cron job retired.
+  The role rejects deployment. Preserve historical scripts, credentials and
+  repositories for [recovery](files/cloud-backup/RESTORE.md).
 - LANCache uses a dedicated macvlan address, manager worker routing, and a
   fixed private dashboard address. Preserve the local DNS forwarding path and
   network reservations. See `files/lancache/SETUP.md` before any network change.

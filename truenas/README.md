@@ -2,8 +2,8 @@
 
 [Cloud backup restore guide](files/cloud-backup/RESTORE.md)
 
-Nightly IDrive backups exclude the appliance configuration. Use
-`playbooks/backup.yml` for protected local exports.
+Erebus retired all IDrive tasks and the nightly schedule on 2026-12-16.
+Use `playbooks/backup.yml` for protected local configuration exports.
 
 Ansible-managed desired state for the TrueNAS host `erebus`.
 
@@ -15,8 +15,7 @@ idempotency passed verification.
 
 An ordinary `Shared` directory inside the Clips SMB share is the opt-in
 publication boundary. Its NFS export is read-only and restricted to the
-Proxmox nodes. Keep the Clips share root private. The existing Clips backup
-covers the media. See the [publishing guide](../proxmox/docs/zipline.md#publish-a-clip-from-the-nas).
+Proxmox nodes. Keep the Clips share root private. Historical Clips snapshots may contain the media. See the [publishing guide](../proxmox/docs/zipline.md#publish-a-clip-from-the-nas).
 
 ## Netdata collector
 
@@ -333,9 +332,8 @@ Erebus retired Lidarr, spotDL, Pinchflat, Threadfin, and FastChannels on
 2026-12-11. Their guides below describe the former deployments. The music
 collections, YouTube archive, and appdata directories are retained.
 
-- [IDrive e2 cloud backups](files/cloud-backup/SETUP.md) — encrypted native backups,
-  exclusions, consistent SQLite copies, a metadata-only media catalog, and
-  restore validation. Media contents remain excluded.
+- [Retired IDrive e2 backups](files/cloud-backup/SETUP.md) documents the
+  former exclusions, SQLite copies and metadata-only media catalog.
 
 - [YouTube archive](files/pinchflat/SETUP.md) — Pinchflat, a video dataset under
   Archive, and a dedicated Tdarr AV1 library.

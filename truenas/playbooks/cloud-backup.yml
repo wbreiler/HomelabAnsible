@@ -1,5 +1,5 @@
 ---
-- name: Configure encrypted TrueNAS cloud backups without starting an upload
+- name: Reject deployment of retired TrueNAS IDrive backups
   hosts: truenas
   gather_facts: false
   roles:

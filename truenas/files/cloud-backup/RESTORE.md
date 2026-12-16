@@ -1,8 +1,10 @@
 # Restore TrueNAS backups from IDrive e2
 
-Use a new recovery directory first. Restoring directly over production files
-can destroy newer data. Read [SETUP.md](SETUP.md) for backup consistency and
-exclusion details.
+All TrueNAS IDrive tasks retired on 2026-12-16. Use the
+[standalone restic procedure](#recover-without-the-original-truenas-host).
+Verify object access and available snapshots first. Restore into a new
+directory to avoid overwriting newer data. See [SETUP.md](SETUP.md) for
+historical coverage and exclusions.
 
 ## Recovery materials and scope
 
@@ -30,7 +32,7 @@ and this checkout. A Git clone alone is insufficient for recovery.
 | `app-settings` | Exported application settings under `configs/` |
 | `system-config` | Historical exports only. Nightly system configuration backups ended on 2026-12-16 |
 
-Each prefix is a separate encrypted restic repository with 30 retained
+Each prefix used a separate encrypted restic repository with a target of 30
 versions. Time Machine, replaceable media, downloads, and excluded caches are
 not covered. The configuration export is not a backup of all pool contents.
 
@@ -40,13 +42,8 @@ The catalog records file paths, sizes, modification dates, and library totals
 for `/mnt/gaia/media`. It covers movies, TV, anime, music, and additional folders
 without requiring Plex. It does not contain the media itself.
 
-Use the `appdata` task (currently ID `4`, verify before use) with the native
-restore procedure below. Browse `/_cloud-backup` and restore only
-`/_cloud-backup/media-catalog.json` into a new recovery directory. Choose an
-older snapshot to see the library before a deletion. The repository retains
-30 backup versions. Snapshots before catalog deployment do not contain it.
-
-For recovery without TrueNAS, configure credentials as described below and
+Snapshots before catalog deployment do not contain the catalog.
+Configure credentials as described below and
 select the repository ending in `/appdata`. Extract the catalog directly:
 
 ```sh
@@ -58,81 +55,6 @@ Use a new output filename to preserve an existing local copy. Replace `latest`
 with a snapshot ID for an older list. The output is ordinary JSON after restic
 decrypts it. For example, `jq '.libraries' recovered-media-catalog.json` displays
 the per-library totals.
-
-## Restore through the existing TrueNAS host
-
-Use the supported middleware API over SSH. Do not enable the disabled native
-task schedules; the separate nightly runner owns scheduling.
-
-1. Connect through the existing trusted SSH configuration. Locate the desired
-   task without displaying its password or cloud credentials:
-
-   ```sh
-   ssh -p 2747 root@10.10.10.7
-   ```
-
-   ```sh
-   python3 - <<'PY'
-   from truenas_api_client import Client
-   with Client() as client:
-       for task in client.call('cloud_backup.query'):
-           print(task['id'], task['description'])
-   PY
-   ```
-
-2. List snapshots for the selected task. The examples below use clips task
-   `2`; confirm that ID first. Copy the full snapshot ID you want to recover.
-
-   ```sh
-   midclt call cloud_backup.list_snapshots 2
-   ```
-
-3. Browse the snapshot from `/`, not the original `/mnt/gaia/...` path:
-
-   ```sh
-   midclt call cloud_backup.list_snapshot_directory 2 'SNAPSHOT_ID' '/'
-   ```
-
-   These relative-path backups store their contents at the repository tree's
-   root, although snapshot metadata records the original source directory.
-   Descend into the returned paths to locate a file or folder.
-
-4. Restore a selected file into a new protected directory. Run this on
-   TrueNAS, replacing the snapshot ID and include path from the listing:
-
-   ```sh
-   python3 - <<'PY'
-   import os
-   from pathlib import Path
-   import tempfile
-   from truenas_api_client import Client
-   os.umask(0o077)
-   parent = Path('/mnt/gaia/appdata/_cloud-backup/restore-test')
-   parent.mkdir(mode=0o700, exist_ok=True)
-   destination = tempfile.mkdtemp(prefix='manual-', dir=parent)
-   with Client() as client:
-       client.call('cloud_backup.restore', 2, 'SNAPSHOT_ID', '/', destination,
-                   {'include': ['/PATH/IN/SNAPSHOT.mp4']}, job=True, timeout=None)
-   print('Restored into:', destination)
-   PY
-   ```
-
-   Include paths are restic patterns. Use paths from the snapshot listing;
-   escape pattern metacharacters when a literal filename contains them.
-   To restore the entire selected scope, replace the options with `{}` after
-   confirming sufficient destination capacity.
-
-5. Compare SHA-256 hashes with stable originals, then inspect the restored
-   content. Matching hashes establish byte equality:
-
-   ```sh
-   sha256sum /mnt/gaia/clips/PATH/IN/SNAPSHOT.mp4 \
-     /mnt/gaia/appdata/_cloud-backup/restore-test/manual-REPLACE/PATH/IN/SNAPSHOT.mp4
-   ```
-
-The `restore-test` directory is excluded from appdata uploads. Restored files
-remain available for inspection. Delete only the selected test directory after
-review; never run cleanup against the source datasets.
 
 ## Recover without the original TrueNAS host
 

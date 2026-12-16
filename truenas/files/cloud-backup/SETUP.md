@@ -1,6 +1,10 @@
-# IDrive e2 backups
+# Retired IDrive e2 backups
 
-[Restore and disaster recovery guide](RESTORE.md)
+Erebus retired all IDrive tasks and the nightly cron job on 2026-12-16.
+The old playbook refuses deployment. The notes below describe the former
+backup contents and consistency guarantees. Use the
+[restore guide](RESTORE.md) for historical snapshots. Confirm object access
+before relying on a restore.
 
 ## Configured and tested — 2026-10-22
 
@@ -14,30 +18,8 @@ snapshot creation/cleanup, nightly backups after initial success, and Discord
 completion notifications. The initial upload started on 2026-10-22 at 21:34
 America/Chicago under `truenas-e2-initial-backup.service`.
 
-Per-scope native task schedules remain **disabled by design**. A sequential
-runner invokes them through the supported API. After every initial scope
-succeeds, the runner creates one native TrueNAS cron job named
-**IDrive e2 nightly backups** at **04:00 America/Chicago**. It sends a Discord
-completion notification. If any scope fails, it stops and does not activate
-the nightly job. It sends a failure notification instead.
-
-The native cron entry, rather than each task's Enabled checkbox, controls
-nightly execution. Reapplying the configuration playbook leaves the native
-per-scope schedulers disabled and does not modify the sequential cron job.
-
-## Configuration export helper
-
-Run from `truenas/` with the verified SSH master and a fresh protected backup.
-Use `ansible-playbook playbooks/cloud-backup.yml --tags backup_prepare --check`.
-After review, replace `--check` with `-e truenas_allow_changes=true`.
-Repeat and expect `changed=0`. This tag installs only `prepare.py`.
-
-Test the helper's `config` mode with a new file in a private temporary directory.
-Verify the tar contains a nonempty `pwenc_secret` and `freenas-v1.db`.
-Run SQLite `PRAGMA integrity_check` on the database in memory.
-Remove the test archive securely. This checks the export only. Verify cloud
-access separately with `midclt call cloud_backup.list_snapshots TASK_ID`
-in a protected session. A bucket listing alone does not prove object access.
+The retired runner invoked the tasks sequentially at 04:00 America/Chicago.
+The native per-task schedules were disabled.
 
 ## Backup scopes
 
@@ -52,11 +34,6 @@ scope's snapshots. The user explicitly approved this retention policy.
 | Clips | `/mnt/gaia/clips` | Temporary native ZFS snapshot |
 | Application data | `/mnt/gaia/appdata` | Media catalog, consistent SQLite copies, and ordinary application files |
 | Application settings | `/mnt/gaia/backups/truenas-app-settings` | Protected export from the hidden app-config mount |
-
-The system configuration task retired on 2026-12-16. Historical backups
-remain separate from these four nightly tasks. Use `playbooks/backup.yml`
-for a fresh local configuration export. Deploy only the sequential runner
-with `--tags backup_runner` on `playbooks/cloud-backup.yml`.
 
 The application settings pre-script refreshes its export before backup.
 The current application settings export is under `configs/`. The preliminary
@@ -178,67 +155,6 @@ Before the first configuration change, a supported configuration export was
 saved as `truenas/artifacts/erebus-config-before-cloud-2026-10-22.tar.vault` on
 the controller. Its secret material never entered Git or process arguments.
 Live exports and helper working files use protected directories on TrueNAS.
-
-## Reapply configuration
-
-From `truenas/`, first perform a check:
-
-```sh
-ANSIBLE_LOCAL_TEMP=/tmp/ansible-truenas-local \
-ANSIBLE_REMOTE_TEMP=/tmp/ansible-truenas-remote \
-ansible-playbook playbooks/cloud-backup.yml --check --diff \
-  --vault-password-file ~/.config/ansible/vault-passwords/kuma \
-  -e @artifacts/cloud-backup-secrets-2026-10-22.vault
-```
-
-Apply only this playbook with `-e truenas_allow_changes=true`, then repeat it to
-verify `changed=0`. It uses the supported local JSON-RPC client over SSH.
-Credentials travel through protected standard input, never command arguments.
-
-The user explicitly approved native temporary snapshot creation and automatic
-cleanup on **`gaia/clips`** and **`gaia/TimeMachine/MacBook-Pro`**, plus 30 versions
-per cloud scope. This approval covers the configured backup workflow. No pool,
-dataset, ACL, network, SSH service, or account configuration changes are part
-of this deployment.
-
-Time Machine is excluded at the user's request after its initial snapshot failed.
-Its existing native task remains disabled and is not called by the runner.
-Clips retains native snapshot mode without a `.zfs` exclusion, because that
-pattern matches the snapshot source itself and produces an empty backup.
-
-## Sequential runner and notifications
-
-`run.py` uses a nonblocking lock to prevent overlapping runs. It validates the
-five repository prefixes, retention, disabled per-scope schedules, and Archive's
-YouTube exclusion before starting any scope. The order is system configuration,
-application settings, application data, clips, then Archive.
-Each scope must finish before the next starts. It waits for multi-hour native
-jobs without a short client timeout.
-
-The success-gated schedule logic has automated checks for both complete
-success and a failed intermediate scope. The local runner sends through the Hermes container with its configured Discord destination. A compact success or
-failure message covers the whole run, rather than sending five separate
-messages. Discord delivery errors are reported separately from the persisted
-backup result; notification delivery does not undo completed backups.
-
-The initial service runs independently of the controller/chat. It is transient
-and does not resume automatically after a host reboot. After successful
-activation, the nightly cron job persists in the TrueNAS configuration.
-The runner stores `last-run.json` and, for the initial run, `initial-run.json`
-in its protected working directory.
-
-Read-only status checks:
-
-```sh
-systemctl status truenas-e2-initial-backup.service
-journalctl -u truenas-e2-initial-backup.service --no-pager -n 20
-```
-
-Inspect native job progress under **Data Protection → Cloud Backup Tasks**.
-Inspect the nightly runner under **System → Advanced Settings → Cron Jobs**.
-The initial live check confirmed successful system/app-settings backups and
-an active application-data backup. The nightly cron entry was still absent,
-as required before all five scopes complete.
 
 ## One-time clips restore verification
 
