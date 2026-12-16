@@ -11,6 +11,7 @@ import stat
 import shutil
 import subprocess
 import uuid
+import tarfile
 import tempfile
 import urllib.request
 
@@ -110,9 +111,11 @@ def export_config(target):
     from truenas_api_client import Client
     with Client() as client:
         port = client.call('system.general.config')['ui_port']
-        _, url = client.call('core.download', 'config.save', [
+        job, url = client.call('core.download', 'config.save', [
             {'secretseed': True, 'pool_keys': True, 'root_authorized_keys': True}
         ], 'truenas-config.tar', True)
+        # Reading a buffered download too early can close the writer on TrueNAS 27.
+        client.call('core.job_wait', job, job=True, timeout=120)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=target.parent, prefix='.config-')
     try:
@@ -121,6 +124,9 @@ def export_config(target):
             with urllib.request.urlopen(f'http://127.0.0.1:{port}{url}', timeout=120) as response:
                 while chunk := response.read(1024 * 1024):
                     output.write(chunk)
+        with tarfile.open(temporary) as archive:
+            if any(not archive.getmember(name).size for name in ('freenas-v1.db', 'pwenc_secret')):
+                raise ValueError('Incomplete configuration archive')
         os.replace(temporary, target)
     finally:
         Path(temporary).unlink(missing_ok=True)

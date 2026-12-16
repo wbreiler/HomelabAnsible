@@ -25,6 +25,20 @@ The native cron entry, rather than each task's Enabled checkbox, controls
 nightly execution. Reapplying the configuration playbook leaves the native
 per-scope schedulers disabled and does not modify the sequential cron job.
 
+## Configuration export helper
+
+Run from `truenas/` with the verified SSH master and a fresh protected backup.
+Use `ansible-playbook playbooks/cloud-backup.yml --tags backup_prepare --check`.
+After review, replace `--check` with `-e truenas_allow_changes=true`.
+Repeat and expect `changed=0`. This tag installs only `prepare.py`.
+
+Test the helper's `config` mode with a new file in a private temporary directory.
+Verify the tar contains a nonempty `pwenc_secret` and `freenas-v1.db`.
+Run SQLite `PRAGMA integrity_check` on the database in memory.
+Remove the test archive securely. This checks the export only. Verify cloud
+access separately with `midclt call cloud_backup.list_snapshots TASK_ID`
+in a protected session. A bucket listing alone does not prove object access.
+
 ## Backup scopes
 
 Each scope has a separate encrypted repository prefix. Native Cloud Backup

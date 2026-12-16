@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import stat
 import sys
+import tarfile
 import tempfile
 import urllib.request
 
@@ -26,6 +27,9 @@ def publish(target, writer):
         with staged.open('xb') as output:
             os.chmod(staged, 0o600)
             writer(output)
+        with tarfile.open(staged) as archive:
+            if any(not archive.getmember(name).size for name in ('freenas-v1.db', 'pwenc_secret')):
+                raise ValueError('Incomplete configuration archive')
         # Link publishes atomically and refuses any existing file or symlink.
         os.link(staged, parent / target.name)
 
@@ -35,9 +39,11 @@ def export(target):
 
     with Client() as client:
         port = client.call('system.general.config')['ui_port']
-        _, url = client.call('core.download', 'config.save', [
+        job, url = client.call('core.download', 'config.save', [
             {'secretseed': True, 'pool_keys': False, 'root_authorized_keys': True}
         ], 'truenas-config.tar', True)
+        # Reading a buffered download too early can close the writer on TrueNAS 27.
+        client.call('core.job_wait', job, job=True, timeout=120)
 
     def download(output):
         with urllib.request.urlopen(f'http://127.0.0.1:{port}{url}', timeout=120) as response:

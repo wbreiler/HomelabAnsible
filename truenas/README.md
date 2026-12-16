@@ -271,6 +271,12 @@ default path, so do not rely on that default for a new backup. Its helper
 keeps the temporary download URL out of process arguments, publishes mode-`0600`
 files without overwrite, and removes temporary transfer files.
 
+On TrueNAS 27, both export helpers wait for the buffered `config.save` job
+before reading the download. They reject archives with a missing or empty
+database or secret seed. Check the resulting database with SQLite
+`PRAGMA integrity_check` before a pool upgrade. A configuration export
+cannot reverse a ZFS feature upgrade.
+
 Mutation through `site.yml` is blocked by default. It requires
 `truenas_allow_changes=true` and a reviewed backup:
 

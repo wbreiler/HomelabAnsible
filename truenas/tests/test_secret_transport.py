@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import types
 import unittest
@@ -117,26 +118,46 @@ class SecretTransportTests(unittest.TestCase):
         self.assertEqual(FakeClient.calls, [(('app.update', 'tdarr', {'custom_compose_config': config}),
                                              {'job': True, 'timeout': None})])
 
+    def test_invalid_exports_do_not_replace_backups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'backup.tar'
+            target.write_bytes(b'original')
+            for path, function in [('files/backup-config.py', 'export'),
+                                   ('roles/truenas_cloud_backup/files/prepare.py', 'export_config')]:
+                module = load_script(path)
+                with patch.object(module.urllib.request, 'urlopen', return_value=io.BytesIO()):
+                    with self.assertRaises(tarfile.ReadError):
+                        getattr(module, function)(target)
+                self.assertEqual(target.read_bytes(), b'original')
+
     def test_export_flags_publication_and_cleanup(self):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w') as archive:
+            for name in ('freenas-v1.db', 'pwenc_secret'):
+                member = tarfile.TarInfo(name)
+                member.size = 1
+                archive.addfile(member, io.BytesIO(b'x'))
+        payload = data.getvalue()
         module = load_script('files/backup-config.py')
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / 'backup.tar'
-            with patch.object(module.urllib.request, 'urlopen', return_value=io.BytesIO(b'archive')) as urlopen:
+            with patch.object(module.urllib.request, 'urlopen', return_value=io.BytesIO(payload)) as urlopen:
                 module.export(str(target))
-            self.assertEqual(target.read_bytes(), b'archive')
+            self.assertEqual(target.read_bytes(), payload)
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
             self.assertEqual(FakeClient.calls[1][0][2],
                              [{'secretseed': True, 'pool_keys': False, 'root_authorized_keys': True}])
+            self.assertEqual(FakeClient.calls[2][0], ('core.job_wait', 1))
             urlopen.assert_called_once_with('http://127.0.0.1:85/download?token=dummy-token', timeout=120)
             with self.assertRaises(FileExistsError):
-                module.publish(target, lambda output: output.write(b'replacement'))
-            self.assertEqual(target.read_bytes(), b'archive')
+                module.publish(target, lambda output: output.write(payload))
+            self.assertEqual(target.read_bytes(), payload)
             target.unlink()
             other = Path(directory) / 'other'
             other.write_bytes(b'unchanged')
             target.symlink_to(other)
             with self.assertRaises(FileExistsError):
-                module.publish(target, lambda output: output.write(b'unsafe'))
+                module.publish(target, lambda output: output.write(payload))
             self.assertEqual(other.read_bytes(), b'unchanged')
             target.unlink()
 
@@ -166,7 +187,8 @@ class SecretTransportTests(unittest.TestCase):
                     text = json.dumps(task)
                     if 'retrieve_config' in text:
                         self.assertTrue(task.get('no_log'), f'{path}: {task["name"]}')
-        discovery = yaml.safe_load((ROOT / 'playbooks/discover.yml').read_text())[0]['tasks'][0]
+        tasks = yaml.safe_load((ROOT / 'playbooks/discover.yml').read_text())[0]['tasks']
+        discovery = next(t for t in tasks if t['name'] == 'Query TrueNAS middleware method')
         self.assertTrue(discovery['no_log'])
 
     def test_backup_commands_use_stdin_and_cleanup(self):

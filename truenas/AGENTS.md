@@ -36,6 +36,9 @@ edits to the appliance filesystem or database.
   high-risk changes. `playbooks/backup.yml` exports secret material and root
   authorized keys to an ignored mode-`0600` artifact; treat that archive as a
   credential-bearing file and review its dated paths before reuse.
+- Wait for the buffered configuration job before reading its URL. Keep both
+  export paths fail-closed. Use the [helper-only procedure](files/cloud-backup/SETUP.md#configuration-export-helper)
+  to update preparation without reconciling cloud credentials or schedules.
 - Apply one configuration domain at a time, validate live health, and run it a
   second time to prove `changed=0`.
 

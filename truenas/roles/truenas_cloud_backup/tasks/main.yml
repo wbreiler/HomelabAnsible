@@ -38,6 +38,7 @@
   loop: '{{ truenas_cloud_backup_scopes }}'
 
 - name: Install media catalog, consistent database, and system export helper
+  tags: backup_prepare
   ansible.builtin.copy:
     src: prepare.py
     dest: '{{ truenas_cloud_backup_root }}/prepare.py'
