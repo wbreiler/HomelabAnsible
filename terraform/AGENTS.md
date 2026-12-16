@@ -92,6 +92,8 @@ Preserve `prevent_destroy`. Removing a resource block removes that protection.
 Do not remove definitions as routine cleanup. Guest/disk deletion requires
 explicit authorization for those targets and a reviewed removal plan.
 Preserve original ISO files, recovery media, credentials, and backup contents.
+Keep the retired DotCord definition and its lifecycle override outside the
+active module. Check live VMID ownership before any recovery.
 The historical resource counts and VM 108 records are not current inventory.
 
 For a Zipline host bind mount, follow the [in-place attachment procedure](README.md#read-only-zipline-bind-mount). Preserve the replacement guard.

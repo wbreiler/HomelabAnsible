@@ -20,6 +20,9 @@ for its shared local input, stopped-guest plan, and Ansible entry point.
 
 ## Retired guests
 
+On 2026-12-15, Terraform removed DotCord (CT 136) and its 8 GiB root volume.
+PBS retained the guest backups. Check current retention before recovery.
+
 On 2026-12-02, the cluster retired LANCache (VM 134), the Mineways Windows
 guest (VM 135), and the Windows RE workstation (VM 138). PBS retains their
 system backups. The LANCache data disk held rebuildable cache data and was
@@ -562,6 +565,11 @@ require a no-change ordinary scoped plan. Preserve the unprivileged guest.
 ## Platform policy and media
 
 ### Erebus storage
+
+On 2026-12-15, Erebus enabled the remaining Gaia feature flags on TrueNAS
+27.0.1. Check pool compatibility before booting an older release. The two
+retired plugin privileges were removed. Keep the native iSCSI target and
+its LVM storage intact.
 
 The following storage layout was verified on Atlas and Prometheus on 2026-12-02.
 
