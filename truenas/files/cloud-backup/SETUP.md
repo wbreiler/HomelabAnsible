@@ -52,9 +52,13 @@ scope's snapshots. The user explicitly approved this retention policy.
 | Clips | `/mnt/gaia/clips` | Temporary native ZFS snapshot |
 | Application data | `/mnt/gaia/appdata` | Media catalog, consistent SQLite copies, and ordinary application files |
 | Application settings | `/mnt/gaia/backups/truenas-app-settings` | Protected export from the hidden app-config mount |
-| System configuration | `/mnt/gaia/backups/truenas-config` | Supported configuration export with secret seed, pool keys, and root authorized keys |
 
-The last two scopes use pre-scripts to refresh their exports before backup.
+The system configuration task retired on 2026-12-16. Historical backups
+remain separate from these four nightly tasks. Use `playbooks/backup.yml`
+for a fresh local configuration export. Deploy only the sequential runner
+with `--tags backup_runner` on `playbooks/cloud-backup.yml`.
+
+The application settings pre-script refreshes its export before backup.
 The current application settings export is under `configs/`. The preliminary
 export at the directory root remains as an additional recovery copy.
 

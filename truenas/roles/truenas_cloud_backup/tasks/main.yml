@@ -25,7 +25,6 @@
   loop:
     - '{{ truenas_cloud_backup_root }}'
     - '{{ truenas_cloud_backup_root }}/cache'
-    - /mnt/gaia/backups/truenas-config
     - /mnt/gaia/backups/truenas-app-settings
 
 - name: Create a separate cache directory for each repository
@@ -47,7 +46,7 @@
     mode: '0700'
 
 - name: Install sequential backup runner
-  tags: hermes_delivery
+  tags: [hermes_delivery, backup_runner]
   ansible.builtin.copy:
     src: run.py
     dest: '{{ truenas_cloud_backup_root }}/run.py'

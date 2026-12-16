@@ -39,10 +39,3 @@ truenas_cloud_backup_scopes:
     pre_script: >-
       /usr/bin/python3 /mnt/gaia/appdata/_cloud-backup/prepare.py apps
       /mnt/gaia/backups/truenas-app-settings
-  - name: system-config
-    path: /mnt/gaia/backups/truenas-config
-    snapshot: false
-    exclude: []
-    pre_script: >-
-      /usr/bin/python3 /mnt/gaia/appdata/_cloud-backup/prepare.py config
-      /mnt/gaia/backups/truenas-config/truenas-config.tar

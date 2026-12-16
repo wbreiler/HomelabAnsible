@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = Path('/mnt/gaia/appdata/_cloud-backup')
-SCOPES = ('system-config', 'app-settings', 'appdata', 'clips', 'archive')
+SCOPES = ('app-settings', 'appdata', 'clips', 'archive')
 CRON_DESCRIPTION = 'IDrive e2 nightly backups'
 CRON_COMMAND = '/usr/bin/python3 /mnt/gaia/appdata/_cloud-backup/run.py'
 
@@ -92,7 +92,7 @@ def main():
         if args.initial:
             (ROOT / 'initial-run.json').write_text(json.dumps(result, indent=2) + '\n')
         if result['passed']:
-            message = 'TrueNAS IDrive backup passed (5/5 scopes).'
+            message = f'TrueNAS IDrive backup passed ({len(result["completed"])}/{len(SCOPES)} scopes).'
             if args.initial:
                 message += ' Initial upload complete. Nightly backups are now enabled for 04:00 Central.'
         else:

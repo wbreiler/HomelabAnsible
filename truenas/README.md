@@ -2,6 +2,9 @@
 
 [Cloud backup restore guide](files/cloud-backup/RESTORE.md)
 
+Nightly IDrive backups exclude the appliance configuration. Use
+`playbooks/backup.yml` for protected local exports.
+
 Ansible-managed desired state for the TrueNAS host `erebus`.
 
 [ISO web server](files/iso-server/SETUP.md): a deployed read-only custom app

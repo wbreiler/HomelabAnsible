@@ -28,7 +28,7 @@ and this checkout. A Git clone alone is insufficient for recovery.
 | `clips` | Personal clips |
 | `appdata` | Application files, `_cloud-backup/media-catalog.json`, and consistent SQLite copies under `_cloud-backup/sqlite/` |
 | `app-settings` | Exported application settings under `configs/` |
-| `system-config` | Exported TrueNAS configuration, including secret seed and pool keys |
+| `system-config` | Historical exports only. Nightly system configuration backups ended on 2026-12-16 |
 
 Each prefix is a separate encrypted restic repository with 30 retained
 versions. Time Machine, replaceable media, downloads, and excluded caches are
@@ -187,8 +187,9 @@ when finished. Keep the encrypted vault and its independent password backup.
 
 ## Application and system recovery
 
-1. Restore `app-settings` and `appdata` into staging. Restore the matching
-   `system-config` export when rebuilding the appliance configuration.
+1. Restore `app-settings` and `appdata` into staging. Use a verified local
+   configuration export for recent recovery. Check the date and TrueNAS
+   version before using any historical `system-config` export.
 2. Prefer consistent SQLite copies from `_cloud-backup/sqlite/` over raw live
    database files. Check SQLite integrity; Plex needs its own SQLite tool for
    the ICU collation. Other applications may require their own recovery tools.

@@ -122,6 +122,8 @@ appdata, and the Tdarr YouTube library.
   preparation scripts. The sequential runner owns the nightly cron schedule.
   Preserve exclusions, 30-version retention, and the initial-success gate.
   See `files/cloud-backup/SETUP.md` and `RESTORE.md` in that directory.
+- Keep the retired IDrive `system-config` task out of the role and runner.
+  Preserve historical backups and the separate local export playbook.
 - Appdata preparation now generates a metadata-only media catalog before
   SQLite copies. Keep atomic publication and failure propagation. Media contents
   remain excluded. Catalog restoration does not restore movies or music.
