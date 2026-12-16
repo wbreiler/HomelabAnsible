@@ -1,5 +1,10 @@
 # Discord bridge for ChatGPT Dot
 
+Terraform retired the guest and its local tunnel connector on 2026-12-15.
+See the [retirement record](../../terraform/README.md#retired-guests).
+Verify external Cloudflare and Discord settings before reuse. Removing the
+guest does not revoke external credentials.
+
 `dotcord.yml` installs DotCord on an existing unprivileged Debian x86-64 guest.
 Terraform owns the guest. Ansible verifies its hostname and installs a
 checksum-verified Node.js runtime and DotCord build. The build must pass its

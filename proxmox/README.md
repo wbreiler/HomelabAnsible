@@ -345,7 +345,7 @@ requests, matching on-disk cached content, and an enabled, active service.
 
 ### Discord bridge for ChatGPT Dot
 
-`dotcord.yml` installs a pinned DotCord build on an existing Debian guest.
+DotCord retired on 2026-12-15. The `dotcord.yml` playbook remains available for reuse.
 See the [DotCord guide](docs/dotcord.md) for account linking and delivery tests.
 
 ### Gatus on Terraform-created guests

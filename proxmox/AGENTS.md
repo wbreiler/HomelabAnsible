@@ -78,7 +78,7 @@ and explicit recovery operations. Terraform owns guest and platform resources.
   * `forgejo`: Configures the existing Forgejo LXC with a pinned release binary and strict upgrade guards.
   * `sonarr`: Configures the existing Sonarr LXC with a pinned, checksum-verified release.
   * `radarr`: Configures the existing Radarr LXC with a pinned, checksum-verified release.
-  * `dotcord`: Configures an existing Debian guest with a pinned Discord bridge and owner-only proactive updates. See [DotCord](docs/dotcord.md).
+  * `dotcord`: Retired on 2026-12-15. Verify the selected replacement guest before reuse. See [DotCord](docs/dotcord.md).
   * `gatus`: Configures the existing Gatus LXC (uptime monitoring/status page), built from a pinned source tarball with a pinned Go toolchain.
   * `diun`: Configures the existing Diun image-update watcher LXC.
   * `centralized_logging`: Configures Loki/Grafana in an existing guest and deploys Alloy.
