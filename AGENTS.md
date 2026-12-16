@@ -108,9 +108,10 @@ Do not present their versions, counts, addresses, or successful checks as a
 fresh live assessment. Never copy ignored inventories or credentials into docs.
 
 For shared storage and media, see [Erebus storage](terraform/README.md#erebus-storage).
-Recent workflows have dedicated guides: `terraform/README.md`,
-`proxmox/docs/local-services.md`, `proxmox/files/nexdeck/README.md`, and
-`truenas/files/cloud-backup/SETUP.md`. Prefer links over duplicate procedures.
+For guest services, see `proxmox/docs/local-services.md` and
+`proxmox/files/nexdeck/README.md`. TrueNAS IDrive tasks are retired.
+Use `truenas/files/cloud-backup/RESTORE.md` for historical backups.
+Keep PBS offsite jobs separate.
 
 ## Recorded environment
 

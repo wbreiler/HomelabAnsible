@@ -37,7 +37,7 @@ because the projects target different machines with different credentials.
 - [Erebus storage](terraform/README.md#erebus-storage) covers shared guest disks, ISO and template storage, and local Minecraft placement.
 - [LXC maintenance](proxmox/README.md#system-updates): guarded OS/application updates, backups, and Discord results.
 - [Private HTTPS and DNS](proxmox/docs/local-services.md), [Homebridge discovery](proxmox/README.md#homebridge-discovery), and [NexDeck](proxmox/files/nexdeck/README.md).
-- [TrueNAS cloud backups](truenas/files/cloud-backup/SETUP.md): encrypted data, consistent SQLite copies, and a media catalog. Media contents remain excluded.
+- [Retired TrueNAS IDrive backups](truenas/files/cloud-backup/RESTORE.md) — recovery of historical files and media catalogs.
 - [Mac provisioning](mac/README.md): 1Password SSH, separate profiles, and reusable Intel support. [VM 108 is retired](proxmox/docs/macos-follow-up.md).
 
 ## Quick start
