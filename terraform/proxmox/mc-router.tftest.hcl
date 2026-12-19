@@ -5,7 +5,11 @@ variables {
   pbs_storage_password = "mock-pbs-password"
 }
 
-run "disabled_by_default" {
+run "disabled_when_unconfigured" {
+  variables {
+    mc_router = null
+  }
+
   command = plan
 
   assert {

@@ -195,6 +195,7 @@ run "pxe_has_no_cdrom_or_uploaded_private_iso" {
         boot_method         = "pxe"
         cache_disk_gb       = 768
         runtime_node_name   = "second-node"
+        runtime_cpu_type    = "host"
         firmware            = "uefi"
         secure_boot         = true
         iso_filename        = "debian-test.iso"
@@ -218,6 +219,9 @@ run "pxe_has_no_cdrom_or_uploaded_private_iso" {
       proxmox_virtual_environment_vm.iso_installation["automated-test"].migrate &&
       local.install_specs["automated-test"].node_name == "test-node" &&
       !contains(keys(local.install_specs["automated-test"]), "runtime_node_name") &&
+      !contains(keys(local.install_specs["automated-test"]), "runtime_cpu_type") &&
+      !contains(keys(local.install_specs["automated-test"]), "runtime_migrate") &&
+      proxmox_virtual_environment_vm.iso_installation["automated-test"].cpu[0].type == "host" &&
       length([for disk in proxmox_virtual_environment_vm.iso_installation["automated-test"].disk : disk
         if disk.interface == "scsi1" && disk.size == 768 && !disk.backup && !disk.replicate && disk.serial == "lancache-data"
       ]) == 1 &&

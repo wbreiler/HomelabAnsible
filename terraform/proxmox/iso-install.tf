@@ -4,6 +4,8 @@ variable "iso_installations" {
     vm_id               = number
     node_name           = string
     runtime_node_name   = optional(string)
+    runtime_migrate     = optional(bool, true)
+    runtime_cpu_type    = optional(string, "x86-64-v2-AES")
     datastore_id        = string
     os                  = string
     boot_method         = optional(string, "iso")
@@ -31,6 +33,7 @@ variable "iso_installations" {
       can(regex("^[a-z][a-z0-9-]{0,61}[a-z0-9]$", name)) &&
       contains(["debian", "ubuntu", "fedora"], vm.os) &&
       contains(["bios", "uefi"], vm.firmware) &&
+      contains(["host", "x86-64-v2-AES"], vm.runtime_cpu_type) &&
       contains(["iso", "pxe"], vm.boot_method) &&
       (vm.boot_method != "pxe" || (vm.firmware == "uefi" && var.pxe_server != null)) &&
       (vm.boot_method != "pxe" || vm.os != "ubuntu" || vm.memory_mb >= 8192) &&
@@ -66,7 +69,7 @@ resource "terraform_data" "install_identity" {
 locals {
   install_specs = {
     # Runtime placement and cache hardware must not re-arm a verified installation.
-    for name, vm in var.iso_installations : name => merge({ for key, value in vm : key => value if !contains(["cache_disk_gb", "runtime_node_name"], key) }, {
+    for name, vm in var.iso_installations : name => merge({ for key, value in vm : key => value if !contains(["cache_disk_gb", "runtime_node_name", "runtime_cpu_type", "runtime_migrate"], key) }, {
       name          = name
       uuid          = terraform_data.install_identity[name].id
       public_key    = trimspace(file(pathexpand(vm.ssh_public_key_file)))
@@ -90,6 +93,14 @@ resource "terraform_data" "install_media" {
   input    = each.value
   # Existing boot media is immutable. Builder updates apply to newly declared VMs.
   triggers_replace = [each.value]
+
+  # Local file locations change across controllers. Preserve content and identity triggers.
+  lifecycle {
+    ignore_changes = [
+      input.output_iso,
+      triggers_replace[0].output_iso,
+    ]
+  }
 
   provisioner "local-exec" {
     interpreter = ["python3", "${path.module}/scripts/iso_install.py"]
@@ -121,7 +132,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   for_each            = local.install_specs
   name                = each.key
   node_name           = coalesce(var.iso_installations[each.key].runtime_node_name, each.value.node_name)
-  migrate             = var.iso_installations[each.key].runtime_node_name != null
+  migrate             = var.iso_installations[each.key].runtime_node_name != null && var.iso_installations[each.key].runtime_migrate
   vm_id               = each.value.vm_id
   bios                = each.value.firmware == "uefi" ? "ovmf" : "seabios"
   machine             = each.value.firmware == "uefi" ? "q35" : "pc"
@@ -137,7 +148,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   cpu {
     cores = each.value.cores
     limit = each.value.cores
-    type  = "x86-64-v2-AES"
+    type  = var.iso_installations[each.key].runtime_cpu_type
   }
   memory {
     dedicated = each.value.memory_mb
@@ -218,6 +229,18 @@ resource "terraform_data" "installation_ready" {
   for_each         = local.install_specs
   input            = jsondecode(each.value.boot_method == "pxe" ? jsonencode(merge(each.value, { pxe_server = var.pxe_server })) : jsonencode({ for k, v in each.value : k => v if k != "boot_method" }))
   triggers_replace = [proxmox_virtual_environment_vm.iso_installation[each.key].id, jsondecode(each.value.boot_method == "pxe" ? jsonencode(merge(each.value, { pxe_server = var.pxe_server })) : jsonencode({ for k, v in each.value : k => v if k != "boot_method" }))]
+
+  # Local file locations change across controllers. Preserve content and identity triggers.
+  lifecycle {
+    ignore_changes = [
+      input.output_iso,
+      input.ssh_public_key_file,
+      input.pxe_server.ssh_public_key_file,
+      triggers_replace[1].output_iso,
+      triggers_replace[1].ssh_public_key_file,
+      triggers_replace[1].pxe_server.ssh_public_key_file,
+    ]
+  }
 
   provisioner "local-exec" {
     interpreter = ["python3", "${path.module}/scripts/${each.value.boot_method == "pxe" ? "pxe_install" : "iso_install"}.py"]

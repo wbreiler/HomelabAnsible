@@ -20,6 +20,11 @@ for its shared local input, stopped-guest plan, and Ansible entry point.
 
 ## Retired guests
 
+On 2026-12-19, state-only cleanup retired the stale Qwen binding for CT 109
+and the absent iSCSI pilot VM 141. CT 109 belongs to Nash Cloud. Preserve the
+pilot installer identity, ISO and upload when excluding the retired VM and
+readiness check. Verify current guest identity before reusing any old profile.
+
 On 2026-12-15, Terraform removed DotCord (CT 136) and its 8 GiB root volume.
 PBS retained the guest backups. Check current retention before recovery.
 
@@ -737,6 +742,12 @@ capacity, matching storage names, and network bridges before applying a plan
 that changes only the intended VM. Omit this field for the initial install.
 The API identity needs `VM.Migrate` on the selected VM.
 
+For an already relocated VM, verify placement on the cluster and set
+`runtime_node_name` to its current node with `runtime_migrate = false` if
+migration is disabled in state. Require a refreshed no-change plan.
+`runtime_cpu_type` defaults to `x86-64-v2-AES` and also accepts `host`.
+These runtime settings stay outside the installer specification.
+
 Pin a cache VM to its SSD node with a strict HA node-affinity rule in the
 ignored platform configuration. First register its HA resource as `ignored`
 and create the rule. Verify the rule before changing the resource to `started`.
@@ -976,15 +987,22 @@ dashboard module, caches and media. The sibling sha256.json records the file
 hashes. Basic string checks cannot prove the absence of secrets. Review private
 values before any transfer. Never upload the checkout or artifacts directory.
 
+**Plan verification**
+
+On 2026-12-19 the controller and a separately staged configuration both
+returned no changes after placement reconciliation and two router firewall
+imports. The staged check used a private state copy with the backend disabled.
+No HCP agent run took place. Repeat the check after changing inputs.
+
+ISO and PXE resources ignore only controller-specific output and SSH key
+paths in their input and replacement fields. Guest key contents, checksums,
+server addresses and installer identity still matter. Review all installer
+actions before any apply.
+
 **Blockers before cutover**
 
-- Keep prevent_destroy intact. Reconcile placement conflicts and stale identities
-  separately. Validate alone cannot demonstrate a safe plan.
-- Public key path rewrites change pxe_server and installation specifications.
-  The absolute output_iso depends on the execution directory. These values feed
-  triggers_replace in pxe.tf and iso-install.tf. Review the effect on pxe_library,
-  pxe_media, install_media and installation_ready before any apply. Never re-arm
-  a retained installer as a side effect of changing controllers.
+- Preserve prevent_destroy. Verify live identity, placement and firewall
+  ownership against a fresh plan before enabling execution.
 - Supply dedicated PVE credentials, trusted CA and any required workspace secrets
   through a protected channel. Public keys alone cannot run SSH provisioners.
   A pool token does not submit runs. Keep submission identity separate.

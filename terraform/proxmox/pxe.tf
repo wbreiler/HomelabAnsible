@@ -18,6 +18,14 @@ resource "terraform_data" "pxe_library" {
   }
   triggers_replace = [var.pxe_server, try(var.iso_library.files, {})]
   # Updating this resource only adds/verifies files. It never removes existing media.
+  # Local file locations change across controllers. Preserve content and identity triggers.
+  lifecycle {
+    ignore_changes = [
+      input.pxe_server.ssh_public_key_file,
+      triggers_replace[0].ssh_public_key_file,
+    ]
+  }
+
   provisioner "local-exec" {
     interpreter = ["python3", "${path.module}/scripts/pxe_install.py"]
     command     = "sync-library"
@@ -33,6 +41,18 @@ resource "terraform_data" "pxe_media" {
   })
   triggers_replace = [each.value, var.pxe_server]
   depends_on       = [terraform_data.pxe_library]
+  # Local file locations change across controllers. Preserve content and identity triggers.
+  lifecycle {
+    ignore_changes = [
+      input.output_iso,
+      input.ssh_public_key_file,
+      input.pxe_server.ssh_public_key_file,
+      triggers_replace[0].output_iso,
+      triggers_replace[0].ssh_public_key_file,
+      triggers_replace[1].ssh_public_key_file,
+    ]
+  }
+
   provisioner "local-exec" {
     interpreter = ["python3", "${path.module}/scripts/pxe_install.py"]
     command     = "build"

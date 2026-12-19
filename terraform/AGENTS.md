@@ -130,10 +130,17 @@ For a new SSD LANCache deployment, use the lower-level installation map with its
 cache disk. Keep the rebuildable data disk out of backup and replication.
 See the [guest deployment guide](../proxmox/docs/lancache.md).
 For an installed PXE VM, use `runtime_node_name` for a reviewed migration.
+For an already moved VM, verify its destination before using `runtime_migrate = false`.
+Keep runtime CPU and migration settings out of installer triggers. Ignore only
+controller paths, never the guest key contents or whole installer specification.
 Preserve the installation-origin `node_name`, UUID, and retired PXE entry.
 For a cache pinned to local SSD storage, preserve its strict single-node HA
 rule and disabled automatic rebalancing. Register a new HA resource as
 `ignored` until its rule exists, then activate it with a separate reviewed plan.
+
+Check identity as well as VMID before restoring profiles. Never restore the
+stale Qwen binding over Nash Cloud or drop retained installer media when
+excluding retired guests from the private configuration.
 
 For offline agent preparation follow [HCP agent staging](README.md#hcp-agent-staging).
 Use a separate TF_DATA_DIR and no backend. Never upload the checkout, alter
