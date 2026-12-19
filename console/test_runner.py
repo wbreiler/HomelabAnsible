@@ -70,7 +70,8 @@ class Policy(unittest.TestCase):
     @patch.object(r.threading.Thread, "start")
     def test_approval(self, start):
         preview = dict(action="preview", spec=self.spec)
-        job = json.loads(r.dispatch(preview))["jobs"][0]
+        job = json.loads(r.dispatch(preview, "SSH administrator"))["jobs"][0]
+        self.assertEqual(job["actor"], "SSH administrator")
         self.assertNotIn("key", job["spec"])
         approve = dict(action="apply", id=job["id"])
         for payload in [approve, preview]:
@@ -81,6 +82,7 @@ class Policy(unittest.TestCase):
             with self.assertRaises(r.Refused):
                 r.dispatch(payload)
         r.dispatch(approve)
+        self.assertIn("Approved by Pocket ID owner", r.jobs[0]["events"])
         self.assertEqual(start.call_count, 2)
         with self.assertRaises(r.Refused):
             r.dispatch(approve)

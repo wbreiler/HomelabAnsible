@@ -34,6 +34,37 @@ Replication and HA pages show policy. Check completed tasks before relying on re
 4. Return to either page to check progress after closing the tab. One job runs at a time.
    The last 30 jobs retain up to 60 filtered events each. Catalog filenames below are reference only.
 
+### CLI and Codex
+
+From the repository root, use the same runner through SSH. The CLI reads the ignored
+Nash Cloud deployment inventory. On another controller, set NASH_SSH to a trusted
+SSH alias with administrator access to the same guest. Keep private keys on the controller.
+Pocket ID protects the browser. SSH authenticates the CLI.
+
+```sh
+console/nash list
+console/nash check librespeed --tag services
+console/nash status
+```
+
+Open Ansible in the web UI to review that check. Discard it before starting another job.
+To preview a new guest, choose a reserved ID from the list and run one command.
+
+```sh
+console/nash plan lxc ID nc-web01 --key ~/.ssh/lxc.pub
+console/nash plan vm ID nc-build01 --cores 2 --memory 4096 --disk 32
+```
+
+Use the eight characters beside the job timestamp in the web UI for JOB_ID.
+Run `console/nash status JOB_ID` to review it. Run `console/nash discard JOB_ID`
+to cancel the review or `console/nash apply JOB_ID` to approve it. Check the target
+and the latest events first. A disconnect leaves the job on the worker. Check status
+before retrying. Use `console/nash --json list` for scripts and Codex.
+
+The CLI and browser share the queue, history, approval window and worker state.
+Direct terraform, deploy_guest.py and ansible-playbook commands use separate workflows.
+They do not appear in this history. Run python3 console/test_cli.py for offline tests.
+
 ### Install the worker
 
 Use the dedicated guest inventory from Deploy. Place protected runner.json and known_hosts

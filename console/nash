@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Manage Nash Cloud automation jobs from the controller or Codex."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import time
+
+INVENTORY = Path(__file__).resolve().parents[1] / "terraform/proxmox/artifacts/deploy/nash-cloud/inventory.yml"
+BRIDGE = """import socket, sys
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(5)
+    s.connect('/run/nash-runner/control')
+    s.sendall(sys.stdin.buffer.readline(4096))
+    sys.stdout.buffer.write(s.makefile('rb').readline(1048576))
+"""
+
+
+def connection():
+    ssh = ["ssh", "-T", "-o", "ForwardAgent=no", "-o", "BatchMode=yes",
+           "-o", "ControlMaster=auto", "-o", "ControlPersist=12h",
+           "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
+    if os.getenv("NASH_SSH"):
+        return ssh + ["--", os.environ["NASH_SSH"]]
+    group = json.loads(INVENTORY.read_text())["all"]["children"]["nash_cloud_guests"]
+    host = group["hosts"]["nash_cloud"]
+    if host["terraform_guest_name"] != "nash-cloud" or host["ansible_user"] != "root":
+        raise SystemExit("Unexpected Nash Cloud inventory")
+    path = host["ansible_control_path"].replace("%%", "%")
+    Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return ssh + ["-i", host["ansible_ssh_private_key_file"], "-S", path,
+                  "--", "root@" + host["ansible_host"]]
+
+
+def request(ssh, **body):
+    result = subprocess.run(ssh + ["python3 -c " + shlex.quote(BRIDGE)],
+                            input=json.dumps(body) + "\n", text=True, stdout=subprocess.PIPE,
+                            timeout=20, check=True)
+    data = json.loads(result.stdout)
+    if "error" in data:
+        raise SystemExit(data["error"])
+    return data
+
+
+def find(data, prefix):
+    if not re.fullmatch("[a-f0-9]{8,32}", prefix):
+        raise SystemExit("Use at least eight characters from the job ID")
+    matches = [j for j in data["jobs"] if j["id"].startswith(prefix)]
+    if len(matches) != 1:
+        raise SystemExit("Unknown or ambiguous job ID")
+    return matches[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="Print machine-readable results")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="Show slots, targets and job history")
+    commands.add_parser("status").add_argument("id", nargs="?")
+    for action in ("apply", "discard"):
+        commands.add_parser(action).add_argument("id")
+    check = commands.add_parser("check", help="Preview an approved Ansible playbook")
+    check.add_argument("target", choices=["librespeed", "show_dashboard"])
+    check.add_argument("--tag", choices=["all", "services"], default="all")
+    plan = commands.add_parser("plan", help="Preview one new Terraform guest")
+    plan.add_argument("kind", choices=["vm", "lxc"])
+    plan.add_argument("slot")
+    plan.add_argument("name")
+    plan.add_argument("--cores", type=int, default=2)
+    plan.add_argument("--memory", type=int, default=2048, help="MiB")
+    plan.add_argument("--disk", type=int, default=32, help="GiB")
+    plan.add_argument("--key", type=Path, help="LXC Ed25519 public .pub file")
+    args = parser.parse_args()
+    ssh = connection()
+    cmd = args.command
+    if cmd == "list":
+        data = request(ssh)
+        if args.json:
+            print(json.dumps(data))
+        else:
+            print(data["node"], data["slots"], ", ".join(data["targets"]))
+            for j in data["jobs"]:
+                print(j["id"][:8], j["status"], j["actor"], j["spec"])
+        return
+    if cmd == "plan":
+        key = ""
+        if args.kind == "lxc":
+            if not args.key or args.key.suffix != ".pub":
+                parser.error("LXC requires --key PATH.pub")
+            parts = args.key.read_text().strip().split()
+            if len(parts) < 2 or parts[0] != "ssh-ed25519" or not re.fullmatch("[A-Za-z0-9+/]{68}", parts[1]):
+                parser.error("Expected an Ed25519 public key")
+            key = " ".join(parts[:2])
+        elif args.key:
+            parser.error("VM setup uses the Debian installer")
+        spec = dict(tool="terraform", kind=args.kind, slot=args.slot, name=args.name,
+                    cores=args.cores, disk=args.disk, memory=args.memory, key=key)
+        job = request(ssh, action="preview", spec=spec)["jobs"][0]
+    elif cmd == "check":
+        spec = dict(tool="ansible", target=args.target, tag=args.tag)
+        job = request(ssh, action="preview", spec=spec)["jobs"][0]
+    else:
+        data = request(ssh)
+        if not data["jobs"]:
+            raise SystemExit("No jobs")
+        job = find(data, args.id) if args.id else data["jobs"][0]
+        if cmd in ("apply", "discard"):
+            job = find(request(ssh, action=cmd, id=job["id"]), job["id"])
+    if not args.json:
+        print(job["id"], job["actor"], job["spec"], flush=True)
+    previous = []
+    while True:
+        if not args.json:
+            events = job["events"]
+            overlap = min(len(events), len(previous))
+            while overlap and previous[-overlap:] != events[:overlap]:
+                overlap -= 1
+            for line in events[overlap:]:
+                print(line, flush=True)
+            previous = events
+        if cmd == "status" or job["status"] not in ("checking", "applying"):
+            break
+        time.sleep(2)
+        job = find(request(ssh), job["id"])
+    print(json.dumps(job) if args.json else job["status"] + " · " + job["id"][:8])
+    return int(job["status"] in ("failed", "interrupted"))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        sys.exit(f"Cannot confirm job state ({type(error).__name__}). Check SSH and run console/nash list before retrying.")

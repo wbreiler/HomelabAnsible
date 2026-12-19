@@ -1,4 +1,4 @@
-"""Single-owner, serialized Nash Cloud jobs. Only the local web group can submit."""
+"""Single-owner, serialized Nash Cloud jobs. Web and SSH clients share one approval queue."""
 import base64
 import hashlib
 import json
@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import socketserver
+import struct
 import subprocess
 import threading
 import time
@@ -196,7 +198,7 @@ def execute(job, apply):
         event(job, "Execution stopped · " + type(exc).__name__, "failed")
 
 
-def dispatch(body):
+def dispatch(body, actor="Pocket ID owner"):
     with lock:
         last = jobs[0] if jobs else None
         if last and last["status"] == "review" and time.time() - last["updated"] >= 900:
@@ -209,7 +211,7 @@ def dispatch(body):
                 require(not last or last["status"] not in ("review", "checking", "applying"),
                         "Finish the current job first")
                 validate(body.get("spec"), cfg)
-                last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor="Pocket ID owner",
+                last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor=actor,
                             created=int(time.time()))
                 jobs.insert(0, last)
                 del jobs[30:]
@@ -219,9 +221,9 @@ def dispatch(body):
                         and last and last["status"] == "review" and last["id"] == body["id"],
                         "No matching review")
                 if action == "discard":
-                    event(last, "Discarded", "discarded")
+                    event(last, f"Discarded by {actor}", "discarded")
                 else:
-                    event(last, "Owner approved", "applying")
+                    event(last, f"Approved by {actor}", "applying")
             if action != "discard":
                 threading.Thread(target=execute, args=(last, action == "apply"), daemon=True).start()
         public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
@@ -233,7 +235,11 @@ class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(3)
         try:
-            result = dispatch(json.loads(self.rfile.readline(4096)))
+            # The kernel supplies the UID. Never trust an actor from the request.
+            peer = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            _, uid, _ = struct.unpack("iII", peer)
+            result = dispatch(json.loads(self.rfile.readline(4096)),
+                              "SSH administrator" if uid == 0 else "Pocket ID owner")
         except Refused as exc:
             result = json.dumps({"error": str(exc)}).encode()
         except (TypeError, ValueError, KeyError):
