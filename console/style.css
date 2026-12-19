@@ -1,0 +1,258 @@
+body {
+  --paper: white;
+  --ink: #0f1b2a;
+  --muted: #536476;
+  --link: #006ce0;
+  --line: #d5dbe1;
+}
+body.awsui-dark-mode {
+  --paper: #141f2e;
+  --ink: #f3f4f5;
+  --muted: #b6c2cc;
+  --link: #75bdff;
+  --line: #425363;
+}
+#bar,
+.brand,
+.actions,
+.host,
+.task,
+.status,
+.legend > div {
+  display: flex;
+  align-items: center;
+}
+#bar {
+  position: sticky;
+  top: 0;
+  z-index: 1100;
+  background: #131f2e;
+  color: white;
+  gap: 24px;
+  padding: 0 24px;
+  height: 56px;
+}
+.brand {
+  gap: 10px;
+  font-weight: 750;
+  font-size: 19px;
+  color: white;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.search {
+  width: min(46vw, 640px);
+  margin-right: auto;
+}
+#bar button[aria-label="Toggle dark mode"] {
+  font: inherit;
+  background: none;
+  color: white;
+  border: 0;
+  cursor: pointer;
+}
+#bar button[aria-label="Toggle dark mode"]:hover,
+.brand:hover {
+  color: #82caff;
+}
+.access {
+  border-left: 1px solid #536476;
+  padding-left: 22px;
+}
+.actions {
+  gap: 14px;
+}
+small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.totals a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  border-left: 1px solid var(--line);
+  padding-left: clamp(10px, 2vw, 36px);
+}
+.totals a:first-child {
+  border: 0;
+  padding: 0;
+}
+.totals strong,
+.ring strong {
+  display: block;
+  font-size: 30px;
+  line-height: 40px;
+  font-weight: 720;
+}
+.totals strong {
+  color: var(--link);
+}
+.totals a:hover strong {
+  text-decoration: underline;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(350px, 1fr);
+  gap: 20px;
+}
+.pair > div {
+  min-width: 0;
+}
+.lower {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.status {
+  justify-content: space-evenly;
+  gap: 20px;
+  padding: 10px 0 22px;
+}
+.ring,
+.ring > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+.ring {
+  width: 138px;
+  aspect-ratio: 1;
+}
+.ring > div {
+  width: 76%;
+  height: 76%;
+  background: var(--paper);
+  color: var(--muted);
+}
+.ring strong {
+  color: var(--ink);
+}
+.legend > div {
+  gap: 8px;
+  text-transform: capitalize;
+  margin: 10px 0;
+}
+.legend b {
+  margin-left: auto;
+  padding-left: 12px;
+}
+.legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+.host,
+.task {
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  padding: 11px 0;
+}
+.host span {
+  font-size: 13px;
+}
+.task:first-of-type {
+  border: 0;
+}
+.task > div {
+  overflow-wrap: anywhere;
+}
+.pool {
+  margin: 10px 0 16px;
+  font-size: 14px;
+}
+.pool span {
+  float: right;
+  font-weight: 600;
+}
+meter {
+  width: 100%;
+  height: 12px;
+  display: block;
+}
+meter::-webkit-meter-bar {
+  border: none;
+  background: #e1e7ee;
+}
+meter::-webkit-meter-optimum-value {
+  background: #0972d3;
+  border-radius: 6px;
+}
+@media (max-width: 1130px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .status {
+    justify-content: center;
+    gap: 10%;
+  }
+  .region {
+    display: none;
+  }
+}
+@media (max-width: 750px) {
+  #bar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px;
+    padding: 9px 16px;
+  }
+  .brand {
+    margin-right: auto;
+  }
+  .search {
+    order: 3;
+    width: 100%;
+  }
+  .totals {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 16px;
+  }
+  .totals a:nth-child(4) {
+    border: 0;
+    padding: 0;
+  }
+  .actions small {
+    font-size: 12px;
+  }
+  .ring {
+    width: 112px;
+  }
+  .actions {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .access {
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .pair {
+    gap: 16px;
+  }
+  .totals strong {
+    font-size: 25px;
+  }
+}
+#bar {
+  font:
+    14px "Open Sans",
+    sans-serif;
+}
+#root .actions button {
+  background: #ff9900;
+  color: #161e2d;
+  border-color: #ff9900;
+}
+#root .actions button:hover {
+  background: #ec7211;
+  color: #161e2d;
+  border-color: #ec7211;
+}
