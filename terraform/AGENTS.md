@@ -144,4 +144,6 @@ excluding retired guests from the private configuration.
 
 For offline agent preparation follow [HCP agent staging](README.md#hcp-agent-staging).
 Use a separate TF_DATA_DIR and no backend. Never upload the checkout, alter
-workspace execution or bypass installer replacement checks during validation.
+workspace execution or bypass installer replacement checks during local validation.
+The December 19 agent trial was a one-time exception. Get fresh approval before
+another workspace switch, package upload or temporary write-capable ACL grant.

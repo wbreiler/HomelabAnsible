@@ -992,7 +992,37 @@ values before any transfer. Never upload the checkout or artifacts directory.
 On 2026-12-19 the controller and a separately staged configuration both
 returned no changes after placement reconciliation and two router firewall
 imports. The staged check used a private state copy with the backend disabled.
-No HCP agent run took place. Repeat the check after changing inputs.
+Repeat the check after changing inputs.
+
+**Temporary agent verification**
+
+A subsequent approved speculative HCP run on 2026-12-19 refreshed 117 managed
+resources on Linux amd64 with Terraform 1.17.0. It proposed zero changes.
+The agent accepted plans only. The test restored Local execution and left
+the HCP state serial unchanged. That approval covered one trial only.
+
+For a new trial, get separate approval for the configuration upload, temporary
+permissions and workspace switch. HCP can retain configuration and logs.
+
+1. Hold the deployment lock. Verify Local mode, no active runs, auto-apply
+   off, the state serial and an isolated pool. Pause direct CLI use too.
+2. Rehearse against a private state copy. PVEAuditor alone received HTTP 403.
+   The provider also needed VM.Config.Disk on two specific VMs and
+   Datastore.Allocate on two specific storage objects. Both permit writes.
+   Verify the exact paths before each trial. Keep audit rights at those paths.
+   Use an expiring, privilege-separated identity. Never grant these rights globally.
+3. Include the verified public cluster CA in the reviewed package and set
+   SSL_CERT_FILE to its relative path. Use sensitive, temporary workspace
+   environment variables for the API endpoint and scoped token. A placeholder
+   for TF_VAR_pbs_storage_password worked only because the existing storage
+   ignores password changes. Never use this placeholder for an apply.
+4. Start the plan agent, grant only this workspace and select its pool.
+   Upload only the reviewed files with speculative enabled and automatic
+   queuing disabled. Request a plan-only run with refresh enabled.
+5. Check the terminal run status and counts. Remove trial variables, restore
+   Local mode, revoke the grant and stop the agent. Delete the temporary
+   identity and roles. Verify the original state serial, permissions and mode
+   before releasing the lock.
 
 ISO and PXE resources ignore only controller-specific output and SSH key
 paths in their input and replacement fields. Guest key contents, checksums,
