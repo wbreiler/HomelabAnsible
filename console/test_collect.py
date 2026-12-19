@@ -1,20 +1,38 @@
+import unittest
 from unittest.mock import patch
-from collect import config
 
-guest = {"node": "test", "type": "lxc", "vmid": 1}
-data = {"snapshots": [], "networks": [], "volumes": []}
-with patch("pathlib.Path.read_text", return_value="""rootfs: local:disk,size=8G
-mp0: /private/example,mp=/mnt
-net0: name=eth0,bridge=vmbr0,tag=1,ip=dhcp
-cipassword: secret
-[PENDING]
-net1: bridge=pending
-[before]
-rootfs: old:disk,size=1G
-"""):
-    config(guest, data)
-assert len(data["volumes"]) == 2
-assert len(data["networks"]) == 1
-assert data["networks"][0]["ip"] == "dhcp"
-assert [s["name"] for s in data["snapshots"]] == ["before"]
-assert all(s not in str(data) for s in ["secret", "/private/example", "old:disk", "pending"])
+from collect import config, power
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_inventory_redacts(self):
+        data = {"networks": [], "volumes": []}
+        config({"node": "test", "vmid": 1}, data, {
+            "rootfs": "local:disk,size=8G", "mp0": "/private/example,mp=/mnt",
+            "net0": "name=eth0,bridge=vmbr0,tag=1,ip=dhcp", "cipassword": "secret",
+        })
+        self.assertEqual(len(data["volumes"]), 2)
+        self.assertEqual(data["networks"][0]["ip"], "dhcp")
+        self.assertNotIn("secret", str(data))
+        self.assertNotIn("/private/example", str(data))
+
+    @patch("collect.api")
+    def test_power_boundary(self, api):
+        cfg = {"PROTECTED": [2]}
+        guest = dict(vmid=1, type="lxc", name="guest", node="test", status="running")
+        api.return_value = [guest]
+        body = dict(id=1, kind="lxc", name="guest", host="test", action="shutdown")
+        for change in [dict(id=2), dict(host="wrong"), dict(kind="qemu"),
+                       dict(action="delete"), dict(action="start"), dict(name="other")]:
+            with self.assertRaises(ValueError):
+                power(cfg, {**body, **change})
+        self.assertTrue(all(len(c.args) == 2 for c in api.call_args_list))
+        power(cfg, body)
+        api.assert_called_with(cfg, "/nodes/test/lxc/1/status/shutdown", "POST")
+        guest["status"] = "stopped"
+        power(cfg, dict(body, action="start"))
+        api.assert_called_with(cfg, "/nodes/test/lxc/1/status/start", "POST")
+
+
+if __name__ == "__main__":
+    unittest.main()

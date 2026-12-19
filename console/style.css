@@ -256,3 +256,14 @@ meter::-webkit-meter-optimum-value {
   color: #161e2d;
   border-color: #ec7211;
 }
+.signout {
+  font: inherit;
+  color: white;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.signout:hover {
+  text-decoration: underline;
+}

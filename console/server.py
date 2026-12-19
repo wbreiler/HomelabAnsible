@@ -1,83 +1,131 @@
-"""Loopback-only console. The browser cannot specify commands or destinations."""
+"""Nash Cloud application, behind the trusted TLS proxy."""
 import json
 import os
-import subprocess
 import threading
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from datetime import timedelta
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-PORT = int(os.getenv("PORT", "8765"))
-lock = threading.Lock()
+import requests
+from authlib.integrations.flask_client import OAuth
+from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
+
+from collect import collect, power
+
+private = Path(os.environ["CREDENTIALS_DIRECTORY"])
+cfg = json.loads((private / "cloud.json").read_text())
+cfg["CA"] = "/opt/nash-cloud/ca.pem"
+origin = cfg["ORIGIN"]
+app = Flask(__name__, static_folder=None)
+app.config.update(SECRET_KEY=cfg["SECRET_KEY"], SESSION_COOKIE_NAME="__Host-nash",
+                  SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE="Lax", SESSION_REFRESH_EACH_REQUEST=False,
+                  PERMANENT_SESSION_LIFETIME=timedelta(hours=4), MAX_CONTENT_LENGTH=2048)
+oidc = OAuth(app).register(
+    "pocket", client_id=cfg["CLIENT_ID"],
+    server_metadata_url=cfg["ISSUER"] + "/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid", "code_challenge_method": "S256",
+                   "token_endpoint_auth_method": "none"})
 state = {"loading": False}
+lock = threading.Lock()
 
 
-def reload_data():
+def refresh():
     if not lock.acquire(False):
         return
     state["loading"] = True
     try:
-        host = os.environ["PVE_HOST"]
-        socket = os.getenv("PVE_SOCKET", f"{Path.home()}/.ssh/sockets/root@{host}:22")
-        raw = subprocess.check_output([
-            "ssh", "-S", socket, "-o", "ControlMaster=no", "-o", "BatchMode=yes",
-            "-o", "IdentityAgent=none", "-o", "PreferredAuthentications=none",
-            "-o", "ConnectTimeout=5", f"root@{host}", "python3 -"],
-            input=(ROOT / "collect.py").read_bytes(), timeout=90)
-        data = json.loads(raw)
+        data = collect(cfg)
         if not data["nodes"]:
             raise ValueError
-        files = subprocess.check_output(["git", "ls-files"], cwd=ROOT.parent, text=True).splitlines()
-        data["terraform"] = [p for p in files if p.startswith("terraform/proxmox/") and p.endswith(".tf")]
-        data["ansible"] = [p for p in files if p.endswith(".yml") and
-            (p.count("/") == 1 or "/playbooks/" in p or p == "minecraft/ansible/site.yml")
-            and not p.startswith((".", "terraform/"))]
         state.update(data=data, error=None)
-    except (OSError, ValueError, subprocess.SubprocessError, KeyError):
-        state["error"] = "Refresh failed. Check the PVE SSH master, cluster access and local Git checkout."
+    except Exception as exc:
+        app.logger.error("Inventory failed (%s)", type(exc).__name__)
+        state["error"] = "Inventory unavailable. Check the Proxmox connection."
     finally:
         state["loading"] = False
         lock.release()
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-        super().end_headers()
-
-    def allowed(self):
-        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
-
-    def do_GET(self):
-        if not self.allowed():
-            return self.send_error(403)
-        if self.path == "/api":
-            body = json.dumps(state).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path == "/" or self.path.startswith("/assets/"):
-            super().do_GET()
-        else:
-            self.send_error(404)
-
-    def do_POST(self):
-        if not self.allowed() or self.path != "/refresh" or self.headers.get("Origin") != "http://" + self.headers["Host"]:
-            return self.send_error(403)
-        threading.Thread(target=reload_data, daemon=True).start()
-        self.send_response(202)
-        self.end_headers()
+@app.before_request
+def authorize():
+    if request.remote_addr != cfg["PROXY"] or "https://" + request.host != origin:
+        abort(403)
+    if request.method == "POST" and request.headers.get("Origin") != origin:
+        abort(403)
+    if request.endpoint == "callback":
+        return
+    if session.get("sub") != cfg["SUBJECT"]:
+        if request.path == "/" and request.method == "GET":
+            session.clear()
+            return oidc.authorize_redirect(origin + "/callback")
+        abort(401)
 
 
-if __name__ == "__main__":
-    if not os.getenv("PVE_HOST"):
-        raise SystemExit("Set PVE_HOST to the PVE node with an active root SSH master.")
-    os.chdir(ROOT / "dist")
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    threading.Thread(target=reload_data, daemon=True).start()
-    server.serve_forever()
+@app.after_request
+def secure(response):
+    response.headers.update({
+        "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+                                   "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+    })
+    return response
+
+
+@app.get("/callback")
+def callback():
+    try:
+        claims = oidc.authorize_access_token()["userinfo"]
+    except Exception:
+        session.clear()
+        abort(403, "Sign-in failed. Return to the console home page and sign in again.")
+    session.clear()
+    if claims.get("iss") != cfg["ISSUER"] or claims.get("sub") != cfg["SUBJECT"]:
+        abort(403)
+    session.permanent = True
+    session["sub"] = claims["sub"]
+    return redirect("/")
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return 'Signed out of Nash Cloud. <a href="/">Sign in again</a>'
+
+
+@app.get("/")
+def home():
+    return send_from_directory("dist", "index.html")
+
+
+@app.get("/assets/<path:name>")
+def asset(name):
+    return send_from_directory("dist/assets", name)
+
+
+@app.get("/api")
+def inventory():
+    if not state.get("data") and not state["loading"] and not state.get("error"):
+        refresh()
+    return jsonify(state.copy())
+
+
+@app.post("/refresh")
+def update():
+    refresh()
+    return "", 204
+
+
+@app.post("/power")
+def change():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    try:
+        task = power(cfg, body)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    except requests.RequestException:
+        return jsonify(error="Could not confirm acceptance. Check Proxmox tasks before retrying."), 502
+    app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
+    return jsonify(task=task), 202

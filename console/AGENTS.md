@@ -1,6 +1,8 @@
 # Nash Cloud
 
-Follow the [local startup and test guide](README.md). Keep the collector read-only.
-Run the two offline tests and the production build after changes.
-Allowlist inventory fields. Keep SSH destinations and commands outside browser control.
-Never commit snapshots of live inventory, terminal credentials or generated builds.
+Follow the [deployment and test guide](README.md). Keep the collector read-only.
+Only the explicit guest power endpoint can mutate PVE. Preserve the proxy,
+Pocket ID subject, exact origin, live guest identity, state and action checks.
+Use mock power requests in tests. Never exercise a live power change for testing.
+Run the offline tests and production build after changes. Keep guest configuration
+allowlisted. Never commit credentials, inventory snapshots or generated builds.

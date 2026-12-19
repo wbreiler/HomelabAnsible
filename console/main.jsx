@@ -40,7 +40,7 @@ const notes = {
   storage:
     "Shared pools appear once. Capacity and status reflect the first reporting host.",
   backups:
-    "Restore points visible through Proxmox VE. Sizes are logical and do not represent deduplicated usage.",
+    "Guest restore points visible through Proxmox Backup Server. Sizes are logical and do not represent deduplicated usage.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
@@ -320,7 +320,109 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Listing({ id, rows, detail, all }) {
+function Power({ item, kind, refresh, protectedIds }) {
+  const [action, choose] = useState(null),
+    [busy, setBusy] = useState(false),
+    [result, report] = useState(null);
+  if (protectedIds.includes(item.ID))
+    return (
+      <StatusIndicator type="info">
+        Power controls are locked for console access services.
+      </StatusIndicator>
+    );
+  async function confirm() {
+    setBusy(true);
+    try {
+      const r = await fetch("/power", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: item.ID,
+          host: item.Host,
+          name: item.Name,
+          kind,
+          action,
+        }),
+      });
+      if (r.status === 401) {
+        location.assign("/");
+        return;
+      }
+      const data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      report({
+        type: "success",
+        text:
+          "Proxmox accepted the " +
+          action +
+          " request. Check Activity log for completion.",
+      });
+      setTimeout(() => refresh(true), 2500);
+    } catch (e) {
+      report({
+        type: "error",
+        text: e.message || "Check Proxmox tasks before retrying.",
+      });
+    } finally {
+      setBusy(false);
+      choose(null);
+    }
+  }
+  const labels = { start: "Start", shutdown: "Shut down", reboot: "Reboot" };
+  const actions =
+    item.State === "running"
+      ? ["reboot", "shutdown"]
+      : item.State === "stopped"
+        ? ["start"]
+        : [];
+  return (
+    <SpaceBetween size="s">
+      {result && (
+        <Alert type={result.type} dismissible onDismiss={() => report(null)}>
+          {result.text}
+        </Alert>
+      )}
+      {action ? (
+        <Alert
+          type="warning"
+          header={
+            labels[action] +
+            " " +
+            item.Name +
+            " (" +
+            item.ID +
+            ") on " +
+            item.Host +
+            "?"
+          }
+          action={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button disabled={busy} onClick={() => choose(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" loading={busy} onClick={confirm}>
+                Confirm
+              </Button>
+            </SpaceBetween>
+          }
+        >
+          {action === "start"
+            ? "This will allocate host resources."
+            : "This interrupts running services and active connections."}
+        </Alert>
+      ) : (
+        <SpaceBetween direction="horizontal" size="xs">
+          {actions.map((a) => (
+            <Button key={a} onClick={() => choose(a)}>
+              {labels[a]}
+            </Button>
+          ))}
+        </SpaceBetween>
+      )}
+    </SpaceBetween>
+  );
+}
+function Listing({ id, rows, detail, all, refresh, protectedIds }) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
@@ -444,6 +546,15 @@ function Listing({ id, rows, detail, all }) {
         >
           {item ? (
             <SpaceBetween size="l">
+              {["instances", "containers"].includes(id) && (
+                <Power
+                  key={item.ID}
+                  item={item}
+                  protectedIds={protectedIds}
+                  kind={id === "instances" ? "qemu" : "lxc"}
+                  refresh={refresh}
+                />
+              )}
               <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
@@ -516,16 +627,26 @@ function App() {
     try {
       if (refresh) {
         setState((old) => ({ ...old, loading: true }));
-        if (!(await fetch("/refresh", { method: "POST" })).ok) throw Error();
+        const r = await fetch("/refresh", { method: "POST" });
+        if (r.status === 401) {
+          location.assign("/");
+          return;
+        }
+        if (!r.ok) throw Error();
       }
-      const next = await (await fetch("/api")).json();
+      const response = await fetch("/api");
+      if (response.status === 401) {
+        location.assign("/");
+        return;
+      }
+      const next = await response.json();
       setState(next);
       if (next.loading) setTimeout(() => load(), 1500);
     } catch {
       setState((old) => ({
         ...old,
         loading: false,
-        error: "Console disconnected. Check the local server and refresh.",
+        error: "Console disconnected. Check your network and reload the page.",
       }));
     }
   }
@@ -580,7 +701,11 @@ function App() {
           {dark ? "Light" : "Dark"}
         </button>
         <span className="access">
-          <Icon name="lock-private" /> Read-only
+          <form method="post" action="/logout">
+            <button className="signout">
+              <Icon name="lock-private" /> Sign out
+            </button>
+          </form>
         </span>
       </header>
       <AppLayout
@@ -656,6 +781,8 @@ function App() {
                   rows={rows[id]}
                   detail={detail}
                   all={rows}
+                  refresh={load}
+                  protectedIds={d.protected}
                 />
               ))}
           </SpaceBetween>

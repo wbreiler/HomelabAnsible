@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "start": "python3 server.py"
+    "test": "node test.mjs"
   },
   "dependencies": {
     "@cloudscape-design/components": "3.0.1441",
