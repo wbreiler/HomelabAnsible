@@ -26,12 +26,12 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { inventory, labels, sections, pct, date, gib } from "./data";
+import { guestKinds, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
   instances:
-    "QEMU virtual machines. Select a name for configuration and attached resources.",
+    "Virtual machines (VMs) and LXC containers. Select a name for configuration and attached resources.",
   containers:
     "LXC guests across the cluster. Select a name for configuration and attached resources.",
   types:
@@ -469,7 +469,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
   const related = ["containers", "instances"].includes(id)
     ? ["volumes", "addresses", "snapshots", "backups"]
     : id === "nodes"
-      ? ["instances", "containers"]
+      ? ["instances"]
       : [];
   return (
     <>
@@ -549,10 +549,10 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
             <SpaceBetween size="l">
               {["instances", "containers"].includes(id) && (
                 <Power
-                  key={item.ID}
+                  key={item.Type + item.ID}
                   item={item}
                   protectedIds={protectedIds}
-                  kind={id === "instances" ? "qemu" : "lxc"}
+                  kind={guestKinds[item.Type]}
                   refresh={refresh}
                 />
               )}
@@ -577,6 +577,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
                         <Link href={"#" + k + "/" + token(k, x)}>
                           {[
                             x.Name,
+                            x.Type,
                             x.Device,
                             x.Storage,
                             x.Interface,
@@ -660,12 +661,12 @@ function App() {
     description: "Console page",
   }));
   if (rows)
-    for (const k of ["nodes", "instances", "containers", "storage", "images"])
+    for (const k of ["nodes", "instances", "storage", "images"])
       for (const x of rows[k])
         options.push({
           label: Object.values(x)[0],
           value: k + "/" + token(k, x),
-          description: [labels[k], x.ID, x.Host].filter(Boolean).join(" · "),
+          description: [labels[k], x.Type, x.ID, x.Host].filter(Boolean).join(" · "),
         });
   return (
     <>

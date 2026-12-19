@@ -1,3 +1,4 @@
+export const guestKinds = { VM: "qemu", LXC: "lxc" };
 export const sections = {
   Compute: {
     instances: "Instances",
@@ -42,6 +43,7 @@ export function inventory(d) {
   const compute = (x) => ({
     Name: x.name,
     ID: x.vmid,
+    Type: x.type === "qemu" ? "VM" : "LXC",
     State: x.status,
     Host: x.node,
     vCPUs: x.maxcpu,
@@ -98,9 +100,12 @@ export function inventory(d) {
     Host: x.node,
     Volume: x.volid,
   });
+  const instances = guests
+    .filter((x) => Object.values(guestKinds).includes(x.type))
+    .map(compute);
   return {
-    instances: guests.filter((x) => x.type === "qemu").map(compute),
-    containers: guests.filter((x) => x.type === "lxc").map(compute),
+    instances,
+    containers: instances.filter((x) => x.Type === "LXC"),
     nodes: d.nodes.map((x) => ({
       Host: x.node,
       State: x.status,

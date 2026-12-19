@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { inventory, labels } from "./data.js";
+import { guestKinds, inventory, labels } from "./data.js";
 
 const source = {
   guests: [
     { vmid: 1, type: "lxc", name: "sample", maxcpu: 2, maxmem: 2 ** 30 },
+    { vmid: 4, type: "qemu", name: "machine", maxcpu: 4, maxmem: 2 ** 30 },
     { vmid: 2, type: "qemu", name: "template", template: 1 },
   ],
   nodes: [],
@@ -36,7 +37,11 @@ assert.deepEqual(
 );
 assert.equal(rows.storage.length, 3);
 assert.equal(rows.images.length, 1);
-assert.equal(rows.instances.length, 0);
+assert.deepEqual(
+  rows.instances.map(({ ID, Type }) => [ID, Type, guestKinds[Type]]),
+  [[1, "LXC", "lxc"], [4, "VM", "qemu"]],
+);
+assert.deepEqual(rows.containers, [rows.instances[0]]);
 assert.equal(rows.containers.length, 1);
 assert.equal(rows.types[0].Guests, 1);
 assert.deepEqual(
