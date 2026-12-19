@@ -1535,3 +1535,30 @@ LibreSpeed, Show Dashboard, Shlink and Spot Dashboard support the services tag.
 The runner uses host-encrypted settings and separate SSH keys for Shlink and Spot.
 Use the existing root-only collector environment on the Spot guest.
 Full configuration can restart services. Keep each playbook scoped to its verified guest.
+
+### Staged HCP plan agent
+
+From proxmox/ run the playbook against the Nash Cloud inventory only.
+
+```sh
+ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.yml nash-agent.yml --check --diff
+ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.yml nash-agent.yml
+```
+
+The play installs the checksum-pinned agent and core under /opt/nash-agent.
+It leaves the static service stopped on first installation. On the guest, check
+`systemd-analyze verify nash-agent.service`, `id nash-agent` and
+`runuser -u nash-agent -- /opt/nash-agent/tfc-agent -v`. Check the agent
+cannot access /run/nash-runner/control or the runner credential directory.
+The separate account shares the console guest and kernel. The 1 GiB memory limit
+and one CPU quota are for registration and evaluation. Do not use this guest
+for installer builds. The unit accepts plans only and disables auto-update
+and request forwarding. The pool scope must independently restrict access.
+
+The service expects an encrypted pool token at /etc/nash-agent/pool.cred.
+Use systemd-creds with the host key and credential name pool. Supply the
+token over stdin without logging or putting it in arguments. Protect the
+host key and guest backups. Never use a user token or the PVE runner token.
+Stop the service after a registration test. Revoke its dedicated token on
+retirement. Do not grant workspace access or change execution mode as part
+of staging. See [configuration review](../terraform/README.md#hcp-agent-staging).

@@ -809,3 +809,7 @@ Deploy packaged application changes to the worker only when idle. Test with chec
 Keep Shlink and Spot settings in encrypted systemd credentials on the runner.
 Never overwrite the guest-owned Spot environment when the preserve flag is set.
 Keep its existence and permissions check active for service-only runs.
+
+The nash-agent.yml staging play uses the dedicated Nash Cloud inventory.
+Leave the plan agent isolated from the web and runner accounts. Do not
+attach a workspace, enable automatic startup or submit a run during setup.
