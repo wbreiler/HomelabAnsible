@@ -16,6 +16,10 @@ Environment=TFC_AGENT_REQUEST_FORWARDING=false
 Environment=TFC_AGENT_DATA_DIR=/var/lib/nash-agent/data
 LoadCredentialEncrypted=pool:/etc/nash-agent/pool.cred
 ExecStart=/bin/sh -ec 'TFC_AGENT_TOKEN="$$(cat %d/pool)"; export TFC_AGENT_TOKEN; exec /opt/nash-agent/tfc-agent'
+# Let the supervisor deregister its core before systemd terminates remaining processes.
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=60
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes

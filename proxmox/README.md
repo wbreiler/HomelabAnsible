@@ -1562,3 +1562,15 @@ host key and guest backups. Never use a user token or the PVE runner token.
 Stop the service after a registration test. Revoke its dedicated token on
 retirement. Do not grant workspace access or change execution mode as part
 of staging. See [configuration review](../terraform/README.md#hcp-agent-staging).
+
+For a registration-only test, verify that the agent pool has organization-wide
+access disabled and an empty allowlist for workspaces, projects, stacks and
+modules. Check the account has free capacity. Start the service manually.
+Verify the new agent reaches Idle in HCP. Stop it with
+`systemctl stop nash-agent.service`. Check both the local inactive state and
+the corresponding Exited record in HCP. Never enable it during this test.
+
+The unit sends SIGINT to the supervisor first. Sending the signal to the
+entire service can stop the core before it reports its exit. A stale Idle
+or Unknown record consumes capacity. Wait for HCP to release the slot
+before starting a replacement. See [agent statuses](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools#view-agent-statuses).
