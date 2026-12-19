@@ -1,0 +1,138 @@
+---
+- name: Install the separate Nash Cloud automation worker
+  hosts: nash_cloud_guests
+  gather_facts: true
+  vars:
+    runner_inputs: ../terraform/proxmox/artifacts/deploy/nash-cloud/private
+    runner_root: /opt/nash-runner
+  tasks:
+    - name: Check the dedicated deployment boundary
+      ansible.builtin.assert:
+        that:
+          - terraform_guest_name == 'nash-cloud'
+          - ansible_facts.hostname == terraform_guest_name
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - ansible_facts.architecture == 'x86_64'
+
+    - name: Install Debian automation tools
+      ansible.builtin.apt:
+        name: [ansible-core, unzip, openssh-client, ca-certificates, python3-requests]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the local RPC group
+      ansible.builtin.group:
+        name: nash-rpc
+        system: true
+
+    - name: Create the isolated worker account
+      ansible.builtin.user:
+        name: nash-runner
+        home: /var/lib/nash-runner
+        create_home: false
+        shell: /usr/sbin/nologin
+        system: true
+
+    - name: Protect the credential directory
+      ansible.builtin.file:
+        path: /etc/nash-runner
+        state: directory
+        mode: '0700'
+
+    - name: Create the worker installation
+      ansible.builtin.file:
+        path: "{{ runner_root }}/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop: [bin, proxmox, terraform/proxmox]
+
+    - name: Fetch pinned Terraform for Linux
+      ansible.builtin.get_url:
+        url: https://releases.hashicorp.com/terraform/1.17.0/terraform_1.17.0_linux_amd64.zip
+        dest: /var/cache/terraform-1.17.0.zip
+        checksum: sha256:c168cab7c637a8769fdb90089ddd19de701bc6ff8aca64dc2e2185fe46f59f67
+        mode: '0644'
+
+    - name: Install the pinned Terraform executable
+      ansible.builtin.unarchive:
+        src: /var/cache/terraform-1.17.0.zip
+        dest: "{{ runner_root }}/bin"
+        include: [terraform]
+        remote_src: true
+      when: not ansible_check_mode
+
+    - name: Generate dedicated keys on the worker without exporting private material
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, '', -C, "nash-runner-{{ item }}", -f, "/etc/nash-runner/{{ item }}"]
+        creates: "/etc/nash-runner/{{ item }}"
+      loop: [librespeed, show_dashboard]
+
+    - name: Install private target policy and SSH pins
+      ansible.builtin.copy:
+        src: "{{ runner_inputs }}/{{ item }}"
+        dest: "{{ runner_root }}/{{ item }}"
+        owner: root
+        group: nash-runner
+        mode: '0640'
+      loop: [runner.json, known_hosts, ca.pem]
+      no_log: true
+      notify: Restart runner
+
+    - name: Install only approved Terraform inputs
+      ansible.builtin.copy:
+        src: "../terraform/proxmox/{{ item }}"
+        dest: "{{ runner_root }}/terraform/proxmox/{{ item | basename }}"
+        mode: '0644'
+      loop: [main.tf, .terraform.lock.hcl, runner/guest.tf]
+      notify: Restart runner
+
+    - name: Install approved application playbooks
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ runner_root }}/proxmox/"
+        mode: '0644'
+      loop: [librespeed-guests.yml, show-dashboard-guests.yml]
+      notify: Restart runner
+
+    - name: Install approved application files
+      ansible.builtin.copy:
+        src: "{{ item }}/"
+        dest: "{{ runner_root }}/proxmox/{{ item }}/"
+        mode: '0644'
+        directory_mode: '0755'
+      loop: [roles/librespeed, files/show-dashboard]
+      notify: Restart runner
+
+    - name: Install the worker
+      ansible.builtin.copy:
+        src: ../console/runner.py
+        dest: "{{ runner_root }}/runner.py"
+        mode: '0644'
+      notify: Restart runner
+
+    - name: Install worker unit
+      ansible.builtin.template:
+        src: nash-runner.service.j2
+        dest: /etc/systemd/system/nash-runner.service
+        mode: '0644'
+      notify: Restart runner
+
+    - name: Apply worker changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable background execution
+      ansible.builtin.systemd_service:
+        name: nash-runner
+        state: started
+        enabled: true
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart runner
+      ansible.builtin.systemd_service:
+        name: nash-runner
+        daemon_reload: true
+        state: restarted
+      when: not ansible_check_mode

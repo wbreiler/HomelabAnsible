@@ -119,6 +119,7 @@
   notify: Reload LibreSpeed nginx
 
 - name: Enable LibreSpeed services
+  tags: [services]
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     enabled: true

@@ -803,3 +803,6 @@ update procedure in the same guide.
 Use `nash-cloud-guests.yml` on the dedicated Terraform inventory only.
 Follow the [console guide](../console/README.md) and [verified TLS proxy setup](docs/local-services.md#nash-cloud).
 Keep credentials private and power tests mocked. Preserve direct PVE management access.
+Use nash-runner.yml only with that same inventory. Keep the web and runner
+credentials separate. Preserve identity checks with every approved application tag.
+Deploy packaged application changes to the worker only when idle. Test with checks and discard.

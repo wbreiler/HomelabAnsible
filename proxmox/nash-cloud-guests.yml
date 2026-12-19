@@ -88,6 +88,11 @@
         mode: '0644'
       notify: Restart Nash Cloud
 
+    - name: Create the local automation socket group
+      ansible.builtin.group:
+        name: nash-rpc
+        system: true
+
     - name: Install Nash Cloud service
       ansible.builtin.template:
         src: nash-cloud.service.j2

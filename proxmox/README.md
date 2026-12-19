@@ -1529,3 +1529,7 @@ inference. The service journal is available with
 The [Cloudscape console](../console/README.md) uses a dedicated LXC, Pocket ID,
 guest-scoped PVE power controls and audit-only PBS inventory. See the
 [private TLS route](docs/local-services.md#nash-cloud).
+
+Use [the worker setup](../console/README.md#install-the-worker) for nash-runner.yml.
+LibreSpeed and Show Dashboard support the services tag to enable and start their services.
+Full configuration can restart services. Keep both playbooks scoped to their own verified guest.

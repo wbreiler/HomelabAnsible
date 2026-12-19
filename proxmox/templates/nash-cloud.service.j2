@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+SupplementaryGroups=nash-rpc
 WorkingDirectory=/opt/nash-cloud
 LoadCredential=cloud.json:/etc/nash-cloud/cloud.json
 LoadCredential=tls.key:/etc/nash-cloud/tls.key
