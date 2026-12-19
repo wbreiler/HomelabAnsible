@@ -134,3 +134,7 @@ Preserve the installation-origin `node_name`, UUID, and retired PXE entry.
 For a cache pinned to local SSD storage, preserve its strict single-node HA
 rule and disabled automatic rebalancing. Register a new HA resource as
 `ignored` until its rule exists, then activate it with a separate reviewed plan.
+
+For offline agent preparation follow [HCP agent staging](README.md#hcp-agent-staging).
+Use a separate TF_DATA_DIR and no backend. Never upload the checkout, alter
+workspace execution or bypass installer replacement checks during validation.

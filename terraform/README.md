@@ -947,3 +947,47 @@ The example uses the existing two-core, 2 GiB, 8 GiB defaults. For multi-gigabit
 four cores provide additional capacity for concurrent PHP test streams.
 The guest has no configured network rate limit. See the LibreSpeed section in
 `proxmox/README.md` for measurement limits and application settings.
+
+## HCP agent staging
+
+Keep workspace execution Local and preserve HCP state. This preparation does
+not register an agent, upload configuration, plan or apply. See the
+[isolated agent service](../proxmox/README.md#staged-hcp-plan-agent).
+
+1. From terraform/proxmox/ run `python3 scripts/stage_agent.py`. Review the
+   file list and source changes locally. Treat filenames and digests as private.
+2. Run `python3 scripts/stage_agent.py --reviewed DIGEST` using the output digest.
+   The command refuses changed inputs and creates a fresh private directory under
+   artifacts/agent-stage/. Set STAGE to its printed absolute path.
+3. Validate without loading the workspace. Use the pinned executable and a
+   populated provider cache from this checkout.
+
+```sh
+export TF_DATA_DIR="$STAGE/tf-data"
+"$TF_BIN" -chdir="$STAGE/config" init -backend=false -lockfile=readonly -input=false -plugin-dir="$PWD/.terraform/providers"
+"$TF_BIN" -chdir="$STAGE/config" validate
+unset TF_DATA_DIR
+```
+
+The candidate config/ contains the root Terraform sources, automatic variable
+files, lockfile, installer scripts, Debian preseed and referenced SSH public keys.
+It omits cloud.local.tf, .env, CLI credentials, inventories, state, plans, the
+dashboard module, caches and media. The sibling sha256.json records the file
+hashes. Basic string checks cannot prove the absence of secrets. Review private
+values before any transfer. Never upload the checkout or artifacts directory.
+
+**Blockers before cutover**
+
+- Keep prevent_destroy intact. Reconcile placement conflicts and stale identities
+  separately. Validate alone cannot demonstrate a safe plan.
+- Public key path rewrites change pxe_server and installation specifications.
+  The absolute output_iso depends on the execution directory. These values feed
+  triggers_replace in pxe.tf and iso-install.tf. Review the effect on pxe_library,
+  pxe_media, install_media and installation_ready before any apply. Never re-arm
+  a retained installer as a side effect of changing controllers.
+- Supply dedicated PVE credentials, trusted CA and any required workspace secrets
+  through a protected channel. Public keys alone cannot run SSH provisioners.
+  A pool token does not submit runs. Keep submission identity separate.
+- Obtain explicit approval before changing the workspace. Keep auto-apply off.
+  Use a speculative plan first. Return execution to Local if migration fails,
+  after confirming that no runs are active. Never migrate state to the guest.
