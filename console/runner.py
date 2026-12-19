@@ -20,7 +20,8 @@ ROOT = Path("/opt/nash-runner")
 STATE = Path("/var/lib/nash-runner")
 SOCKET = Path("/run/nash-runner/control")
 HISTORY = STATE / "jobs.json"
-PLAY = {"librespeed": "librespeed-guests.yml", "show_dashboard": "show-dashboard-guests.yml"}
+PLAY = {k: k.replace("_", "-") + "-guests.yml"
+        for k in ("librespeed", "show_dashboard", "spot_dashboard", "shlink")}
 lock = threading.RLock()
 jobs = []
 catalog = {}
@@ -203,6 +204,8 @@ def ansible(job, apply):
     inventory.write_text(json.dumps({key + "_guests": {"hosts": {target["name"]: variables}}}))
     command = ["timeout", "1200", "ansible-playbook", "-i", inventory, PLAY[key],
                "--limit", target["name"], "--tags", spec["tag"]]
+    if key in ("shlink", "spot_dashboard"):
+        command.extend(["--extra-vars", "@" + str(creds / (key + ".json"))])
     if not apply:
         command.append("--check")
     env = dict(os.environ, ANSIBLE_SSH_ARGS=" ".join(args + ["-o", "ControlPath=" + path]),

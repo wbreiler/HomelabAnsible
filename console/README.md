@@ -27,7 +27,7 @@ Replication and HA pages show policy. Check completed tasks before relying on re
 1. Choose **Terraform** to preview a new unprivileged Debian LXC or a VM with a Debian installer.
    Supply an Ed25519 public key for LXC root access. Complete VM setup through the direct node
    console using the displayed address and gateway. No new power ACL is granted to the console.
-2. Choose **Ansible** for LibreSpeed or Show Dashboard. Select the full application or
+2. Choose **Ansible** for LibreSpeed, Show Dashboard, Spot Dashboard or Shlink. Select the full application or
    just service enablement/start. Check mode estimates changes and may report downloads.
 3. Review the latest job and choose Apply or Discard within 15 minutes. Apply runs the saved
    Terraform plan or repeats the Ansible selection against current state. Services can restart.
@@ -64,9 +64,8 @@ before retrying. Use `console/nash --json list` for scripts and Codex.
 ### Shared workflows
 
 Nash Cloud keeps one queue, history and approval process. The owner of each
-resource keeps its state. The runner handles dashboard guests, LibreSpeed and
-Show Dashboard. The Mac handles the HCP workspace, private application profiles
-and new guest profiles. Keep HCP credentials, plans and private inputs on that Mac.
+resource keeps its state. The runner handles dashboard guests and all four packaged
+applications. The Mac handles the HCP workspace and new HCP guest profiles. Keep HCP credentials, plans and private inputs on that Mac.
 
 1. Run `console/nash publish` on the controller after adding a profile. This sends workflow names
    and tool types to the worker. The web selector lists these alongside runner jobs.
@@ -111,6 +110,36 @@ without --nash bypass the queue. No global shell configuration or login agent is
 Run `python3 console/test_cli.py`, `python3 console/test_controller.py` and
 `python3 console/test_runner.py` for offline policy and handoff checks.
 
+### HCP agent assessment
+
+Keep HCP state in the current workspace. Changing execution mode requires explicit approval.
+The December 19 assessment found local execution, no agent pool, no VCS connection and no
+workspace variables. Agent support was enabled. Team access was disabled.
+
+A [scoped agent pool](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools)
+can supply execution capacity. The dashboard still needs an authorized
+[run submission path](https://developer.hashicorp.com/terraform/cloud-docs/run/api).
+An agent pool token registers an agent. Keep personal credentials off the agent.
+The [API token permissions](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens)
+exclude organization tokens from run submission and configuration creation.
+
+Before proposing a switch, verify these prerequisites.
+
+1. Establish a dedicated identity that can submit, read and confirm runs for only this workspace.
+   Keep automatic apply off. Restrict the pool to this workspace.
+2. Build an isolated, allowlisted configuration directory. The controller root contains private
+   .env files, retained plans, state snapshots, media and deployment artifacts. Never upload that root.
+   Check the staged files for secrets. Replace controller-specific public key paths in ISO and PXE inputs.
+3. Give the agent its own credentials, pinned CA and constrained access. The existing dashboard token
+   covers new slots only. PXE and ISO helpers also need Python, SSH, rsync, xorriso and media space.
+   The shared console guest had only 2 GiB RAM at assessment. Follow the
+   [agent requirements](https://developer.hashicorp.com/terraform/cloud-docs/agents/requirements)
+   and provision capacity separately for media builds.
+4. Preserve prevent_destroy and reconcile node placement before permitting any apply.
+   Verify a speculative plan first. Keep the existing controller available for rollback.
+   The deployment helper also runs local PVE checks and configuration steps outside Terraform.
+   Agent execution alone does not relocate those steps.
+
 ### Install the worker
 
 Use the dedicated guest inventory from Deploy. Place protected runner.json and known_hosts
@@ -124,7 +153,15 @@ Create a dedicated privilege-separated PVE token. Grant the user and token PVEAu
 PVEDatastoreUser on the destination datastore, PVESDNUser on the bridge VLAN and TerraformGuest
 only on each reserved VMID. Deliver the full token ID, equals sign and secret over a protected
 channel to root-only /etc/nash-runner/provision on the guest. Never copy personal keys or HCP logins.
-Pin both target SSH host keys by address from a trusted management channel.
+Pin all target SSH host keys by address from a trusted management channel.
+
+Add spot_dashboard and shlink to targets. Supply the existing private Spot and Shlink
+variable files in their deployment directories. The playbook selects the application
+settings and encrypts them on the runner with systemd-creds. The unit decrypts them at
+startup. The host key lives on the same system. Protect the guest disk and its backups.
+The worker leaves the Spot environment file on the existing application guest.
+Restore that file separately before using the worker on a replacement guest.
+Do not copy collector tokens, Mac SSH keys or Terraform credentials to the worker.
 
 From proxmox/ run the following before the web playbook and after updating packaged plays.
 
@@ -134,6 +171,9 @@ ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.y
 
 Authorize each generated /etc/nash-runner/TARGET.pub only on that target's root account with
 `from="RUNNER_IP",restrict`. These keys have root command access on their assigned guest.
+After adding the applications, run `console/nash publish` on the Mac to refresh the
+controller catalog. Run `console/nash check spot_dashboard` and `console/nash check shlink`
+one at a time and discard each review. Both runs must enter checking without a Mac watcher.
 The worker pins the host key, checks hostname and passes only fixed playbooks, tags and inventory.
 The web user has group access to the RPC socket. Only the worker loads provisioning credentials.
 

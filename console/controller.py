@@ -18,10 +18,6 @@ import deploy_guest as guests
 
 def workflows():
     result = {"hcp-proxmox": ("terraform", None)}
-    for name in ("spot-dashboard", "shlink"):
-        profile = TF / (name + ".profile.json")
-        if profile.exists():
-            result[name] = ("ansible", profile)
     for profile in sorted(TF.glob("*.profile.json")):
         name = profile.name.removesuffix(".profile.json")
         if not re.fullmatch("[a-z][a-z0-9_-]{1,45}", name):
@@ -117,29 +113,20 @@ def hcp(directory, apply):
         return "review", lines
 
 
-def profile_job(profile, tool, directory, apply):
+def profile_job(profile, directory, apply):
     raw = json.loads(profile.read_text())
     for key in ("app_vars_file", "ssh_public_key_file"):
         if key in raw:
             raw[key] = str(TF / Path(raw[key]).expanduser())
     p = guests.validate(raw)
     app = p["app"]
-    play, group = guests.APPS[app]
+    play, _ = guests.APPS[app]
     target = p["name"]
-    inv = TF / "artifacts/deploy" / target / "inventory.yml"
     inputs = [profile, TF / "scripts/deploy_guest.py", PVE / play, PVE / "ansible.cfg",
               *(PVE / "roles" / app).rglob("*"), *(PVE / "files" / app.replace("_", "-")).rglob("*")]
-    extra = []
     if p.get("app_vars_file"):
         inputs.append(Path(p["app_vars_file"]))
-        extra = ["-e", "@" + p["app_vars_file"]]
-    if tool == "ansible":
-        inputs.append(inv)
-        hosts = json.loads(inv.read_text())["all"]["children"][group]["hosts"]
-        if len(hosts) != 1 or next(iter(hosts.values()))["terraform_guest_name"] != target:
-            raise ValueError("Inventory mismatch")
-    else:
-        inputs.extend(TF.glob("*.tf*"))
+    inputs.extend(TF.glob("*.tf*"))
     seal = directory / "digest"
     inputs.append(Path(p["ssh_public_key_file"]))
     signature = digest(inputs)
@@ -148,25 +135,13 @@ def profile_job(profile, tool, directory, apply):
             raise ValueError("Inputs changed")
         seal.unlink()
     lines = [play + " · " + target]
-    if tool == "ansible":
-        guests.socket_directory(inv.parent)
-        args = ["ansible-playbook", "-i", str(inv), play, "--limit", next(iter(hosts)), *extra]
-        env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_STDOUT_CALLBACK="default",
-                   ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=12h -o ServerAliveInterval=30 -o ServerAliveCountMax=4")
-        run(args + ([] if apply else ["--check"]), PVE, directory, "ansible", env)
-        recap = re.findall(r"ok=(\d+)\s+changed=(\d+)\s+unreachable=(\d+)\s+failed=(\d+)",
-                           (directory / "ansible.log").read_text())
-        if len(recap) != 1 or recap[0][0] == "0" or recap[0][2:] != ("0", "0"):
-            raise ValueError("Missing recap")
-        lines.append("ok=%s changed=%s unreachable=%s failed=%s" % recap[0])
-    else:
-        if "vm_id" not in p:
-            raise ValueError("Controller profiles require explicit VMID")
-        args = [sys.executable, "scripts/deploy_guest.py", str(profile)]
-        run(args + ([] if apply else ["--plan-only"]), TF, directory, "deploy")
-        lines.extend([f'{p["kind"]} {p["vm_id"]} · {p["node_name"]} · {p["ipv4_address"]}',
-                      f'{p["cores"]} cores · {p["memory_mb"]} MiB · {p["disk_gb"]} GiB',
-                      "Guest helper rechecks its creation guard before provisioning and configuration"])
+    if "vm_id" not in p:
+        raise ValueError("Controller profiles require explicit VMID")
+    args = [sys.executable, "scripts/deploy_guest.py", str(profile)]
+    run(args + ([] if apply else ["--plan-only"]), TF, directory, "deploy")
+    lines.extend([f'{p["kind"]} {p["vm_id"]} · {p["node_name"]} · {p["ipv4_address"]}',
+                  f'{p["cores"]} cores · {p["memory_mb"]} MiB · {p["disk_gb"]} GiB',
+                  "Guest helper rechecks its creation guard before provisioning and configuration"])
     if not apply:
         seal.write_text(signature)
     return ("completed" if apply else "review"), lines
@@ -192,7 +167,7 @@ def work(request, data):
     if claimed["spec"] != j["spec"] or claimed["id"] != j["id"]:
         raise ValueError("Controller claim changed")
     try:
-        status, events = hcp(directory, apply) if path is None else profile_job(path, tool, directory, apply)
+        status, events = hcp(directory, apply) if path is None else profile_job(path, directory, apply)
     except Exception as exc:
         status, events = "failed", ["Controller stopped · " + type(exc).__name__, "Inspect protected Mac logs for job " + j["id"]]
     request(action="report", id=j["id"], status=status, events=events)

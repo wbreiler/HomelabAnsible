@@ -18,3 +18,7 @@ Use `console/nash deploy PROFILE` for a new controller profile. Process a specif
 queued phase with `console/nash work JOB_ID` after checking its ID, status and scope.
 Preserve HCP state ownership and all destructive plan guards. Run test_controller.py.
 Never import those resources into runner state. Run test_cli.py after CLI changes.
+
+Use the runner for Shlink, Spot Dashboard, LibreSpeed and Show Dashboard.
+Keep Spot collector tokens on the target. Run previews with the Mac watcher stopped.
+Do not switch HCP execution mode without approval. See the HCP agent assessment in README.md.

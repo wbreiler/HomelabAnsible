@@ -76,7 +76,7 @@ def main():
     for action in ("apply", "discard"):
         commands.add_parser(action).add_argument("id")
     check = commands.add_parser("check", help="Preview an approved Ansible playbook")
-    check.add_argument("target", choices=["librespeed", "show_dashboard"])
+    check.add_argument("target", choices=["librespeed", "show_dashboard", "shlink", "spot_dashboard"])
     check.add_argument("--tag", choices=["all", "services"], default="all")
     plan = commands.add_parser("plan", help="Preview one new Terraform guest")
     plan.add_argument("kind", choices=["vm", "lxc"])
@@ -153,10 +153,15 @@ def main():
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])
         return
     if cmd == "run":
-        tool = request(ssh)["workflows"].get(args.workflow)
-        if not tool:
+        data = rpc()
+        tool = data["workflows"].get(args.workflow)
+        target = args.workflow.replace("-", "_")
+        if target in data["targets"]:
+            job = rpc(action="preview", spec=dict(tool="ansible", target=target, tag="all"))["jobs"][0]
+        elif not tool:
             parser.error("Unknown workflow. Run console/nash list")
-        job = request(ssh, action="preview", spec={"tool": tool, "workflow": args.workflow})["jobs"][0]
+        else:
+            job = rpc(action="preview", spec={"tool": tool, "workflow": args.workflow})["jobs"][0]
     elif cmd == "plan":
         key = ""
         if args.kind == "lxc":

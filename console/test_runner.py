@@ -28,6 +28,17 @@ class Policy(unittest.TestCase):
         with self.assertRaises(r.Refused):
             r.validate(dict(tool="ansible", target="librespeed", tag="--diff"), r.cfg)
 
+    def test_private_apps_use_worker_inventory(self):
+        for target in ("shlink", "spot_dashboard"):
+            spec = dict(tool="ansible", target=target, tag="services")
+            with self.assertRaises(r.Refused):
+                r.validate(spec, r.cfg)
+            r.cfg["targets"][target] = {}
+            r.validate(spec, r.cfg)
+            r.validate(dict(spec, tag="all"), r.cfg)
+            with self.assertRaises(r.Refused):
+                r.validate(dict(spec, extra_vars="/tmp/input"), r.cfg)
+
     def test_create_only(self):
         change = dict(actions=["create"], after={"vm_id": 100})
         resource = dict(mode="managed", address="proxmox_virtual_environment_vm.guest[0]", change=change)
