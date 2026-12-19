@@ -48,7 +48,7 @@ For a preview, use `python3 scripts/deploy_guest.py PROFILE --plan-only`.
 The preview still reads live state and creates protected local artifacts.
 It restores temporary definition edits and does not apply or run Ansible.
 
-- Supported applications are Cobalt, Gatus, Apt-Cacher NG, LibreSpeed, the Spot dashboard, and Shlink. The workflow
+- Supported applications are Cobalt, Gatus, Apt-Cacher NG, LibreSpeed, the Spot dashboard, Nash Cloud, and Shlink. The workflow
   supports Debian LXCs and Debian/Ubuntu PXE VMs with UEFI and Secure Boot.
   The PXE service must exist before library publication or guest deployment.
   Preserve legacy ISO inputs and caches. PXE does not authorize their deletion.

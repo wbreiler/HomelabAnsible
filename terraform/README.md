@@ -235,6 +235,9 @@ Supported applications use their existing Ansible roles:
 | `shlink` | Private URL shortener and web client | `proxmox/shlink-guests.yml` |
 | `qwen_server` | Qwen4 inference over an SSH tunnel | `proxmox/qwen-server-guests.yml` |
 
+For Nash Cloud, use `app: nash_cloud` with the dedicated Debian LXC named `nash-cloud`.
+Prepare the [console build and private inputs](../console/README.md#deploy) before application handoff.
+
 For Shlink, see the [private HTTPS and API key procedure](../proxmox/docs/shlink.md).
 
 Use `guest-apt-cache.profile.json.example` for a cache LXC. For a cache VM,

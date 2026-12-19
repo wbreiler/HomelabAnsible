@@ -24,6 +24,7 @@ APPS = {
     "librespeed": ("librespeed-guests.yml", "librespeed_guests"),
     "apt_cacher_ng": ("apt-cacher-ng-guests.yml", "apt_cacher_ng_guests"),
     "spot_dashboard": ("spot-dashboard-guests.yml", "spot_dashboard_guests"),
+    "nash_cloud": ("nash-cloud-guests.yml", "nash_cloud_guests"),
     "show_dashboard": ("show-dashboard-guests.yml", "show_dashboard_guests"),
     "shlink": ("shlink-guests.yml", "shlink_guests"),
     "qwen_server": ("qwen-server-guests.yml", "qwen_server_guests"),

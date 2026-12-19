@@ -90,6 +90,14 @@ class WorkflowTests(unittest.TestCase):
             variables.write_text(json.dumps({'apt_cacher_ng_port':3143}))
             with self.assertRaises(ValueError): deploy.validate(dict(p,app='gatus'))
 
+    def test_nash_cloud_targets_only_its_dedicated_guest(self):
+        p=deploy.validate(dict(example(),app='nash_cloud',name='nash-cloud'))
+        with tempfile.TemporaryDirectory() as d:
+            groups=deploy.inventory(p,Path(d))['all']['children']
+        self.assertEqual(set(groups),{'nash_cloud_guests'})
+        self.assertEqual(set(groups['nash_cloud_guests']['hosts']),{'nash_cloud'})
+        self.assertTrue((MODULE.parents[1]/'proxmox'/deploy.APPS['nash_cloud'][0]).is_file())
+
     def test_cache_inventory_contains_only_the_selected_app_group(self):
         p=dict(example('vm'),app='apt_cacher_ng',vm_id=132)
         with tempfile.TemporaryDirectory() as d:
