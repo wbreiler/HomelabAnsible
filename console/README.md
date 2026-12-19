@@ -113,8 +113,11 @@ Run `python3 console/test_cli.py`, `python3 console/test_controller.py` and
 ### HCP agent assessment
 
 Keep HCP state in the current workspace. Changing execution mode requires explicit approval.
-The December 19 assessment found local execution, no agent pool, no VCS connection and no
-workspace variables. Agent support was enabled. Team access was disabled.
+On December 19 the isolated agent registered and was stopped. The pool had no workspace
+grant. The controller and [staged configuration](../terraform/README.md#hcp-agent-staging)
+both planned zero changes after reconciliation. The staged plan used a private state
+copy on the Mac. Agent execution and dashboard submission still need verification.
+Team access was disabled at assessment.
 
 A [scoped agent pool](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools)
 can supply execution capacity. The dashboard still needs an authorized
