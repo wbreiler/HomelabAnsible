@@ -1,5 +1,6 @@
 ---
 - name: Validate the Shlink guest, release pins, and private ingress
+  tags: [always]
   ansible.builtin.assert:
     that:
       - ansible_facts.distribution == 'Debian'
@@ -40,6 +41,7 @@
     shell: /usr/sbin/nologin
 
 - name: Enable PostgreSQL
+  tags: [services]
   ansible.builtin.systemd_service:
     name: postgresql
     enabled: true
@@ -161,6 +163,7 @@
   notify: Reload Shlink nginx
 
 - name: Enable the Shlink web services
+  tags: [services]
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     enabled: true

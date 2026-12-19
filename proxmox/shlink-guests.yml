@@ -11,9 +11,11 @@
         sleep: 5
 
     - name: Gather guest facts after SSH is ready
+      tags: [always]
       ansible.builtin.setup:
 
     - name: Verify the Terraform guest identity before application changes
+      tags: [always]
       ansible.builtin.assert:
         that:
           - ansible_facts.hostname == terraform_guest_name

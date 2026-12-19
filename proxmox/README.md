@@ -1531,5 +1531,7 @@ guest-scoped PVE power controls and audit-only PBS inventory. See the
 [private TLS route](docs/local-services.md#nash-cloud).
 
 Use [the worker setup](../console/README.md#install-the-worker) for nash-runner.yml.
-LibreSpeed and Show Dashboard support the services tag to enable and start their services.
-Full configuration can restart services. Keep both playbooks scoped to their own verified guest.
+LibreSpeed, Show Dashboard, Shlink and Spot Dashboard support the services tag.
+The runner uses host-encrypted settings and separate SSH keys for Shlink and Spot.
+Use the existing root-only collector environment on the Spot guest.
+Full configuration can restart services. Keep each playbook scoped to its verified guest.

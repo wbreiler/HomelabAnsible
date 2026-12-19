@@ -806,3 +806,6 @@ Keep credentials private and power tests mocked. Preserve direct PVE management 
 Use nash-runner.yml only with that same inventory. Keep the web and runner
 credentials separate. Preserve identity checks with every approved application tag.
 Deploy packaged application changes to the worker only when idle. Test with checks and discard.
+Keep Shlink and Spot settings in encrypted systemd credentials on the runner.
+Never overwrite the guest-owned Spot environment when the preserve flag is set.
+Keep its existence and permissions check active for service-only runs.

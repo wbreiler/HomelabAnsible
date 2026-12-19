@@ -69,6 +69,73 @@
         creates: "/etc/nash-runner/{{ item }}"
       loop: [librespeed, show_dashboard]
 
+    - name: Create encrypted application keys in volatile storage
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, pathlib, subprocess, sys, tempfile
+            os.umask(0o077)
+            name = sys.argv[1]
+            dst = pathlib.Path('/etc/nash-runner') / name
+            with tempfile.TemporaryDirectory(dir='/run') as folder:
+                key = pathlib.Path(folder) / 'key'
+                subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'nash-runner-' + name, '-f', key], check=True)
+                subprocess.run(['systemd-creds', 'encrypt', '--with-key=host', '--name=' + name, key, dst.with_suffix('.cred')], check=True)
+                dst.with_suffix('.pub').write_bytes(key.with_suffix('.pub').read_bytes())
+          - "{{ item }}"
+        creates: "/etc/nash-runner/{{ item }}.cred"
+      loop: [shlink, spot_dashboard]
+      notify: Restart runner
+
+    - name: Seal application settings with the runner host key
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, os, pathlib, subprocess, sys
+            os.umask(0o077)
+            name = sys.argv[1]
+            path = pathlib.Path('/etc/nash-runner') / (name + '.cred')
+            cmd = ['systemd-creds']
+            data = json.load(sys.stdin)
+            if path.exists() and json.loads(subprocess.check_output(
+                    cmd + ['decrypt', '--name=' + name, str(path), '-'])) == data:
+                sys.exit(0)
+            if sys.argv[2] == 'False':
+                encrypted = subprocess.check_output(cmd + ['encrypt', '--with-key=host', '--name=' + name, '-', '-'],
+                                                    input=json.dumps(data).encode())
+                tmp = path.with_suffix('.new')
+                tmp.write_bytes(encrypted)
+                tmp.replace(path)
+            print('changed')
+          - "{{ item.name }}"
+          - "{{ ansible_check_mode | string }}"
+        stdin: "{{ item.settings | to_json }}"
+      vars:
+        spot: "{{ lookup('file', runner_inputs + '/../../spot-dashboard-nash/spot-app.json') | from_json }}"
+        shlink_inputs: "{{ lookup('file', runner_inputs + '/../../shlink-nash/app-vars.json') | from_json }}"
+      loop:
+        - name: spot_dashboard.json
+          settings:
+            spot_dashboard_preserve_environment: true
+            spot_dashboard_demo: "{{ spot.spot_dashboard_demo }}"
+            spot_dashboard_ca_bundle: "{{ spot.spot_dashboard_ca_bundle }}"
+            spot_dashboard_nas_ssh: "{{ spot.spot_dashboard_nas_ssh }}"
+            spot_dashboard_pbs_host_entry: "{{ spot.spot_dashboard_pbs_host_entry }}"
+        - name: shlink.json
+          settings:
+            shlink_domain: "{{ shlink_inputs.shlink_domain }}"
+            shlink_web_domain: "{{ shlink_inputs.shlink_web_domain }}"
+            shlink_proxy_address: "{{ shlink_inputs.shlink_proxy_address }}"
+      no_log: true
+      check_mode: false
+      register: nash_seal
+      changed_when: nash_seal.stdout == 'changed'
+      notify: Restart runner
+
     - name: Install private target policy and SSH pins
       ansible.builtin.copy:
         src: "{{ runner_inputs }}/{{ item }}"
@@ -93,7 +160,7 @@
         src: "{{ item }}"
         dest: "{{ runner_root }}/proxmox/"
         mode: '0644'
-      loop: [librespeed-guests.yml, show-dashboard-guests.yml]
+      loop: [librespeed-guests.yml, show-dashboard-guests.yml, spot-dashboard-guests.yml, shlink-guests.yml]
       notify: Restart runner
 
     - name: Install approved application files
@@ -102,7 +169,21 @@
         dest: "{{ runner_root }}/proxmox/{{ item }}/"
         mode: '0644'
         directory_mode: '0755'
-      loop: [roles/librespeed, files/show-dashboard]
+      loop: [roles/librespeed, files/show-dashboard, roles/shlink]
+      notify: Restart runner
+
+    - name: Create Spot application source directory
+      ansible.builtin.file:
+        path: "{{ runner_root }}/proxmox/files/spot-dashboard"
+        state: directory
+        mode: '0755'
+
+    - name: Install only the Spot application sources
+      ansible.builtin.copy:
+        src: "files/spot-dashboard/{{ item }}"
+        dest: "{{ runner_root }}/proxmox/files/spot-dashboard/{{ item }}"
+        mode: '0644'
+      loop: [index.html, server.py]
       notify: Restart runner
 
     - name: Install the worker

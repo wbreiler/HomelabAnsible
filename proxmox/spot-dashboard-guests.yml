@@ -15,15 +15,29 @@
         connect_timeout: 10
 
     - name: Gather guest facts
+      tags: [always]
       ansible.builtin.setup:
 
+    - name: Verify the guest-owned collector environment before preserving it
+      ansible.builtin.stat:
+        path: /etc/spot-dashboard.env
+        get_checksum: false
+      register: spot_dashboard_env
+      when: spot_dashboard_preserve_environment | default(false) | bool
+      tags: [always]
+
     - name: Verify the guest and its dashboard configuration
+      tags: [always]
       ansible.builtin.assert:
         that:
           - terraform_guest_name is defined
           - ansible_facts.hostname == terraform_guest_name
           - ansible_facts.os_family == 'Debian'
-          - spot_dashboard_demo | bool or spot_dashboard_environment | length > 0
+          - >-
+            (spot_dashboard_env.stat.isreg | default(false) and spot_dashboard_env.stat.size > 0 and
+            spot_dashboard_env.stat.uid == 0 and spot_dashboard_env.stat.mode == '0600')
+            if spot_dashboard_preserve_environment | default(false) | bool
+            else (spot_dashboard_demo | bool or spot_dashboard_environment | length > 0)
 
   tasks:
     - name: Install Python and system certificate trust
@@ -123,6 +137,7 @@
       notify: Restart Spot dashboard
 
     - name: Install the private dashboard environment
+      when: not (spot_dashboard_preserve_environment | default(false) | bool)
       ansible.builtin.copy:
         content: "{{ spot_dashboard_environment }}"
         dest: /etc/spot-dashboard.env
@@ -165,6 +180,7 @@
       notify: Restart Spot dashboard
 
     - name: Start the dashboard service at guest boot
+      tags: [services]
       ansible.builtin.systemd_service:
         name: spot-dashboard.service
         daemon_reload: true
