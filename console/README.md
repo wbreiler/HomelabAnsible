@@ -22,7 +22,51 @@ The dashboard uses an in-memory snapshot. Check its timestamp and select **Refre
 IP addresses come from guest configuration. DHCP addresses may appear as DHCP.
 Backup sizes are logical. Backup guest names use current VMID assignments.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
-Automation lists tracked filenames from the last deployment.
+## Automation
+
+1. Choose **Terraform** to preview a new unprivileged Debian LXC or a VM with a Debian installer.
+   Supply an Ed25519 public key for LXC root access. Complete VM setup through the direct node
+   console using the displayed address and gateway. No new power ACL is granted to the console.
+2. Choose **Ansible** for LibreSpeed or Show Dashboard. Select the full application or
+   just service enablement/start. Check mode estimates changes and may report downloads.
+3. Review the latest job and choose Apply or Discard within 15 minutes. Apply runs the saved
+   Terraform plan or repeats the Ansible selection against current state. Services can restart.
+4. Return to either page to check progress after closing the tab. One job runs at a time.
+   The last 30 jobs retain up to 60 filtered events each. Catalog filenames below are reference only.
+
+### Install the worker
+
+Use the dedicated guest inventory from Deploy. Place protected runner.json and known_hosts
+beside ca.pem in the private directory. Populate runner.json with endpoint (PVE HTTPS base URL
+ending in /), node, bridge, vlan, gateway, dns (array), storage, lxc (template ID), vm (ISO ID),
+slots (string VMID to reserved CIDR), and targets keyed by librespeed and show_dashboard
+(each with id, name and address). Check cluster, HCP, retained installations, local definitions,
+DHCP and static assignments before allocating slots. Keep this file on the provisioning controller.
+
+Create a dedicated privilege-separated PVE token. Grant the user and token PVEAuditor at root,
+PVEDatastoreUser on the destination datastore, PVESDNUser on the bridge VLAN and TerraformGuest
+only on each reserved VMID. Deliver the full token ID, equals sign and secret over a protected
+channel to root-only /etc/nash-runner/provision on the guest. Never copy personal keys or HCP logins.
+Pin both target SSH host keys by address from a trusted management channel.
+
+From proxmox/ run the following before the web playbook and after updating packaged plays.
+
+```sh
+ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.yml nash-runner.yml
+```
+
+Authorize each generated /etc/nash-runner/TARGET.pub only on that target's root account with
+`from="RUNNER_IP",restrict`. These keys have root command access on their assigned guest.
+The worker pins the host key, checks hostname and passes only fixed playbooks, tags and inventory.
+The web user has group access to the RPC socket. Only the worker loads provisioning credentials.
+
+Keep /var/lib/nash-runner private and backed up. Each VMID has its own locked local Terraform
+state. An apply attempt claims its slot even on failure. Inspect live PVE and local state before
+manual recovery. Never erase a claim to retry a partial create. A service restart invalidates
+open reviews and interrupts work. Check for active jobs before deployment. To retire the worker,
+stop and disable nash-runner, revoke both target keys and PVE token/ACLs and retain state.
+Verify with python3 test_runner.py from console/, check both preview types and discard each.
+Do not run a live apply as a smoke test.
 
 ## Deploy
 

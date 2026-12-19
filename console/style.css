@@ -267,3 +267,13 @@ meter::-webkit-meter-optimum-value {
 .signout:hover {
   text-decoration: underline;
 }
+
+.job-output {
+  background: #101f30;
+  color: #e1f3ff;
+  padding: 1rem;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 ui-monospace, monospace;
+}

@@ -1,0 +1,254 @@
+"""Single-owner, serialized Nash Cloud jobs. Only the local web group can submit."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socketserver
+import subprocess
+import threading
+import time
+import uuid
+
+import requests
+
+ROOT = Path("/opt/nash-runner")
+STATE = Path("/var/lib/nash-runner")
+SOCKET = Path("/run/nash-runner/control")
+HISTORY = STATE / "jobs.json"
+PLAY = {"librespeed": "librespeed-guests.yml", "show_dashboard": "show-dashboard-guests.yml"}
+lock = threading.RLock()
+jobs = []
+
+
+class Refused(Exception):
+    pass
+
+
+def require(condition, reason="Invalid automation request"):
+    if not condition:
+        raise Refused(reason)
+
+
+def save():
+    tmp = HISTORY.with_suffix(".tmp")
+    tmp.write_text(json.dumps(jobs))
+    tmp.replace(HISTORY)
+
+
+def event(job, line, status=None):
+    with lock:
+        job["events"] = job["events"][-59:] + [line[:140]]
+        job["updated"] = int(time.time())
+        if status:
+            job["status"] = status
+            if status in ("discarded", "expired", "interrupted") and "digest" in job:
+                (STATE / job["spec"]["slot"] / "terraform/proxmox/saved.tfplan").unlink(missing_ok=True)
+        save()
+
+
+def validate(spec, cfg):
+    require(isinstance(spec, dict))
+    if spec.get("tool") == "ansible":
+        require(set(spec) == {"tool", "target", "tag"} and spec["target"] in PLAY
+                and spec["target"] in cfg["targets"] and spec["tag"] in ("services", "all"))
+        return
+    require(set(spec) == {"tool", "kind", "slot", "name", "cores", "memory", "disk", "key"})
+    require(spec["tool"] == "terraform" and spec["kind"] in ("vm", "lxc")
+            and spec["slot"] in cfg["slots"]
+            and re.fullmatch("nc-[a-z][a-z0-9-]{0,36}[a-z0-9]", spec["name"]),
+            "Use an available slot and a name like nc-web01")
+    require(all(type(spec[k]) is int for k in ("cores", "memory", "disk"))
+            and 1 <= spec["cores"] <= 4 and spec["memory"] in (2048, 4096, 8192)
+            and (24 if spec["kind"] == "vm" else 8) <= spec["disk"] <= 64,
+            "Choose 1–4 cores, 2/4/8 GiB RAM and up to 64 GiB disk (VM minimum 24, LXC 8)")
+    if spec["kind"] == "vm":
+        require(spec["key"] == "")
+    else:
+        match = re.fullmatch(r"ssh-ed25519 ([A-Za-z0-9+/]{68})(?: [^\r\n]*)?", spec["key"])
+        require(match and base64.b64decode(match[1]).startswith(
+            b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"), "Supply an Ed25519 public key")
+        spec["key"] = "ssh-ed25519 " + match[1]
+
+
+def review(plan, spec):
+    address = "proxmox_virtual_environment_" + ("container" if spec["kind"] == "lxc" else "vm") + ".guest[0]"
+    changes = [r for r in plan["resource_changes"] if r["mode"] == "managed"]
+    require(len(changes) == 1 and changes[0]["address"] == address
+            and changes[0]["change"]["actions"] == ["create"]
+            and changes[0]["change"]["after"]["vm_id"] == int(spec["slot"])
+            and not plan.get("resource_drift") and not plan.get("deferred_changes")
+            and plan.get("complete", True) and plan["applyable"],
+            "Blocked a plan outside the single new guest")
+
+
+def terraform(job, apply):
+    spec = job["spec"]
+    slot = spec["slot"]
+    work = STATE / slot / "terraform/proxmox"
+    work.mkdir(parents=True, exist_ok=True)
+    marker = work / "claimed"
+    require(not marker.exists() and not (work / "terraform.tfstate").exists(),
+            "Slot occupied or awaiting manual reconciliation")
+    token = (creds / "provision").read_text().strip()
+    response = requests.get(cfg["endpoint"] + "api2/json/cluster/resources?type=vm",
+                            headers={"Authorization": "PVEAPIToken=" + token},
+                            verify=str(ROOT / "ca.pem"), timeout=10, allow_redirects=False)
+    response.raise_for_status()
+    for guest in response.json()["data"]:
+        require(guest["vmid"] != int(slot) and guest.get("name") != spec["name"],
+                "Guest ID or name already in use")
+    env = dict(os.environ, PROXMOX_VE_API_TOKEN=token, PROXMOX_VE_ENDPOINT=cfg["endpoint"],
+               SSL_CERT_FILE=str(ROOT / "ca.pem"), CHECKPOINT_DISABLE="1", TF_IN_AUTOMATION="1")
+
+    def run(command, *args):
+        event(job, "terraform " + command)
+        result = subprocess.run([ROOT / "bin/terraform", command, *args], cwd=work,
+                                env=env, capture_output=True, timeout=1200)
+        if result.returncode:
+            # Only emit known diagnostic categories. Provider messages may include secrets.
+            for hint in (b"Permission check failed", b"certificate", b"Unsupported argument",
+                         b"Failed to install provider", b"Invalid", b"connection refused"):
+                if hint.lower() in result.stderr.lower():
+                    event(job, hint.decode())
+            raise Refused("Terraform " + command + " failed")
+        return result.stdout
+
+    plan = work / "saved.tfplan"
+    if apply:
+        require(hashlib.sha256(plan.read_bytes()).hexdigest() == job["digest"], "Plan changed")
+        marker.touch(exist_ok=False)
+        run("apply", "-input=false", "-no-color", plan.name)
+        plan.unlink()
+        return
+    for name in ("main.tf", ".terraform.lock.hcl", "guest.tf"):
+        shutil.copyfile(ROOT / "terraform/proxmox" / name, work / name)
+    inputs = {k: cfg[k] for k in ("node", "storage", "bridge", "vlan", "gateway", "dns")}
+    inputs.update({k: spec[k] for k in ("kind", "name", "cores", "memory", "disk", "key")})
+    inputs.update(id=int(slot), address=cfg["slots"][slot], media=cfg[spec["kind"]])
+    (work / "terraform.tfvars.json").write_text(json.dumps({"guest": inputs}))
+    run("init", "-input=false", "-lockfile=readonly", "-no-color")
+    run("plan", "-input=false", "-no-color", "-out=" + plan.name)
+    review(json.loads(run("show", "-json", plan.name)), spec)
+    with lock:
+        job["digest"] = hashlib.sha256(plan.read_bytes()).hexdigest()
+    event(job, "1 to add · 0 to change · 0 to destroy")
+    event(job, f'{inputs["node"]} · {inputs["storage"]} · {inputs["address"]} · VLAN {inputs["vlan"]}')
+    event(job, inputs["media"])
+    if spec["key"]:
+        event(job, "SHA256:" + base64.b64encode(hashlib.sha256(
+            base64.b64decode(spec["key"].split()[1])).digest()).decode().rstrip("="))
+
+
+def ansible(job, apply):
+    spec = job["spec"]
+    key = spec["target"]
+    target = cfg["targets"][key]
+    host = "root@" + target["address"]
+    path = str(STATE / (key + ".sock"))
+    args = ["-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + str(ROOT / "known_hosts"),
+            "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-i", str(creds / key)]
+    def ssh(*opts, check=True):
+        return subprocess.run(["ssh", *args, *opts], check=check, capture_output=True, timeout=20)
+    ssh("-G", host)
+    if ssh("-S", path, "-O", "check", host, check=False).returncode:
+        ssh("-MNf", "-S", path, "-o", "ControlMaster=auto", "-o", "ControlPersist=12h",
+            "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", host)
+    ssh("-S", path, "-o", "IdentityAgent=none", "-o", "PreferredAuthentications=none", host, "true")
+    inventory = STATE / "inventory.yml"
+    variables = dict(ansible_host=target["address"], ansible_user="root",
+                     terraform_guest_name=target["name"], ansible_python_interpreter="/usr/bin/python3")
+    inventory.write_text(json.dumps({key + "_guests": {"hosts": {target["name"]: variables}}}))
+    command = ["timeout", "1200", "ansible-playbook", "-i", inventory, PLAY[key],
+               "--limit", target["name"], "--tags", spec["tag"]]
+    if not apply:
+        command.append("--check")
+    env = dict(os.environ, ANSIBLE_SSH_ARGS=" ".join(args + ["-o", "ControlPath=" + path]),
+               ANSIBLE_NOCOLOR="1", PYTHONUNBUFFERED="1")
+    recap = False
+    with subprocess.Popen(command, cwd=ROOT / "proxmox", env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True) as process:
+        for line in process.stdout:
+            if re.match(r"^(RUNNING HANDLER|TASK) \[[\w :.-]+\]", line):
+                event(job, line.split("]")[0] + "]")
+            elif re.match(r"^(ok|changed|skipping|fatal|failed):", line):
+                event(job, line.split(":")[0])
+            elif line.startswith(target["name"] + " "):
+                counts = dict(re.findall(r"(ok|changed|unreachable|failed)=(\d+)", line))
+                if len(counts) == 4:
+                    event(job, " · ".join(f"{k}={v}" for k, v in counts.items()))
+                    recap = int(counts["ok"]) > 0 and counts["failed"] == counts["unreachable"] == "0"
+        require(process.wait() == 0 and recap, "Ansible did not complete successfully")
+
+
+def execute(job, apply):
+    try:
+        (terraform if job["spec"]["tool"] == "terraform" else ansible)(job, apply)
+        if apply:
+            event(job, "Apply complete", "completed")
+        else:
+            event(job, "Review expires in 15 minutes", "review")
+    except Refused as exc:
+        event(job, str(exc), "failed")
+    except Exception as exc:
+        event(job, "Execution stopped · " + type(exc).__name__, "failed")
+
+
+def dispatch(body):
+    with lock:
+        last = jobs[0] if jobs else None
+        if last and last["status"] == "review" and time.time() - last["updated"] >= 900:
+            event(last, "Approval expired", "expired")
+        if body:
+            require(isinstance(body, dict))
+            action = body.get("action")
+            if action == "preview":
+                require(set(body) == {"action", "spec"})
+                require(not last or last["status"] not in ("review", "checking", "applying"),
+                        "Finish the current job first")
+                validate(body.get("spec"), cfg)
+                last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor="Pocket ID owner",
+                            created=int(time.time()))
+                jobs.insert(0, last)
+                del jobs[30:]
+                event(last, "Preview started", "checking")
+            else:
+                require(action in ("apply", "discard") and set(body) == {"action", "id"}
+                        and last and last["status"] == "review" and last["id"] == body["id"],
+                        "No matching review")
+                if action == "discard":
+                    event(last, "Discarded", "discarded")
+                else:
+                    event(last, "Owner approved", "applying")
+            if action != "discard":
+                threading.Thread(target=execute, args=(last, action == "apply"), daemon=True).start()
+        public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
+        return json.dumps(dict(jobs=public, slots=cfg["slots"], targets=cfg["targets"],
+                               node=cfg["node"], gateway=cfg["gateway"])).encode()
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.connection.settimeout(3)
+        try:
+            result = dispatch(json.loads(self.rfile.readline(4096)))
+        except Refused as exc:
+            result = json.dumps({"error": str(exc)}).encode()
+        except (TypeError, ValueError, KeyError):
+            result = b'{"error":"Invalid request"}'
+        self.wfile.write(result + b"\n")
+
+
+if __name__ == "__main__":
+    cfg = json.loads((ROOT / "runner.json").read_text())
+    creds = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    if HISTORY.exists():
+        jobs = json.loads(HISTORY.read_text())
+        if jobs and jobs[0]["status"] in ("checking", "review", "applying"):
+            event(jobs[0], "Runner restarted. Verify state before retrying.", "interrupted")
+    SOCKET.unlink(missing_ok=True)
+    with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
+        SOCKET.chmod(0o660)
+        server.serve_forever()

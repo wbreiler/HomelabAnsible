@@ -129,3 +129,21 @@ def change():
         return jsonify(error="Could not confirm acceptance. Check Proxmox tasks before retrying."), 502
     app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
     return jsonify(task=task), 202
+
+
+@app.route("/automation", methods=["GET", "POST"])
+def automation():
+    import socket
+    body = request.get_json() if request.method == "POST" else {}
+    if not isinstance(body, dict) or (request.method == "POST" and not body):
+        abort(400)
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(4)
+            client.connect("/run/nash-runner/control")
+            client.sendall(json.dumps(body, ensure_ascii=False).encode() + b"\n")
+            with client.makefile("rb") as stream:
+                result = json.loads(stream.readline(1048576))
+        return jsonify(result), 400 if "error" in result else 200
+    except (OSError, ValueError):
+        return jsonify(error="Automation worker unavailable. Refresh before retrying."), 503

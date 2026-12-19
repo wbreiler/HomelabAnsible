@@ -1,3 +1,4 @@
+import Automation from "./Automation";
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import "@cloudscape-design/global-styles/index.css";
@@ -771,6 +772,7 @@ function App() {
                 <Spinner /> Reading hosts, guest configurations and backups…
               </Box>
             )}
+            {["terraform", "ansible"].includes(id) && <Automation key={"automation-"+id} tool={id} />}
             {rows &&
               (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
