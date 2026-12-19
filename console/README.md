@@ -116,8 +116,11 @@ Keep HCP state in the current workspace. Changing execution mode requires explic
 On December 19 the isolated agent registered and was stopped. The pool had no workspace
 grant. The controller and [staged configuration](../terraform/README.md#hcp-agent-staging)
 both planned zero changes after reconciliation. The staged plan used a private state
-copy on the Mac. Agent execution and dashboard submission still need verification.
-Team access was disabled at assessment.
+copy on the Mac. A later [temporary agent trial](../terraform/README.md#hcp-agent-staging)
+refreshed 117 managed resources with zero changes. The Mac submitted that speculative
+run directly to HCP. The trial restored Local mode and removed its temporary permissions.
+The dashboard still uses the Mac controller for this workspace. Team access was disabled
+at assessment.
 
 A [scoped agent pool](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools)
 can supply execution capacity. The dashboard still needs an authorized

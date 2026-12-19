@@ -21,5 +21,6 @@ Never import those resources into runner state. Run test_cli.py after CLI change
 
 Use the runner for Shlink, Spot Dashboard, LibreSpeed and Show Dashboard.
 Keep Spot collector tokens on the target. Run previews with the Mac watcher stopped.
-A staged local plan does not verify agent execution.
+The one-time agent trial used direct HCP submission from the Mac. Keep the
+controller in place until dashboard submission has its own scoped identity.
 Do not switch HCP execution mode without approval. See the HCP agent assessment in README.md.
