@@ -12,5 +12,9 @@ allowlisted. Never commit credentials, inventory snapshots or generated builds.
 
 For Nash Cloud automation requests from Codex, use `console/nash` from the
 repository root. Check `console/nash --json list` first. Review the exact job
-before an authorized apply. Use the existing HCP workflow for HCP resources.
+before an authorized apply. Use `console/nash terraform plan` for HCP and
+`console/nash ansible-playbook PLAYBOOK --check` for registered applications.
+Use `console/nash deploy PROFILE` for a new controller profile. Process a specific
+queued phase with `console/nash work JOB_ID` after checking its ID, status and scope.
+Preserve HCP state ownership and all destructive plan guards. Run test_controller.py.
 Never import those resources into runner state. Run test_cli.py after CLI changes.

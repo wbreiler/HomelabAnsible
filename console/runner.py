@@ -23,6 +23,9 @@ HISTORY = STATE / "jobs.json"
 PLAY = {"librespeed": "librespeed-guests.yml", "show_dashboard": "show-dashboard-guests.yml"}
 lock = threading.RLock()
 jobs = []
+catalog = {}
+PENDING = ("queued", "approved")
+ACTIVE = ("review", "checking", "applying", *PENDING)
 
 
 class Refused(Exception):
@@ -51,8 +54,43 @@ def event(job, line, status=None):
         save()
 
 
+def controller(action, body, last):
+    """Only the SSH administrator can register fixed workflows and claim work."""
+    global catalog
+    if action == "publish":
+        entries = body["workflows"]
+        require(isinstance(entries, dict) and len(entries) <= 50)
+        for name, tool in entries.items():
+            require(re.fullmatch("[a-z][a-z0-9_-]{1,59}", name) and tool in ("terraform", "ansible"))
+        path = STATE / "workflows.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(entries))
+        tmp.replace(path)
+        catalog = entries
+        return b'{"ok":true}'
+    require(last and last["spec"].get("workflow") and body["id"] == last["id"], "Unknown controller job")
+    if action == "claim":
+        require(last["status"] in PENDING and body["phase"] == last["status"], "Job already claimed")
+        phase = "checking" if last["status"] == "queued" else "applying"
+        event(last, "Controller started " + phase, phase)
+        return json.dumps({"job": last}).encode()
+    status = body["status"]
+    valid = {"checking": ("review", "failed", "completed"), "applying": ("completed", "failed")}
+    require(status in valid.get(last["status"], ()), "Invalid controller transition")
+    lines = body["events"]
+    require(isinstance(lines, list) and len(lines) <= 24 and all(isinstance(x, str) for x in lines))
+    for line in lines:
+        event(last, line)
+    event(last, "Review expires in 15 minutes" if status == "review" else "Controller " + status, status)
+    return b'{"ok":true}'
+
+
 def validate(spec, cfg):
     require(isinstance(spec, dict))
+    if "workflow" in spec:
+        require(set(spec) == {"tool", "workflow"} and spec["workflow"] in catalog
+                and catalog[spec["workflow"]] == spec["tool"], "Unknown controller workflow")
+        return
     if spec.get("tool") == "ansible":
         require(set(spec) == {"tool", "target", "tag"} and spec["target"] in PLAY
                 and spec["target"] in cfg["targets"] and spec["tag"] in ("services", "all"))
@@ -201,33 +239,43 @@ def execute(job, apply):
 def dispatch(body, actor="Pocket ID owner"):
     with lock:
         last = jobs[0] if jobs else None
-        if last and last["status"] == "review" and time.time() - last["updated"] >= 900:
+        if last and last["status"] in ("review", "approved") and time.time() - last["updated"] >= 900:
             event(last, "Approval expired", "expired")
+        if (last and "workflow" in last["spec"] and last["status"] in ("checking", "applying")
+                and time.time() - last["updated"] > 4200):
+            event(last, "Controller timed out. Check local evidence before retrying.", "interrupted")
         if body:
             require(isinstance(body, dict))
             action = body.get("action")
+            if action in ("publish", "claim", "report"):
+                require(actor == "SSH administrator", "Controller access required")
+                return controller(action, body, last)
             if action == "preview":
                 require(set(body) == {"action", "spec"})
-                require(not last or last["status"] not in ("review", "checking", "applying"),
+                require(not last or last["status"] not in ACTIVE,
                         "Finish the current job first")
                 validate(body.get("spec"), cfg)
                 last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor=actor,
                             created=int(time.time()))
                 jobs.insert(0, last)
                 del jobs[30:]
-                event(last, "Preview started", "checking")
+                if "workflow" in last["spec"]:
+                    event(last, "Waiting for controller", "queued")
+                else:
+                    event(last, "Preview started", "checking")
             else:
                 require(action in ("apply", "discard") and set(body) == {"action", "id"}
-                        and last and last["status"] == "review" and last["id"] == body["id"],
+                        and last and last["id"] == body["id"]
+                        and (last["status"] == "review" or action == "discard" and last["status"] in PENDING),
                         "No matching review")
                 if action == "discard":
                     event(last, f"Discarded by {actor}", "discarded")
                 else:
-                    event(last, f"Approved by {actor}", "applying")
-            if action != "discard":
+                    event(last, f"Approved by {actor}", "approved" if "workflow" in last["spec"] else "applying")
+            if action != "discard" and "workflow" not in last["spec"]:
                 threading.Thread(target=execute, args=(last, action == "apply"), daemon=True).start()
         public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
-        return json.dumps(dict(jobs=public, slots=cfg["slots"], targets=cfg["targets"],
+        return json.dumps(dict(jobs=public, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
                                node=cfg["node"], gateway=cfg["gateway"])).encode()
 
 
@@ -250,9 +298,11 @@ class Handler(socketserver.StreamRequestHandler):
 if __name__ == "__main__":
     cfg = json.loads((ROOT / "runner.json").read_text())
     creds = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    if (STATE / "workflows.json").exists():
+        catalog = json.loads((STATE / "workflows.json").read_text())
     if HISTORY.exists():
         jobs = json.loads(HISTORY.read_text())
-        if jobs and jobs[0]["status"] in ("checking", "review", "applying"):
+        if jobs and jobs[0]["status"] in ("checking", "review", "applying", "approved"):
             event(jobs[0], "Runner restarted. Verify state before retrying.", "interrupted")
     SOCKET.unlink(missing_ok=True)
     with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:

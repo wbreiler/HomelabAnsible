@@ -61,9 +61,55 @@ to cancel the review or `console/nash apply JOB_ID` to approve it. Check the tar
 and the latest events first. A disconnect leaves the job on the worker. Check status
 before retrying. Use `console/nash --json list` for scripts and Codex.
 
-The CLI and browser share the queue, history, approval window and worker state.
-Direct terraform, deploy_guest.py and ansible-playbook commands use separate workflows.
-They do not appear in this history. Run python3 console/test_cli.py for offline tests.
+### Shared workflows
+
+Nash Cloud keeps one queue, history and approval process. The owner of each
+resource keeps its state. The runner handles dashboard guests, LibreSpeed and
+Show Dashboard. The Mac handles the HCP workspace, private application profiles
+and new guest profiles. Keep HCP credentials, plans and private inputs on that Mac.
+
+1. Run `console/nash publish` on the controller after adding a profile. This sends workflow names
+   and tool types to the worker. The web selector lists these alongside runner jobs.
+2. Run `console/nash watch` in a foreground terminal to service controller requests. Stop
+   it with Ctrl-C between jobs. Without a watcher, run `console/nash work JOB_ID` once
+   per waiting phase. The browser displays this command. Use one controller per checkout.
+3. Select a workflow in the browser or run a command below from the repository root.
+   Controller commands below execute their preview immediately. Use
+   `console/nash run NAME` to queue a controller preview for later.
+4. Review the job before approval. The watcher also processes approved jobs. Without
+   a watcher, process an approved phase with the same work command. Unclaimed approvals
+   expire after 15 minutes. A queued request can be cancelled in either interface.
+5. Inspect private evidence under `terraform/proxmox/artifacts/nash/JOB_ID/` if a phase
+   fails. The controller limits execution time and reports only selected results.
+   Check the actual resource state after any interruption. Never retry a partial apply blindly.
+
+```sh
+console/nash terraform plan
+console/nash ansible-playbook shlink-guests.yml --check
+console/nash ansible-playbook spot-dashboard-guests.yml --check
+console/nash ansible-playbook librespeed-guests.yml --check --tags services
+console/nash deploy terraform/proxmox/NAME.profile.json
+```
+
+Use only one command at a time. The HCP workflow blocks existing resource changes,
+replacements, drift, provisioners, large plans and direct guest creation. Terraform
+may also reject the plan when node placement differs. Preserve prevent_destroy.
+The controller verifies the saved plan before apply. For a new guest, use an explicit
+VMID and an unused profile name. The deployment helper regenerates the plan from
+the reviewed inputs and repeats its creation checks before running Ansible.
+A profile with a previous deployment record stays outside that creation path.
+
+To opt into short commands in one zsh session, source `console/activate.zsh` from
+the root. Run `terraform plan` or `terraform apply JOB_ID` in terraform/proxmox.
+In proxmox, put the exact registered guest playbook name first, followed by
+`--check` and optionally `--tags services` for packaged plays. Use the dashboard
+or `console/nash apply JOB_ID` for approval. Close the shell to remove these functions.
+From terraform/proxmox, `python3 scripts/deploy_guest.py NAME.profile.json --nash`
+also submits a preview. Other native invocations, absolute paths and the helper
+without --nash bypass the queue. No global shell configuration or login agent is required.
+
+Run `python3 console/test_cli.py`, `python3 console/test_controller.py` and
+`python3 console/test_runner.py` for offline policy and handoff checks.
 
 ### Install the worker
 

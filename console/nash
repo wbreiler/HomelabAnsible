@@ -60,6 +60,18 @@ def main():
     parser.add_argument("--json", action="store_true", help="Print machine-readable results")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="Show slots, targets and job history")
+    commands.add_parser("watch", help="Serve the private workflow queue in the foreground")
+    native = commands.add_parser("terraform", help="Run an HCP plan or approve a saved HCP job")
+    native.add_argument("operation", choices=["plan", "apply"])
+    native.add_argument("id", nargs="?")
+    play = commands.add_parser("ansible-playbook", help="Preview a registered guest playbook")
+    play.add_argument("playbook")
+    play.add_argument("--check", action="store_true", required=True)
+    play.add_argument("--tags", choices=["all", "services"], default="all")
+    commands.add_parser("deploy", help="Preview a new deployment profile").add_argument("profile", type=Path)
+    commands.add_parser("publish", help="Publish controller workflow names only")
+    commands.add_parser("work", help="Process one queued or approved controller phase").add_argument("id")
+    commands.add_parser("run", help="Queue a controller preview").add_argument("workflow")
     commands.add_parser("status").add_argument("id", nargs="?")
     for action in ("apply", "discard"):
         commands.add_parser(action).add_argument("id")
@@ -77,16 +89,75 @@ def main():
     args = parser.parse_args()
     ssh = connection()
     cmd = args.command
+    rpc = lambda **body: request(ssh, **body)
+    local = False
+    if cmd == "deploy":
+        import controller
+        matches = [k for k, (tool, path) in controller.workflows().items()
+                   if tool == "terraform" and path and path.resolve() == args.profile.resolve()]
+        if len(matches) != 1:
+            parser.error("Expected one new *.profile.json in terraform/proxmox with an explicit VMID")
+        rpc(action="publish", workflows=controller.catalog())
+        cmd, args.workflow, local = "run", matches[0], True
+    if cmd == "terraform":
+        if args.operation == "apply":
+            if not args.id:
+                parser.error("Use terraform apply JOB_ID after reviewing the plan")
+            target = find(rpc(), args.id)
+            if target["spec"].get("workflow") != "hcp-proxmox":
+                parser.error("Expected an HCP plan")
+            cmd, args.id = "apply", target["id"]
+        else:
+            if args.id:
+                parser.error("terraform plan takes no job ID")
+            cmd, args.workflow = "run", "hcp-proxmox"
+        local = True
+    if cmd == "ansible-playbook":
+        data = rpc()
+        packaged = {k.replace("_", "-") + "-guests.yml": k for k in data["targets"]}
+        private = {k + "-guests.yml": k for k,t in data["workflows"].items() if t == "ansible"}
+        if args.playbook in packaged:
+            cmd, args.target, args.tag = "check", packaged[args.playbook], args.tags
+        elif args.playbook in private and args.tags == "all":
+            cmd, args.workflow, local = "run", private[args.playbook], True
+        else:
+            parser.error("Unregistered playbook or tag")
+    if cmd == "watch":
+        import controller
+        while True:
+            state = rpc()
+            if state["jobs"] and state["jobs"][0]["status"] in ("queued", "approved"):
+                controller.work(rpc, state)
+            time.sleep(5)
+    if cmd in ("publish", "work"):
+        import controller
+        if cmd == "publish":
+            names = controller.catalog()
+            request(ssh, action="publish", workflows=names)
+            print(json.dumps(names))
+            return
+        state = request(ssh)
+        selected = find(state, args.id)
+        if selected != state["jobs"][0] or selected["status"] not in ("queued", "approved"):
+            parser.error("This job is not waiting for controller execution")
+        controller.work(rpc, state)
+        cmd = "status"
     if cmd == "list":
         data = request(ssh)
         if args.json:
             print(json.dumps(data))
         else:
             print(data["node"], data["slots"], ", ".join(data["targets"]))
+            print("Controller workflows:", ", ".join(data.get("workflows", {})))
             for j in data["jobs"]:
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])
         return
-    if cmd == "plan":
+    if cmd == "run":
+        tool = request(ssh)["workflows"].get(args.workflow)
+        if not tool:
+            parser.error("Unknown workflow. Run console/nash list")
+        job = request(ssh, action="preview", spec={"tool": tool, "workflow": args.workflow})["jobs"][0]
+    elif cmd == "plan":
         key = ""
         if args.kind == "lxc":
             if not args.key or args.key.suffix != ".pub":
@@ -110,6 +181,12 @@ def main():
         job = find(data, args.id) if args.id else data["jobs"][0]
         if cmd in ("apply", "discard"):
             job = find(request(ssh, action=cmd, id=job["id"]), job["id"])
+    if local and job["status"] in ("queued", "approved"):
+        import controller
+        state = rpc()
+        if state["jobs"][0]["id"] == job["id"]:
+            controller.work(rpc, state)
+        job = find(rpc(), job["id"])
     if not args.json:
         print(job["id"], job["actor"], job["spec"], flush=True)
     previous = []

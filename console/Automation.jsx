@@ -15,6 +15,7 @@ import {
 } from "@cloudscape-design/components";
 
 function summary(s, data) {
+  if (s.workflow) return s.workflow + " · Controller · " + s.tool;
   return s.tool === "terraform"
     ? [
         s.name,
@@ -52,6 +53,10 @@ export default function Automation({ tool }) {
         }
       : { tool, target: "librespeed", tag: "all" },
   );
+  const [workflow, selectWorkflow] = useState("");
+  const choices = Object.entries(data?.workflows || {}).filter(
+    ([, engine]) => engine === tool,
+  );
   const seq = useRef(0);
   async function sync(body) {
     const n = ++seq.current;
@@ -83,12 +88,13 @@ export default function Automation({ tool }) {
   }
   const latest = data?.jobs[0];
   const active = ["checking", "applying"].includes(latest?.status);
+  const queued = ["queued", "approved"].includes(latest?.status);
   const review = latest?.status === "review";
   useEffect(() => {
     if (!busy) {
       const timer = setTimeout(
         () => sync(),
-        !data ? (error ? 5000 : 0) : active ? 1200 : 10000,
+        !data ? (error ? 5000 : 0) : active || queued ? 1500 : 10000,
       );
       return () => clearTimeout(timer);
     }
@@ -120,6 +126,7 @@ export default function Automation({ tool }) {
     );
   }
   function preview() {
+    if (workflow) return sync({ action: "preview", spec: { tool, workflow } });
     const spec = tf
       ? {
           ...form,
@@ -166,19 +173,54 @@ export default function Automation({ tool }) {
               <Header
                 variant="h2"
                 description={
-                  tf
-                    ? "Debian 13 on " +
-                      data.node +
-                      " · New guests only · Locked local state"
-                    : "Run a check before applying. Each playbook is bound to its approved host."
+                  workflow
+                    ? "The controller keeps private inputs and credentials. Jobs wait here while it is offline."
+                    : tf
+                      ? "Debian 13 on " +
+                        data.node +
+                        " · New guests only · Locked local state"
+                      : "Run a check before applying. Each playbook is bound to its approved host."
                 }
               >
-                {tf ? "Create a guest" : "Run a playbook"}
+                {workflow
+                  ? "Controller workflow"
+                  : tf
+                    ? "Create a guest"
+                    : "Run a playbook"}
               </Header>
             }
           >
             <SpaceBetween size="m">
-              {tf ? (
+              {choices.length > 0 && (
+                <FormField label="Workflow">
+                  <Select
+                    selectedOption={{
+                      value: workflow,
+                      label:
+                        workflow ||
+                        (tf
+                          ? "New guest · Runner"
+                          : "Packaged playbook · Runner"),
+                    }}
+                    options={[
+                      {
+                        value: "",
+                        label: tf
+                          ? "New guest · Runner"
+                          : "Packaged playbook · Runner",
+                      },
+                      ...choices.map(([value]) => ({
+                        value,
+                        label: value + " · Controller",
+                      })),
+                    ]}
+                    onChange={({ detail }) =>
+                      selectWorkflow(detail.selectedOption.value)
+                    }
+                  />
+                </FormField>
+              )}
+              {workflow ? null : tf ? (
                 <>
                   <ColumnLayout columns={3}>
                     {field("kind", "Guest type", {
@@ -239,7 +281,7 @@ export default function Automation({ tool }) {
               )}
               <Button
                 variant="primary"
-                disabled={active || review || busy}
+                disabled={active || queued || review || busy}
                 onClick={preview}
               >
                 {tf ? "Create plan" : "Run check"}
@@ -277,6 +319,22 @@ export default function Automation({ tool }) {
             >
               <SpaceBetween size="m">
                 {output(latest)}
+                {queued && (
+                  <Alert type="info">
+                    Waiting for the Mac controller. To process this phase
+                    manually, run{" "}
+                    <code>console/nash work {latest.id.slice(0, 8)}</code> from
+                    the repository root.
+                  </Alert>
+                )}
+                {queued && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => sync({ action: "discard", id: latest.id })}
+                  >
+                    Cancel queued job
+                  </Button>
+                )}
                 {review &&
                   (latest.spec.tool !== tool ? (
                     <a href={"#" + latest.spec.tool}>
@@ -285,9 +343,11 @@ export default function Automation({ tool }) {
                   ) : (
                     <>
                       <Alert type="warning">
-                        {tf
-                          ? "This starts a new guest using the saved plan."
-                          : "Applying reruns the checked tasks against current host state. Services may restart."}{" "}
+                        {latest.spec.workflow
+                          ? "The controller will run the reviewed workflow. Check all changes before approval."
+                          : tf
+                            ? "This starts a new guest using the saved plan."
+                            : "Applying reruns the checked tasks against current host state. Services may restart."}{" "}
                         Review the job above. Edits to the form do not change
                         this job.
                       </Alert>
@@ -307,7 +367,11 @@ export default function Automation({ tool }) {
                             sync({ action: "apply", id: latest.id })
                           }
                         >
-                          {tf ? "Apply saved plan" : "Apply checked tasks"}
+                          {latest.spec.workflow
+                            ? "Approve workflow"
+                            : tf
+                              ? "Apply saved plan"
+                              : "Apply checked tasks"}
                         </Button>
                       </SpaceBetween>
                     </>
