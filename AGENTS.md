@@ -8,7 +8,9 @@ documented project directory.
 
 - `console/` — Nash Cloud automation. Use [console/nash](console/README.md#cli-and-codex)
   from the repository root for dashboard jobs. Start with `console/nash --json list`.
-  The CLI and web UI share one runner. Keep existing HCP resources in their original workflow.
+  Use the [shared queue](console/README.md#shared-workflows) for HCP previews,
+  registered Ansible plays and new guest profiles. Preserve HCP ownership and the
+  runner's separate local state. Review a pending phase before running it with Codex.
 
 - `terraform/` — Proxmox guest provisioning and hardware with HCP state.
   It also owns backup jobs, HA resources/rules, the PBS storage connection,
