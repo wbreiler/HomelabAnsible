@@ -466,8 +466,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path, help="Private JSON guest profile, resolved from the caller's directory")
     parser.add_argument("--plan-only", action="store_true", help="Review the guarded creation plan without applying or configuring")
+    parser.add_argument("--nash", action="store_true", help="Preview a new profile through the shared Nash Cloud queue")
     parser.add_argument("--terraform", help="Terraform executable (defaults to TF_BIN or PATH)")
     args = parser.parse_args()
+    if args.nash:
+        if args.terraform:
+            parser.error("--nash uses the controller's pinned Terraform executable")
+        client = ROOT.parents[1] / "console" / "nash"
+        raise SystemExit(subprocess.call([sys.executable, str(client), "deploy", str(args.profile.resolve())]))
     try:
         deploy(args)
     except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:

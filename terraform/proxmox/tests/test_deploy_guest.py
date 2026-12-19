@@ -26,6 +26,15 @@ def change(address, actions, before=None, after=None):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_nash_only_requests_preview(self):
+        with patch.object(deploy.sys, "argv", ["deploy_guest.py", "sample.profile.json", "--nash"]), \
+                patch.object(deploy.subprocess, "call", return_value=0) as submit, \
+                patch.object(deploy, "deploy") as direct, self.assertRaises(SystemExit) as result:
+            deploy.main()
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(submit.call_args.args[0][-2:], ["deploy", str(Path("sample.profile.json").resolve())])
+        direct.assert_not_called()
+
     def test_dashboard_reservations(self):
         import ipaddress
         with patch.object(deploy, "dashboard_slots", return_value={"9998": "192.0.2.88/24"}):

@@ -238,6 +238,12 @@ Supported applications use their existing Ansible roles:
 For Nash Cloud, use `app: nash_cloud` with the dedicated Debian LXC named `nash-cloud`.
 Prepare the [console build and private inputs](../console/README.md#deploy) before application handoff.
 
+For an existing controller checkout with Nash Cloud installed, run
+`python3 scripts/deploy_guest.py NAME.profile.json --nash` in terraform/proxmox.
+This previews a new profile with an explicit VMID through the
+[shared workflow](../console/README.md#shared-workflows). Approve it separately.
+The helper retains the HCP backend and repeats its creation guard during execution.
+
 The [automation worker](../console/README.md#automation) copies only main.tf,
 .terraform.lock.hcl and runner/guest.tf to its own local directory per reserved VMID.
 The deploy helper excludes VMIDs and addresses from the private runner.json when present.

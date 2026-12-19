@@ -49,6 +49,9 @@ rules, follow the [Erebus storage guide](README.md#erebus-storage).
 `scripts/deploy_guest.py PROFILE` applies infrastructure and runs Ansible.
 It is not a diagnostic command. Use it only within an authorized deployment.
 For a preview, use `python3 scripts/deploy_guest.py PROFILE --plan-only`.
+For a [shared controller preview](../console/README.md#shared-workflows), use
+`python3 scripts/deploy_guest.py NAME.profile.json --nash` with an explicit VMID.
+This submits only the preview. Apply requires separate approval in Nash Cloud.
 The preview still reads live state and creates protected local artifacts.
 It restores temporary definition edits and does not apply or run Ansible.
 
