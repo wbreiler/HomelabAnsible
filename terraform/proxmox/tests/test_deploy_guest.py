@@ -26,6 +26,12 @@ def change(address, actions, before=None, after=None):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_dashboard_reservations(self):
+        import ipaddress
+        with patch.object(deploy, "dashboard_slots", return_value={"9998": "192.0.2.88/24"}):
+            self.assertIn(9998, deploy.reserved_vmids())
+            self.assertTrue(deploy.contains_ip(deploy.dashboard_slots(), ipaddress.ip_address("192.0.2.88")))
+
     def test_existing_guest_addresses_do_not_include_media_metadata(self):
         import ipaddress
         self.assertTrue(deploy.contains_ip({'initialization':[{'ipv4':{'address':'192.0.2.10/24'}}]},ipaddress.ip_address('192.0.2.10')))

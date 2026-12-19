@@ -160,6 +160,11 @@ def review_plan(plan, p, start=False):
         raise ValueError("Refusing updates, replacements, or deletion: " + r["address"])
 
 
+def dashboard_slots():
+    config = ROOT / "artifacts/deploy/nash-cloud/private/runner.json"
+    return json.loads(config.read_text())["slots"] if config.exists() else {}
+
+
 def reserved_vmids(exclude_installation=None):
     path = ROOT.parents[1] / "minecraft" / "ansible" / "servers.yml"
     reserved = {int(value) for value in re.findall(r"^\s*(?:vmid|vm_id):\s*['\"]?(\d+)", path.read_text(), re.MULTILINE)} if path.exists() else set()
@@ -167,6 +172,7 @@ def reserved_vmids(exclude_installation=None):
         for name, spec in json.loads(variables.read_text()).get("iso_installations", {}).items():
             if name != exclude_installation:
                 reserved.add(spec["vm_id"])
+    reserved.update(map(int, dashboard_slots()))
     return reserved
 
 
@@ -368,6 +374,8 @@ def deploy(args):
             if p["vm_id"] in reserved_vmids(p["name"] if p["kind"] == "vm" else None):
                 raise ValueError("VMID is reserved in a local deployment or retained installation profile")
             ip = ipaddress.ip_interface(p["ipv4_address"]).ip
+            if contains_ip(dashboard_slots(), ip):
+                raise ValueError("The IP address is reserved for a dashboard guest")
             if any(contains_ip(r["values"], ip) for r in resources if r.get("type") in {"proxmox_virtual_environment_container", "proxmox_virtual_environment_vm"} and r["address"] != resource_address):
                 raise ValueError("The IP address already appears in Terraform state")
             try:

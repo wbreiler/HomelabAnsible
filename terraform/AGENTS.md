@@ -16,6 +16,10 @@ verification. Preserve the provider lockfile. Review version and checksum
 changes together. On macOS, follow the README's verified Keychain procedure
 instead of disabling TLS verification.
 
+The [Nash Cloud runner](../console/README.md#automation) is a separate local backend
+only for newly allocated dashboard slots. Never include HCP settings in its root or
+manage those slots from HCP. Keep private runner.json available for controller reservations.
+
 HCP stores state, locking, and history. Its execution mode must remain **Local**
 so the controller can reach the private API. Use the configured SSH agent and
 public key selectors. Keep API credentials in the protected local environment.

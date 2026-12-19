@@ -238,6 +238,12 @@ Supported applications use their existing Ansible roles:
 For Nash Cloud, use `app: nash_cloud` with the dedicated Debian LXC named `nash-cloud`.
 Prepare the [console build and private inputs](../console/README.md#deploy) before application handoff.
 
+The [automation worker](../console/README.md#automation) copies only main.tf,
+.terraform.lock.hcl and runner/guest.tf to its own local directory per reserved VMID.
+The deploy helper excludes VMIDs and addresses from the private runner.json when present.
+Keep these reservations synchronized on all controllers. Direct Terraform runs bypass that helper.
+Never import existing resources into the worker or load its configuration in the HCP root.
+
 For Shlink, see the [private HTTPS and API key procedure](../proxmox/docs/shlink.md).
 
 Use `guest-apt-cache.profile.json.example` for a cache LXC. For a cache VM,
