@@ -27,7 +27,15 @@ server {
     if ($homelab_local_services_allowed = 0) { return 403; }
     if ($scheme = http) { return 301 https://$host$request_uri; }
 
+{% if service.verify_nash_cloud | default(false) %}
+    # The OIDC callback carries a single-use authorization code.
+    access_log off;
+    proxy_ssl_verify on;
+    proxy_ssl_name nash-cloud;
+    proxy_ssl_trusted_certificate /etc/nginx/nash-cloud.crt;
+{% else %}
     access_log /data/logs/local-services_access.log;
+{% endif %}
     error_log /data/logs/local-services_error.log warn;
     client_max_body_size 100m;
 

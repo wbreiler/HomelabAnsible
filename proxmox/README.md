@@ -1523,3 +1523,9 @@ Open http://127.0.0.1:8080 for the web UI. The OpenAI-compatible API is at
 Check `/health` for readiness. POST to `/v1/chat/completions` to verify
 inference. The service journal is available with
 `journalctl -u qwen-server` on the guest.
+
+## Nash Cloud
+
+The [Cloudscape console](../console/README.md) uses a dedicated LXC, Pocket ID,
+guest-scoped PVE power controls and audit-only PBS inventory. See the
+[private TLS route](docs/local-services.md#nash-cloud).

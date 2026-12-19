@@ -797,3 +797,9 @@ as well as Steam's explicit cache override.
 The manager owns these workers. Do not introduce a second scheduler or place
 credentials and selected game IDs in tracked variables. See the automatic
 update procedure in the same guide.
+
+### Nash Cloud
+
+Use `nash-cloud-guests.yml` on the dedicated Terraform inventory only.
+Follow the [console guide](../console/README.md) and [verified TLS proxy setup](docs/local-services.md#nash-cloud).
+Keep credentials private and power tests mocked. Preserve direct PVE management access.
