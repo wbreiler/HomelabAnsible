@@ -3,7 +3,7 @@ import {
   Alert, Button, ExpandableSection, FormField, Input, Link,
   Select, SpaceBetween, StatusIndicator,
 } from "@cloudscape-design/components";
-import { guestKinds, nativeLinks } from "./data";
+import { gib, guestKinds, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -23,7 +23,7 @@ async function request(path, payload) {
   return data;
 }
 
-export default function GuestActions({ item, nodes, management, protectedIds, refresh }) {
+export default function GuestActions({ item, nodes, inventory, management, protectedIds, refresh }) {
   const [action, choose] = useState("");
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -147,6 +147,8 @@ export default function GuestActions({ item, nodes, management, protectedIds, re
           ))}
         </SpaceBetween>
       )}
+      {!protectedIds.includes(item.ID) && !action && !task &&
+        <GuestSettings item={item} inventory={inventory} management={management} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
   );
@@ -170,5 +172,123 @@ export function NativeLinks({ management, item }) {
           </SpaceBetween>
         </ExpandableSection>
       )
+  );
+}
+
+function GuestSettings({ item, inventory, management }) {
+  const [mode, choose] = useState("");
+  const [value, setValue] = useState("");
+  const [field, setField] = useState(null);
+  const [point, setPoint] = useState(null);
+  const [target, setTarget] = useState({ label: item.Host, value: item.Host });
+  const [report, show] = useState(null);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const kind = guestKinds[item.Type];
+  const ha = inventory.ha.find(x => x.Resource === (kind === "lxc" ? "ct:" : "vm:") + item.ID);
+  const disk = inventory.volumes.find(x => x.ID === item.ID &&
+    (kind === "lxc" ? x.Device === "rootfs" : /^(scsi|sata|virtio|ide)\d+$/.test(x.Device)));
+  const settings = {
+    hardware: [
+      { label: "CPU cores", value: "cores", description: "Current vCPUs · " + item.vCPUs },
+      { label: "Dedicated memory (MiB)", value: "memory", description: "Current allocation · " + item.Memory },
+    ],
+    disk: [{ label: "New total size (GiB)", value: "disk",
+      description: disk ? [disk.Device, disk.Storage, disk.Size].join(" · ") : item["Root disk"] }],
+    ha: [
+      { label: "Maximum local restarts", value: "max_restart", description: "Current · " + (ha?.["Max restarts"] ?? "default") },
+      { label: "Maximum relocations", value: "max_relocate", description: "Current · " + (ha?.["Max relocations"] ?? "default") },
+    ],
+  };
+  const modes = { hardware: "Edit hardware", disk: "Grow disk", ha: "HA policy", clone: "Clone", restore: "Restore" };
+  const points = inventory.backups.filter(b => b.ID === item.ID && b.Format === (kind === "lxc" ? "pbs-ct" : "pbs-vm"))
+    .map(b => ({ label: b.Created, description: b.Size, value: b.Volume.split("/").at(-1) }));
+  const edit = settings[mode];
+  function reset(next) {
+    choose(next); setValue(""); setField(settings[next]?.[0] || null);
+    setPoint(null); show(null); fail("");
+  }
+  async function preview() {
+    wait(true); fail(""); show(null);
+    const guest = { id: item.ID, host: item.Host, kind, name: item.Name };
+    try {
+      if (edit) {
+        await request("/automation", { action: "preview", spec: {
+          ...guest, tool: "terraform", workflow: "guest-edit", field: field.value, value: Number(value),
+        } });
+        location.hash = "terraform";
+      } else {
+        show(await request("/guest/recovery", {
+          ...guest, action: mode, target: target.value, time: point ? Number(point.value) : undefined,
+        }));
+      }
+    } catch (e) { fail(e.message); }
+    finally { wait(false); }
+  }
+  return (
+    <SpaceBetween size="s">
+      <SpaceBetween direction="horizontal" size="xs">
+        {Object.entries(modes).map(([id, label]) =>
+          <Button key={id} disabled={busy} variant={mode === id ? "primary" : "normal"}
+            onClick={() => reset(id)}>{label}</Button>)}
+      </SpaceBetween>
+      {mode && (
+        <SpaceBetween size="s">
+          {edit ? mode === "ha" && !ha ? (
+            <Alert>This guest has no HA registration. Check High availability before adding it to Terraform.</Alert>
+          ) : (
+            <>
+              {edit.length > 1 && <FormField label="Setting">
+                <Select selectedOption={field} options={edit} disabled={busy}
+                  onChange={({ detail }) => { setField(detail.selectedOption); setValue(""); fail(""); }} />
+              </FormField>}
+              <FormField label={field.label} description={field.description}
+                constraintText={mode === "disk" ? "Growth is permanent. Enter the final size, not the amount to add." :
+                  mode === "ha" ? "Choose a retry limit from 0 to 10. This does not move or stop the guest." :
+                    field.value === "memory" ? "Use a multiple of 128 MiB." : "Cores per socket for VMs."}>
+                <Input type="number" value={value} disabled={busy} onChange={({ detail }) => setValue(detail.value)} />
+              </FormField>
+              <span>The Mac controller checks one Terraform change. The job waits in Terraform while the controller is offline.</span>
+            </>
+          ) : (
+            <>
+              <Alert>Read-only checks. Complete the operation in Proxmox. Keep the copy stopped and disconnected until you change its network identity.</Alert>
+              {mode === "restore" && <FormField label="Mnemosyne restore point">
+                <Select options={points} selectedOption={point} disabled={busy}
+                  filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
+                  onChange={({ detail }) => { setPoint(detail.selectedOption); show(null); fail(""); }} />
+              </FormField>}
+              <FormField label="Destination host">
+                <Select selectedOption={target} disabled={busy}
+                  options={inventory.nodes.filter(n => n.State === "online").map(n => ({ label: n.Host, value: n.Host }))}
+                  onChange={({ detail }) => { setTarget(detail.selectedOption); show(null); fail(""); }} />
+              </FormField>
+              {report && <Alert header={"Next available ID · " + report.nextId + " (not reserved)"}>
+                <ul>{report.notes.map(note => <li key={note}>{note}</li>)}</ul>
+                Active storage on {target.label} · {report.stores.map(s => s.name + " (" + gib(s.free) + " free)").join(", ")}
+                <p>Check Terraform reservations and available space before using this ID.</p>
+                {management?.map(host => (
+                  <div key={host}>
+                    <Link external href={mode === "restore"
+                      ? "https://" + host + ":8006/#v1:0:=" + encodeURIComponent("storage/" + target.value + "/mnemosyne") + ":4::=contentBackup:::::"
+                      : "https://" + host + ":8006/#v1:0:=" + encodeURIComponent(kind + "/" + item.ID) + ":4:::::::"}>
+                      {mode === "restore" ? "Open storage backups" : "Open clone source"} · {host}
+                    </Link>
+                  </div>
+                ))}
+              </Alert>}
+            </>
+          )}
+          {error && <Alert type="error">{error}</Alert>}
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button disabled={busy} onClick={() => reset("")}>Close</Button>
+            <Button variant="primary" loading={busy} onClick={preview}
+              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : mode === "restore" && !point}>
+              {edit ? "Queue Terraform preview" : "Check destination"}
+            </Button>
+          </SpaceBetween>
+        </SpaceBetween>
+      )}
+    </SpaceBetween>
   );
 }

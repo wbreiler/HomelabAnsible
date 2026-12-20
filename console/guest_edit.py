@@ -1,0 +1,228 @@
+"""Plan one literal setting in a private copy of the controller's Terraform root."""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+import subprocess
+
+from controller import TF, changes, digest, guests, plan_failure, run
+from runner import validate_edit
+from collect import api, live_guest
+
+FIELDS = {"cores": ("cpu", "cores"), "memory": ("memory", "dedicated"), "disk": ("disk", "size")}
+RESOURCE = re.compile(r'^resource "([^"]+)" "([^"]+)" \{\n(.*?)^\}', re.M | re.S)
+
+
+class Blocked(ValueError):
+    pass
+
+
+def check(condition, reason):
+    if not condition:
+        raise Blocked(reason)
+
+
+def identity(spec):
+    return ("ct:" if spec["kind"] == "lxc" else "vm:") + str(spec["id"])
+
+
+def config_change(root, spec):
+    field, value = spec["field"], spec["value"]
+    sid = identity(spec)
+    ha = field not in FIELDS
+    kind = "proxmox_haresource" if ha else "proxmox_virtual_environment_" + (
+        "vm" if spec["kind"] == "qemu" else "container")
+    label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
+    matches = []
+    if not ha:
+        block, key = FIELDS[field]
+        for path in root.glob("application-*.local.tf.json"):
+            raw = json.loads(path.read_text())
+            for name, resource in raw["resource"].get(kind, {}).items():
+                if resource.get("vm_id") != spec["id"]:
+                    continue
+                obj = resource.get(block)
+                check(isinstance(obj, dict) and type(obj.get(key)) is int, "No editable guest setting")
+                obj[key] = value
+                matches.append((path, kind + "." + name, json.dumps(raw, indent=2) + "\n"))
+    for path in root.glob("*.local.tf"):
+        text = path.read_text()
+        for match in RESOURCE.finditer(text):
+            if match[1] != kind:
+                continue
+            body = match[3]
+            if ha:
+                if not re.search(r'^  resource_id\s*=\s*"' + re.escape(sid) + '"$', body, re.M):
+                    continue
+                key = field
+            elif match[2] != label and (match[2] != "offsite_observer" or not re.search(r"^  vm_id += +" + str(spec["id"]) + "$", body, re.M)):
+                continue
+            if ha:
+                part = body
+            else:
+                blocks = re.findall(r"^  " + block + r" \{\n.*?^  \}", body, re.M | re.S)
+                check(len(blocks) <= 1, "Multiple disks or hardware blocks need a manual plan")
+                part = blocks[0] if blocks else ""
+            if part:
+                new, count = re.subn(r"^( +" + key + r" += +)(?:null|[0-9]+)$",
+                                     lambda m: m[1] + str(value), part, flags=re.M)
+                check(count == 1, "This field is not a single literal in Terraform")
+                updated = body.replace(part, new, 1)
+            else:
+                check(block != "disk", "No declared root disk")
+                updated = body + f"  {block} {{\n    {key} = {value}\n  }}\n"
+            matches.append((path, kind + "." + match[2], text[:match.start(3)] + updated + text[match.end(3):]))
+    check(len(matches) == 1, "No unique editable declaration. Check HA registration or the guest's provisioning module.")
+    return matches[0]
+
+
+def unknown(value):
+    if isinstance(value, dict):
+        return any(unknown(v) for v in value.values())
+    if isinstance(value, list):
+        return any(unknown(v) for v in value)
+    return value is True
+
+
+def inspect_plan(plan, spec, address):
+    entries, _ = changes(plan)
+    check(plan.get("applyable") and not plan.get("resource_drift") and not plan.get("action_invocations")
+          and not any(r.get("previous_address") or r["change"].get("importing")
+                      for r in plan["resource_changes"]), "Plan contains drift, imports, moves or no applicable change")
+    check(len(entries) == 1 and entries[0]["address"] == address and
+          entries[0]["change"]["actions"] == ["update"], "Expected one in-place update only")
+    change = entries[0]["change"]
+    check(not unknown(change.get("after_unknown")), "Cannot confirm all planned values")
+    before, after = change["before"], change["after"]
+    field = spec["field"]
+    expected = json.loads(json.dumps(before))
+    if field in FIELDS:
+        block, key = FIELDS[field]
+        check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
+              "The planned guest identity or placement differs")
+        check(len(before.get(block) or []) == 1, "Missing or ambiguous hardware block")
+        setting = expected[block][0]
+    else:
+        check(before["resource_id"] == identity(spec), "Different HA resource")
+        setting, key = expected, field
+    old = setting.get(key)
+    if field == "disk":
+        check(type(old) is int and old < spec["value"], "Disks can only grow")
+    setting[key] = spec["value"]
+    check(expected == after, "The provider would change more than the requested field")
+    return old
+
+
+def verify_live(spec):
+    private = TF / "artifacts/deploy/nash-cloud/private"
+    cfg = json.loads((private / "cloud.json").read_text())
+    cfg["CA"] = str(private / "ca.pem")
+    guest = live_guest(cfg, spec)
+    base = f"/nodes/{spec['host']}/{spec['kind']}/{spec['id']}"
+    conf = api(cfg, base + "/config")
+    check(not conf.get("lock") and conf.get("digest"), "Guest locked or unavailable")
+    check(guest["status"] in ("running", "stopped"), "Unsupported guest state")
+    if spec["field"] in ("memory", "cores"):
+        node = api(cfg, f"/nodes/{spec['host']}/status")
+        if spec["field"] == "memory":
+            check(spec["value"] % 128 == 0 and spec["value"] * 2**20 <= node["memory"]["free"] + guest["maxmem"],
+                  "Choose a multiple of 128 MiB within host capacity")
+        else:
+            check(spec["value"] * int(conf.get("sockets", 1)) <= node["cpuinfo"]["cpus"], "Too many cores for this host")
+    if spec["field"] == "disk":
+        key = r"rootfs" if spec["kind"] == "lxc" else r"(?:scsi|virtio|sata|ide)\d+"
+        disks = [v for k, v in conf.items() if re.fullmatch(key, k) and "media=cdrom" not in v]
+        check(len(disks) == 1, "Select a single-disk guest")
+        size = re.search(r"(?:^|,)size=(\d+)G(?:,|$)", disks[0])
+        check(size and spec["value"] > int(size[1]), "Enter a larger final disk size in GiB")
+        stores = api(cfg, f"/nodes/{spec['host']}/storage")
+        growth = (spec["value"] - int(size[1])) * 2**30
+        check(any(s["storage"] == disks[0].split(":")[0] and s.get("active") and
+                  s.get("avail", 0) >= growth for s in stores), "Insufficient free storage")
+        backups = api(cfg, f"/nodes/{spec['host']}/storage/mnemosyne/content?vmid={spec['id']}")
+        check(any(b.get("subtype") == spec["kind"] and b.get("ctime", 0) >= time.time() - 86400
+                  and (b.get("verification") or {}).get("state") != "failed" for b in backups),
+              "Take a current PBS backup before disk growth")
+        check("backup=0" not in disks[0], "This disk is excluded from PBS")
+    return [conf["digest"], guest["status"]]
+
+
+def edit(spec, directory, apply):
+    validate_edit(spec)
+    if apply and os.getenv("NASH_GUEST_APPLY") != "1":
+        return "failed", ["Controller is in preview-only mode"]
+    try:
+        with (TF / "artifacts/deploy.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return locked_edit(spec, directory, apply)
+    except Blocked as exc:
+        return "failed", [str(exc)]
+
+
+def locked_edit(spec, directory, apply):
+    live = verify_live(spec)
+    inputs = [p for p in TF.iterdir() if p.name.endswith((".tf", ".tf.json", ".tfvars", ".tfvars.json", ".lock.hcl"))]
+    check(all(p.is_file() and not p.is_symlink() for p in inputs), "Unexpected Terraform inputs")
+    path, address, replacement = config_change(TF, spec)
+    stage = directory / "config"
+    plan, seal = directory / "review.tfplan", directory / "digest"
+    previous = dict(os.environ)
+    try:
+        guests.load_environment()
+        env = dict(os.environ, TF_DATA_DIR=str(TF / ".terraform"))
+    finally:
+        os.environ.clear()
+        os.environ.update(previous)
+    tf = env["TF_BIN"]
+    signature = digest(inputs)
+    if not apply:
+        stage.mkdir(mode=0o700)
+        for src in inputs:
+            shutil.copyfile(src, stage / src.name)
+        (stage / path.name).write_text(replacement)
+        try:
+            run([tf, "plan", "-input=false", "-no-color", "-out=" + str(plan)], stage, directory, "plan", env)
+        except subprocess.CalledProcessError:
+            return "failed", plan_failure((directory / "plan.log").read_text())
+    data = json.loads(subprocess.check_output([tf, "show", "-json", str(plan)], cwd=stage,
+                                             stderr=subprocess.DEVNULL, timeout=180, env=env))
+    old = inspect_plan(data, spec, address)
+    check(signature == digest(inputs) and (stage / path.name).read_text() == replacement,
+          "Configuration changed. Review again")
+    stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.iterdir()]), spec, live], sort_keys=True).encode()).hexdigest()
+    events = [address, f"{spec['field']} · {old if old is not None else 'provider default'} → {spec['value']}"]
+    if spec["field"] == "disk":
+        events.append("Permanent disk growth in GiB. Guest partition and filesystem expansion may still be required.")
+    elif spec["field"] in FIELDS:
+        events.append("CPU or RAM changes can interrupt services. Memory values are in MiB.")
+    else:
+        events.append("HA failure policy changes affect future recovery attempts.")
+    if not apply:
+        if previous.get("NASH_GUEST_APPLY") != "1":
+            return "completed", events + ["Preview only. No configuration or infrastructure changed."]
+        seal.write_text(stamp)
+        return "review", events
+    check(seal.read_text() == stamp and time.time() - seal.stat().st_mtime < 900,
+          "Review expired or inputs, plan or guest changed")
+    check(verify_live(spec) == live, "Guest changed. Review again")
+    seal.unlink()
+    shutil.copyfile(path, directory / "original.tf.bak")
+    with tempfile.NamedTemporaryFile(dir=TF, delete=False, mode="w") as tmp:
+        tmp.write(replacement)
+    try:
+        check(signature == digest(inputs), "Terraform configuration changed")
+        os.replace(tmp.name, path)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
+    # Preserve the approved declaration on uncertain or partial applies.
+    try:
+        run([tf, "apply", "-input=false", "-parallelism=1", str(plan)], stage, directory, "apply", env)
+    except (subprocess.SubprocessError, OSError):
+        return "failed", ["Apply uncertain. Check the live guest and HCP before retrying.",
+                          "Approved configuration retained. Original file saved with the job."]
+    return "completed", events + ["Applied the reviewed in-place update"]

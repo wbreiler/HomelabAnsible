@@ -17,7 +17,7 @@ import deploy_guest as guests
 
 
 def workflows():
-    result = {"hcp-proxmox": ("terraform", None)}
+    result = {"hcp-proxmox": ("terraform", None), "guest-edit": ("terraform", None)}
     for profile in sorted(TF.glob("*.profile.json")):
         name = profile.name.removesuffix(".profile.json")
         if not re.fullmatch("[a-z][a-z0-9_-]{1,45}", name):
@@ -167,7 +167,11 @@ def work(request, data):
     if claimed["spec"] != j["spec"] or claimed["id"] != j["id"]:
         raise ValueError("Controller claim changed")
     try:
-        status, events = hcp(directory, apply) if path is None else profile_job(path, directory, apply)
+        if name == "guest-edit":
+            from guest_edit import edit
+            status, events = edit(j["spec"], directory, apply)
+        else:
+            status, events = hcp(directory, apply) if path is None else profile_job(path, directory, apply)
     except Exception as exc:
         status, events = "failed", ["Controller stopped · " + type(exc).__name__, "Inspect protected Mac logs for job " + j["id"]]
     request(action="report", id=j["id"], status=status, events=events)

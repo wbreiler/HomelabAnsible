@@ -9,7 +9,10 @@ Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.
 Keep one Instances page for VMs and LXCs. Preserve old Containers links. Derive the power request type from the selected guest.
-Run test_guest.py and test_server.py. Mock every guest write, including power.
+Keep clone and restore checks read-only. Use the scoped guest-edit controller
+for proposed existing guest changes. Keep its default preview-only. Require
+explicit authorization for apply mode and separate approval for every plan.
+Never weaken the generic HCP guard. Run test_guest_edit.py, test_guest.py and test_server.py. Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded
 Gunicorn worker process for in-memory reviews until they have a shared store.
 Run the offline tests and production build after changes. Keep guest configuration

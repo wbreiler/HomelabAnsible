@@ -86,6 +86,13 @@ def main():
     plan.add_argument("--memory", type=int, default=2048, help="MiB")
     plan.add_argument("--disk", type=int, default=32, help="GiB")
     plan.add_argument("--key", type=Path, help="LXC Ed25519 public .pub file")
+    edit = commands.add_parser("edit", help="Preview one Terraform guest setting")
+    edit.add_argument("id", type=int)
+    edit.add_argument("kind", choices=["lxc", "qemu"])
+    edit.add_argument("host")
+    edit.add_argument("name")
+    edit.add_argument("field", choices=["cores", "memory", "disk", "max_restart", "max_relocate"])
+    edit.add_argument("value", type=int)
     args = parser.parse_args()
     ssh = connection()
     cmd = args.command
@@ -152,7 +159,11 @@ def main():
             for j in data["jobs"]:
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])
         return
-    if cmd == "run":
+    if cmd == "edit":
+        spec = {k: getattr(args, k) for k in ("id", "kind", "name", "host", "field", "value")}
+        job = rpc(action="preview", spec=dict(spec, tool="terraform", workflow="guest-edit"))["jobs"][0]
+        local = True
+    elif cmd == "run":
         data = rpc()
         tool = data["workflows"].get(args.workflow)
         target = args.workflow.replace("-", "_")

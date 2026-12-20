@@ -15,6 +15,8 @@ import {
 } from "@cloudscape-design/components";
 
 function summary(s, data) {
+  if (s.workflow === "guest-edit")
+    return [s.name, "ID " + s.id, s.host, s.field + " → " + s.value, "Terraform controller"].join(" · ");
   if (s.workflow) return s.workflow + " · Controller · " + s.tool;
   return s.tool === "terraform"
     ? [
@@ -55,7 +57,7 @@ export default function Automation({ tool }) {
   );
   const [workflow, selectWorkflow] = useState("");
   const choices = Object.entries(data?.workflows || {}).filter(
-    ([, engine]) => engine === tool,
+    ([name, engine]) => name !== "guest-edit" && engine === tool,
   );
   const seq = useRef(0);
   async function sync(body) {

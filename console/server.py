@@ -228,3 +228,17 @@ def task_status(ref):
         return jsonify(status="completed")
     except (requests.RequestException, ValueError, KeyError):
         return jsonify(error="Could not read task status. Check Activity log."), 502
+
+
+@app.post("/guest/recovery")
+def recovery_check():
+    from collect import recovery
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    try:
+        return jsonify(recovery(cfg, body))
+    except (requests.RequestException, KeyError):
+        return jsonify(error="Could not verify source or destination with Proxmox."), 502
+    except ValueError as exc:
+        return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid response."), 409

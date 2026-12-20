@@ -50,6 +50,20 @@ class Handoff(unittest.TestCase):
             self.assertEqual(j["status"], "completed")
             self.assertEqual([call.args[1] for call in run.call_args_list], [False, True])
 
+    def test_guest_edit_handoff(self):
+        self.rpc(action="publish", workflows={"guest-edit": "terraform"})
+        spec = dict(tool="terraform", workflow="guest-edit", id=115, kind="lxc",
+                    host="node", name="test", field="memory", value=4096)
+        with self.assertRaises(r.Refused):
+            r.dispatch(dict(action="preview", spec=spec | {"path": "/tmp/other"}))
+        data = json.loads(r.dispatch(dict(action="preview", spec=spec)))
+        with patch.object(c, "LOCAL", r.STATE), patch("guest_edit.edit", return_value=("completed", ["Preview only"])) as edit:
+            c.work(self.rpc, data)
+            self.assertEqual(edit.call_args.args[0], spec)
+            self.assertEqual(r.jobs[0]["status"], "completed")
+            with self.assertRaises(r.Refused):
+                r.dispatch(dict(action="apply", id=r.jobs[0]["id"]))
+
     def test_plan_failure_filters_output(self):
         log = """Plan: 1 to add, 0 to change, 1 to destroy.
   # example.guest must be replaced

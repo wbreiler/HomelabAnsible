@@ -54,6 +54,51 @@ Verify a new restore point under **Backups**. Check offsite sync separately.
 Native links need a private route and a separate Proxmox login. They use the
 PVE 9 tab layout and never pass credentials.
 
+### Hardware and HA policy
+
+Open **Instances**, choose a guest and select **Edit hardware**, **Grow disk**
+or **HA policy**. Submit one field at a time. The Terraform page shows the
+job, the resource address and the proposed values. A completed preview alone
+does not change the guest.
+
+1. Use `console/nash publish` from the repository root after installing the
+   worker. Run `console/nash watch` on the Mac to process web requests, or use
+   `console/nash work JOB_ID` for a single queued phase. The CLI can submit
+   and process a preview directly with
+   `console/nash edit VMID lxc HOST NAME memory 4096`. Use `qemu` for a VM.
+2. Supported fields are `cores`, `memory` in MiB, `disk` as a larger final
+   size in GiB, and `max_restart` or `max_relocate` for existing HA resources.
+   Disk growth requires a single included disk and a recent matching PBS
+   record. Verify recoverability before approval. Filesystem growth may
+   require separate work inside the guest.
+3. The controller plans from a private configuration copy. It accepts only
+   one in-place update of the requested field. Literal single-resource
+   declarations are supported. Installer modules, profiles with computed
+   settings, multiple disks and missing HA registrations need separate review.
+   Keep profile templates aligned before future provisioning.
+4. The default controller is preview-only for guest edits. After separate
+   authorization, a controller operator can set `NASH_GUEST_APPLY=1` for both
+   review and execution. Every edit still requires approval of the individual
+   plan. The controller rechecks the saved plan, source files and guest.
+   On an uncertain apply, inspect HCP and Proxmox before retrying. The job
+   directory retains the original declaration as `original.tf.bak` and the
+   controller keeps the approved declaration in place.
+
+### Clone and restore checks
+
+Choose **Clone** or **Restore** in the guest panel. Select an online host
+and, for restores, a matching Mnemosyne backup. **Check destination** reads
+the native full-copy capability or checks the exact PBS volume and timestamp.
+The result lists compatible active storage and a suggested VMID. Free space
+alone does not guarantee a successful copy. Check reserved IDs, ACLs and
+original backup identity before proceeding.
+
+The dashboard does not reserve IDs, clone disks or restore over a guest.
+Use the source or storage link for native Proxmox access. Keep the copy
+stopped and isolated until you have reviewed its network identity, boot
+settings and Terraform ownership. Do not use the existing guest restore
+dialog for a new copy.
+
 ## Automation
 
 1. Choose **Terraform** to preview a new unprivileged Debian LXC or a VM with a Debian installer.
@@ -269,6 +314,7 @@ npm test
 npm run build
 python3 test_collect.py
 python3 test_guest.py
+python3 test_guest_edit.py
 cd ../terraform/proxmox
 python3 scripts/deploy_guest.py nash-cloud.profile.json --plan-only
 ```

@@ -45,6 +45,12 @@ def submit(phase, data):
     return client.post("/guest/" + phase, json=data, headers={"Origin": origin}, **opts)
 
 
+with patch("collect.recovery", return_value={"nextId": 104}) as recovery:
+    assert client.post("/guest/recovery", json={"action": "clone"}, **opts).status_code == 403
+    recovery.assert_not_called()
+    assert submit("recovery", {"action": "clone"}).json == {"nextId": 104}
+    recovery.assert_called_once_with(server.cfg, {"action": "clone"})
+
 with patch.object(server, "review") as review, patch.object(server, "api") as api:
     spec = dict(id=104, action="migrate", host="src", name="example", target="dst", state="running", kind="lxc")
     assert client.post("/guest/review", json=spec, **opts).status_code == 403

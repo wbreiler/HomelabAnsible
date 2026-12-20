@@ -86,8 +86,28 @@ def controller(action, body, last):
     return b'{"ok":true}'
 
 
+FIELDS = {"cores": (1, 64), "memory": (128, 524288), "disk": (1, 16384),
+          "max_restart": (0, 10), "max_relocate": (0, 10)}
+
+
+def validate_edit(spec):
+    require(set(spec) == {"tool", "workflow", "id", "kind", "name", "host", "field", "value"}
+            and spec["workflow"] == "guest-edit" and spec["tool"] == "terraform"
+            and type(spec["id"]) is int and 100 <= spec["id"] <= 999999999
+            and spec["kind"] in ("lxc", "qemu")
+            and all(isinstance(spec[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,126}", spec[k])
+                    for k in ("name", "host", "field"))
+            and spec["field"] in FIELDS and type(spec["value"]) is int, "Invalid guest change")
+    low, high = FIELDS[spec["field"]]
+    require(low <= spec["value"] <= high, f"Choose a value from {low} to {high}")
+
+
 def validate(spec, cfg):
     require(isinstance(spec, dict))
+    if spec.get("workflow") == "guest-edit":
+        require(catalog.get("guest-edit") == "terraform", "Update the Mac controller catalog first")
+        validate_edit(spec)
+        return
     if "workflow" in spec:
         require(set(spec) == {"tool", "workflow"} and spec["workflow"] in catalog
                 and catalog[spec["workflow"]] == spec["tool"], "Unknown controller workflow")

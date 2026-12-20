@@ -271,3 +271,57 @@ def review(cfg, body):
         if kind == "lxc" and not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
             notes.append("Storage lacks snapshot support. The backup may use a temporary copy and suspend the container.")
     return path, args, options["digest"], notes
+
+
+def recovery(cfg, body):
+    """Read only. A native Proxmox operator must reserve and isolate the destination."""
+    guest = live_guest(cfg, body)
+    node, kind, vmid = guest["node"], guest["type"], guest["vmid"]
+    action, target = body.get("action"), body.get("target")
+    nodes = {x["node"] for x in api(cfg, "/cluster/resources?type=node") if x["status"] == "online"}
+    if not isinstance(target, str) or target not in nodes:
+        raise ValueError("Choose an online host.")
+    proposed = int(api(cfg, "/cluster/nextid"))
+    if proposed == vmid or proposed in cfg["PROTECTED"]:
+        raise ValueError("No safe destination ID. Check Proxmox reservations.")
+    stores = api(cfg, f"/nodes/{target}/storage")
+    content = "rootdir" if kind == "lxc" else "images"
+    choices = [dict(name=s["storage"], free=s["avail"]) for s in stores
+               if s.get("active") and content in s.get("content", "").split(",") and s.get("avail", 0) > 0]
+    if not choices:
+        raise ValueError("No active destination storage for this guest type.")
+    notes = []
+    if action == "clone":
+        base = f"/nodes/{node}/{kind}/{vmid}"
+        conf = api(cfg, base + "/config")
+        if conf.get("lock"):
+            raise ValueError("The source is locked. Check its current task.")
+        feature = api(cfg, base + "/feature?feature=copy")
+        if not feature.get("hasFeature") or target not in feature.get("nodes", [node]):
+            raise ValueError("A full copy to this host is unavailable. Check the source storage.")
+        if any(re.fullmatch(r"(mp|dev|hostpci|usb)\d+|lxc|hookscript", k) for k in conf):
+            notes.append("Review host devices, mount points and hooks before copying.")
+        if kind == "lxc" and guest["status"] == "running":
+            notes.append("A running LXC may need a snapshot or shutdown before cloning.")
+        notes.append("Use a full clone with a unique hostname. Check capacity for every disk.")
+    elif action == "restore":
+        stamp = body.get("time")
+        prefix = "ct" if kind == "lxc" else "vm"
+        if type(stamp) is not int or stamp < 1 or stamp > time.time() + 86400:
+            raise ValueError("Choose a restore point.")
+        date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp))
+        volume = f"mnemosyne:backup/{prefix}/{vmid}/{date}"
+        backups = api(cfg, f"/nodes/{target}/storage/mnemosyne/content?vmid={vmid}")
+        record = next((b for b in backups if b.get("volid") == volume and b.get("ctime") == stamp
+                       and b.get("subtype") == kind and b.get("content") == "backup"), None)
+        if not record:
+            raise ValueError("This restore point is no longer available for that guest type.")
+        verified = (record.get("verification") or {}).get("state")
+        if verified == "failed":
+            raise ValueError("PBS verification failed. Select another restore point.")
+        notes += [volume, "PBS verification passed." if verified == "ok" else "No successful verification reported.",
+                  "Check the original guest identity. Reused VMIDs may include older guests.",
+                  "Restore from storage content to a new ID. Never restore over the source."]
+    else:
+        raise ValueError("Choose clone or restore.")
+    return dict(nextId=proposed, stores=choices, notes=notes)

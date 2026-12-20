@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from collect import review
+from collect import recovery, review
 
 
 class GuestTest(unittest.TestCase):
@@ -34,6 +34,24 @@ class GuestTest(unittest.TestCase):
 
     def plan(self, **changes):
         return review({"PROTECTED": [109]}, self.spec | changes)
+
+    def test_recovery(self):
+        self.routes["/cluster/resources?type=node"][0]["status"] = "online"
+        self.routes["/cluster/nextid"] = "105"
+        self.routes["/nodes/b/storage"][0]["content"] = "rootdir"
+        self.routes["/nodes/a/lxc/104/feature?feature=copy"] = dict(hasFeature=1, nodes=["b"])
+        record = dict(subtype="lxc", ctime=100, content="backup", verification={"state": "ok"},
+                      volid="mnemosyne:backup/ct/104/1970-01-01T00:01:40Z")
+        self.routes["/nodes/b/storage/mnemosyne/content?vmid=104"] = [record]
+        cfg = dict(PROTECTED=[109])
+        self.assertEqual(recovery(cfg, dict(self.spec, action="clone"))["nextId"], 105)
+        spec = dict(self.spec, action="restore", time=100)
+        self.assertIn(record["volid"], recovery(cfg, spec)["notes"])
+        for change in [dict(subtype="qemu"), dict(ctime=99), dict(verification={"state":"failed"})]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                recovery(cfg, spec)
+        with self.assertRaises(ValueError):
+            recovery(cfg, dict(spec, target="offline"))
 
     def test_modes(self):
         path, args, _, notes = self.plan()

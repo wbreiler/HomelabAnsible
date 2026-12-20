@@ -448,6 +448,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
                   item={item}
                   protectedIds={protectedIds}
                   nodes={all.nodes}
+                  inventory={all}
                   management={management}
                   refresh={refresh}
                 />
