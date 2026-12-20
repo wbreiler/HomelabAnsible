@@ -821,3 +821,5 @@ isolated nc-controller inventory. Keep the original slot state on the runner.
 Run the lock test as nash-controller with the public certificate only.
 Never copy the recovery key, Mac SSH keys, HCP login or .env to the guest.
 Keep private jobs on the existing controller until an approved cutover.
+Keep API access specific to the controller and the selected PVE host.
+Verify TLS and effective audit privileges before a temporary refresh plan.

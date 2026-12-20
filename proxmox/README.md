@@ -1619,3 +1619,12 @@ On the first boot, check the three mount units described in the
 [observer mount checks](docs/offsite-observer.md#guest-mount-checks).
 The play installs the same guest-local classic mount override. Reboot the
 new empty controller before staging state. Verify all three mounts.
+
+For a live refresh rehearsal, verify the PVE host firewall first. Use only
+the controller source /32 and the selected API destination /32 on TCP 8006.
+Back up the host rules before an approved edit. Compare all previous rules
+afterward. Verify TLS from the controller with the cluster CA before issuing
+temporary credentials. Explicit per-path ACLs must retain the audit privileges
+that the host grants at the root. Check effective token permissions on each
+path. Run only a plan on the isolated copy. Remove the temporary user and
+roles and verify the state checksum after the plan.
