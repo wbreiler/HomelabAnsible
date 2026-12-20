@@ -178,12 +178,21 @@ export function inventory(d) {
         Storage: x.storage,
         Size: gib(x.size),
         Format: x.format,
+        Verification: x.verification === "ok" ? "Verified" : x.verification === "failed" ? "Failed" :
+          x.verification || "No result",
+        Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
         Volume: x.volid,
       })),
     jobs: d.jobs.map((x) => ({
       Job: x.id,
       State: x.enabled ? "Enabled" : "Disabled",
       Schedule: x.schedule,
+      "Next run": date(x["next-run"]),
+      Selection: x.all ? "All guests" : x.pool ? "Pool " + x.pool : x.vmid || "—",
+      Excluded: x.exclude,
+      Compression: x.compress,
+      Retention: Object.entries(x["prune-backups"] || {}).map(([key, count]) => key + "=" + count)
+        .join(", ") || "Storage default",
       Storage: x.storage,
       Mode: x.mode,
       Host: x.node || "All",

@@ -39,6 +39,10 @@ Terraform owns provisioning, hardware, backup and HA policy.
 The dashboard uses an in-memory snapshot. Check its timestamp and select **Refresh** for new data.
 IP addresses come from guest configuration. DHCP addresses may appear as DHCP.
 Backup sizes are logical. Backup guest names use current VMID assignments.
+Backups and restore choices show PBS verification and protection status.
+**No result** means PBS supplied no verification result. Verification does
+not test a guest restore. Protection prevents ordinary pruning on PBS.
+Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
 ## Guest operations
 

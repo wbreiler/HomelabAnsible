@@ -14,6 +14,8 @@ Never renew a privileged configuration digest automatically.
 Require a single-use review for VM pause and resume. Reject HA guests.
 Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
+Expose only PBS verification state and protection flags for recovery status.
+Keep task identifiers, comments and owner details out of backup responses.
 Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
 from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion

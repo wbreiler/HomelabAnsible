@@ -151,7 +151,7 @@ def collect(cfg):
     for page, path, fields in [
         ("groups", "firewall/groups", "group"),
         ("ha", "ha/resources", "sid state group max_restart max_relocate"),
-        ("jobs", "backup", "id enabled schedule storage mode node"),
+        ("jobs", "backup", "id enabled schedule storage mode node next-run compress all vmid exclude pool prune-backups"),
         ("replication", "replication", "id target guest schedule disable"),
     ]:
         data[page] = [pick(row, fields) for row in query("/cluster/" + path) or []]
@@ -169,6 +169,8 @@ def collect(cfg):
             vmid, stamp = int(item["backup-id"]), item["backup-time"]
             data["backups"].append(dict(storage=store, vmid=vmid, format="pbs-" + kind,
                                         ctime=stamp, size=item.get("size"),
+                                        protected=item.get("protected"),
+                                        verification=(item.get("verification") or {}).get("state"),
                                         volid=f"{store}/{kind}/{vmid}/{stamp}"))
     except (requests.RequestException, ValueError, KeyError):
         errors.append("PBS backup inventory")

@@ -10,7 +10,7 @@ const source = {
   nodes: [],
   networks: [],
   volumes: [],
-  jobs: [],
+  jobs: [{ "prune-backups": { "keep-daily": 7 } }],
   groups: [],
   activity: [],
   snapshots: [],
@@ -21,7 +21,7 @@ const source = {
   images: [],
   backups: [
     { vmid: 1, ctime: 100 },
-    { vmid: 3, ctime: 200 },
+    { vmid: 3, ctime: 200, verification: "ok", protected: true },
   ],
   storage: ["a", "b"].flatMap((node) => [
     { node, storage: "local" },
@@ -37,6 +37,12 @@ assert.deepEqual(
 );
 assert.equal(rows.instances.find(x => x.ID === 4).Runtime, "paused");
 assert.equal(rows.storage.length, 3);
+assert.equal(rows.jobs[0].Retention, "keep-daily=7");
+assert.equal(rows.backups[0].Verification, "Verified");
+assert.equal(rows.backups[0].Protected, "Yes");
+assert.equal(rows.backups[1].Verification, "No result");
+assert.equal(rows.backups[1].Protected, "Unknown");
+assert.equal(inventory({ ...source, backups: [{ verification: "failed" }] }).backups[0].Verification, "Failed");
 assert.equal(rows.images.length, 1);
 assert.deepEqual(
   rows.instances.map(({ ID, Type }) => [ID, Type, guestKinds[Type]]),

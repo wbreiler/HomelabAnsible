@@ -246,7 +246,7 @@ function GuestSettings({ item, inventory }) {
   };
   const modes = { hardware: "Edit hardware", disk: "Grow disk", ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = inventory.backups.filter(b => b.ID === item.ID && b.Format === (kind === "lxc" ? "pbs-ct" : "pbs-vm"))
-    .map(b => ({ label: b.Created, description: b.Size, value: b.Volume.split("/").at(-1) }));
+    .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
   const edit = settings[mode];
   function reset(next) {
     choose(next); setValue(""); setField(settings[next]?.[0] || null);

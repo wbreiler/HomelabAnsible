@@ -42,7 +42,7 @@ const notes = {
   storage:
     "Shared pools appear once. Capacity and status reflect the first reporting host.",
   backups:
-    "Guest restore points visible through Proxmox Backup Server. Sizes are logical and do not represent deduplicated usage.",
+    "PBS reports the last verification result. No result means verification is unknown. Sizes are logical.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
@@ -492,6 +492,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
                             x.Interface,
                             x.IPv4,
                             x.Created,
+                            x.Verification,
                             x.Snapshot,
                             x.Size,
                           ]
