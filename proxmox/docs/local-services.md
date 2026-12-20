@@ -175,6 +175,10 @@ when rotating the guest keypair. Add the following entry to the private route li
   verify_nash_cloud: true
 ```
 
+Keep the HTTP/1.1 Upgrade and Connection headers for the authenticated
+`/console` WebSocket. Never publish a separate console port or exempt the
+viewer from the private ingress policy. See the [guest console guide](../../console/README.md#interactive-guest-console).
+
 The route verifies the upstream TLS certificate for the name nash-cloud and disables
 access logging for the OIDC callback. Publish a DNS-only A record for the private proxy address.
 The DNS record is publicly discoverable. The private ingress policy and Pocket ID control access.

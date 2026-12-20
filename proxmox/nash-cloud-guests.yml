@@ -21,7 +21,7 @@
 
     - name: Install packaged web and OIDC dependencies
       ansible.builtin.apt:
-        name: [ca-certificates, gunicorn, python3-flask, python3-authlib, python3-requests]
+        name: [ca-certificates, gunicorn, python3-flask, python3-authlib, python3-requests, python3-simple-websocket, python3-websockets]
         state: present
         update_cache: true
         cache_valid_time: 3600
