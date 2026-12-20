@@ -6,6 +6,8 @@ one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
+Allow raw LXC settings during migration only for an exact private CPU and
+NUMA profile. Verify both hosts. Keep other raw settings blocked.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.

@@ -64,6 +64,26 @@ class GuestTest(unittest.TestCase):
         self.check.update(running=0)
         self.assertEqual(self.plan(kind="qemu", state="stopped")[1], {"target": "b"})
 
+    def test_pinned_container(self):
+        cpu = dict(model="fixture", sockets=2, cores=4, cpus=8)
+        profile = dict(name="demo", cpus="0,2", mems="0", nodes={"a": cpu, "b": cpu})
+        cfg = dict(PROTECTED=[], MIGRATION_CPUSETS={"104": profile})
+        self.routes["/nodes/a/status"] = self.routes["/nodes/b/status"] = {"cpuinfo": cpu}
+        pins = [["lxc.cgroup2.cpuset.cpus", "0,2"], ["lxc.cgroup2.cpuset.mems", "0"]]
+        self.conf["lxc"] = pins
+        with self.assertRaises(ValueError):
+            self.plan()
+        plan = review(cfg, self.spec)
+        self.assertIn("CPU pinning", plan[3][0])
+        self.assertEqual(plan[1], {"target": "b", "restart": 1})
+        for change in [dict(lxc=pins + [["lxc.mount.entry", "disk"]]), dict(lxc=pins[:1]),
+                       dict(lxc=[pins[0], [pins[1][0], "1"]]), dict(unused0="local:disk")]:
+            with patch.dict(self.conf, change), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        self.routes["/nodes/b/status"] = {"cpuinfo": dict(cpu, cpus=4)}
+        with self.assertRaises(ValueError):
+            review(cfg, self.spec)
+
     def test_guards(self):
         for changed in [dict(id=109), dict(host="c"), dict(kind="qemu"), dict(name="renamed"),
                         dict(state="stopped"), dict(target="a"), dict(target="../"), dict(action="delete")]:

@@ -47,6 +47,15 @@ names and does not remap devices or move dependent guests. HA may change
 placement after migration. Review the next Terraform plan for placement drift.
 Do not apply a replacement to reconcile a move.
 
+For a pinned LXC, verify the online CPU IDs and NUMA placement on both hosts
+with `lscpu -e=CPU,NODE,ONLINE`. In private cloud.json, key `MIGRATION_CPUSETS`
+by VMID string. Each entry needs the guest `name`, exact `cpus` and `mems`
+strings, and a `nodes` map. For each host, record `model`, `sockets`, `cores`
+and `cpus` from its PVE status cpuinfo. Deploy the web playbook.
+Review and confirmation compare both host profiles and the two raw cgroup2
+cpuset entries. Recheck CPU numbering after firmware or hardware changes.
+The status API does not report individual CPU placement.
+
 Keep the details panel open for task updates or reopen it in the same browser
 tab. A successful HA submission still needs the original power state on the
 destination. After a timeout, check **Activity log** and refresh inventory.

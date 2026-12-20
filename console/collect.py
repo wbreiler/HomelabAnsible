@@ -150,6 +150,20 @@ def collect(cfg):
     return data
 
 
+def pinned_lxc(cfg, guest, options, target):
+    profile = cfg.get("MIGRATION_CPUSETS", {}).get(str(guest["vmid"]), {})
+    cpus, mems = profile.get("cpus"), profile.get("mems")
+    if (guest["type"] != "lxc" or guest["name"] != profile.get("name")
+            or not cpus or not mems or options.get("lxc") != [
+                ["lxc.cgroup2.cpuset.cpus", cpus], ["lxc.cgroup2.cpuset.mems", mems]]):
+        raise ValueError("Custom LXC settings require a verified CPU and NUMA profile or native review.")
+    for node in (guest["node"], target):
+        cpu = api(cfg, f"/nodes/{node}/status")["cpuinfo"]
+        if pick(cpu, "model sockets cores cpus") != profile["nodes"].get(node):
+            raise ValueError("Host CPU topology changed. Verify the CPU and NUMA pinning before migration.")
+    return f"Preserve CPU pinning ({cpus}) and NUMA memory nodes ({mems}) on {target}."
+
+
 def migration(cfg, guest, options, base, target):
     if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
         raise ValueError("Choose a different destination host.")
@@ -170,7 +184,7 @@ def migration(cfg, guest, options, base, target):
         raise ValueError("Power state changed. Refresh the guest.")
     if vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
         raise ValueError("Host CPU passthrough requires a compatibility review. Use an offline move.")
-    if any(re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc", k)
+    if any(re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc\..*", k)
            for k in options):
         raise ValueError("Review host-specific or unattached devices in Proxmox first.")
     nodes = api(cfg, "/cluster/resources?type=node")
@@ -199,6 +213,8 @@ def migration(cfg, guest, options, base, target):
         raise ValueError("Remove local installation media in Proxmox before migration.")
     args = {"target": target}
     notes = []
+    if "lxc" in options:
+        notes.append(pinned_lxc(cfg, guest, options, target))
     if running:
         args["online" if vm else "restart"] = 1
         notes.append("Live VM migration may briefly pause I/O." if vm else
