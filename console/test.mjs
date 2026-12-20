@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { guestKinds, inventory, labels } from "./data.js";
+import { instanceLink, guestKinds, inventory, labels } from "./data.js";
 
 const source = {
   guests: [
@@ -41,8 +41,11 @@ assert.deepEqual(
   rows.instances.map(({ ID, Type }) => [ID, Type, guestKinds[Type]]),
   [[1, "LXC", "lxc"], [4, "VM", "qemu"]],
 );
-assert.deepEqual(rows.containers, [rows.instances[0]]);
-assert.equal(rows.containers.length, 1);
+assert.equal("containers" in labels, false);
+assert.equal("containers" in rows, false);
+assert.equal(instanceLink("#containers"), "#instances");
+assert.equal(instanceLink("#containers/1"), "#instances/1");
+assert.equal(instanceLink("#nodes/1"), "#nodes/1");
 assert.equal(rows.types[0].Guests, 1);
 assert.deepEqual(
   rows.backups.map((b) => b.Guest),

@@ -1,8 +1,11 @@
 export const guestKinds = { VM: "qemu", LXC: "lxc" };
+export function instanceLink(hash) {
+  return hash.replace(/^#containers(?=\/|$)/, "#instances");
+}
+
 export const sections = {
   Compute: {
     instances: "Instances",
-    containers: "Containers",
     nodes: "Hosts",
     images: "Images",
     types: "Instance types",
@@ -105,7 +108,6 @@ export function inventory(d) {
     .map(compute);
   return {
     instances,
-    containers: instances.filter((x) => x.Type === "LXC"),
     nodes: d.nodes.map((x) => ({
       Host: x.node,
       State: x.status,

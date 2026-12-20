@@ -26,14 +26,12 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { guestKinds, inventory, labels, sections, pct, date, gib } from "./data";
+import { instanceLink, guestKinds, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
   instances:
     "Virtual machines (VMs) and LXC containers. Select a name for configuration and attached resources.",
-  containers:
-    "LXC guests across the cluster. Select a name for configuration and attached resources.",
   types:
     "CPU and memory combinations currently assigned to guests. These are observed configurations.",
   volumes:
@@ -176,7 +174,6 @@ function Dashboard({ d, rows }) {
         <div className="totals">
           {[
             "instances",
-            "containers",
             "nodes",
             "volumes",
             "snapshots",
@@ -301,7 +298,6 @@ function Dashboard({ d, rows }) {
 function token(id, x) {
   const keys = {
     instances: ["ID"],
-    containers: ["ID"],
     nodes: ["Host"],
     images: ["Host", "Volume", "Name"],
     types: ["Configuration"],
@@ -466,7 +462,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
     current = Math.min(page, pages || 1);
   const item =
     detail != null ? rows.find((x) => String(token(id, x)) === detail) : null;
-  const related = ["containers", "instances"].includes(id)
+  const related = id === "instances"
     ? ["volumes", "addresses", "snapshots", "backups"]
     : id === "nodes"
       ? ["instances"]
@@ -547,7 +543,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
         >
           {item ? (
             <SpaceBetween size="l">
-              {["instances", "containers"].includes(id) && (
+              {id === "instances" && (
                 <Power
                   key={item.Type + item.ID}
                   item={item}
@@ -605,7 +601,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
 }
 function App() {
   const [state, setState] = useState({ loading: true });
-  const [hash, setHash] = useState(location.hash);
+  const [hash, setHash] = useState(instanceLink(location.hash));
   const [search, setSearch] = useState("");
   const [dark, setDark] = useState(localStorage.theme === "dark");
   const [route, detail] = hash.slice(1).split("/");
@@ -613,7 +609,12 @@ function App() {
   const d = state.data;
   const rows = useMemo(() => d && inventory(d), [d]);
   useEffect(() => {
-    const change = () => setHash(location.hash);
+    const change = () => {
+      const next = instanceLink(location.hash);
+      if (next !== location.hash) history.replaceState(history.state, "", next);
+      setHash(next);
+    };
+    change();
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);

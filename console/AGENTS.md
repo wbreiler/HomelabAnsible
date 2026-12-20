@@ -6,7 +6,7 @@ approved single-create plans. Keep Ansible limited to the packaged applications.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.
-Instances includes VMs and LXCs. Derive the power request type from the selected guest.
+Keep one Instances page for VMs and LXCs. Preserve old Containers links. Derive the power request type from the selected guest.
 Use mock power requests in tests. Never exercise a live power change for testing.
 Run the offline tests and production build after changes. Keep guest configuration
 allowlisted. Never commit credentials, inventory snapshots or generated builds.

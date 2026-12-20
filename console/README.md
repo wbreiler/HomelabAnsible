@@ -7,7 +7,7 @@ Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://clo
 ## Use the console
 
 1. Open the configured private HTTPS name and sign in through Pocket ID.
-2. Open **Instances** for all VMs and LXCs. Sort by **Type** or search by name or VMID. **Containers** lists LXCs only.
+2. Open **Instances** for all VMs and LXCs. Sort by **Type** or search by name or VMID. Old Containers links open the same guest in Instances.
 3. Open a guest to inspect disks, network configuration, snapshots and restore points.
 4. Select **Start**, **Reboot** or **Shut down** and review the guest and host before confirmation.
 5. Check **Activity log** and refresh for the result. Acceptance only means PVE accepted the request.
