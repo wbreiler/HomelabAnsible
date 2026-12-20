@@ -58,6 +58,11 @@ def activity(rows):
             for row in rows]
 
 
+def user_snapshot(name):
+    return (isinstance(name, str) and name not in ("current", "pending", "vzdump")
+            and bool(re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", name)))
+
+
 def config(guest, data, options):
     node, vmid = guest["node"], guest["vmid"]
     for key, value in options.items():
@@ -88,7 +93,18 @@ def collect(cfg):
 
     def details(guest):
         path = f"/nodes/{guest['node']}/{guest['type']}/{guest['vmid']}"
-        return guest, query(path + "/config") or {}, query(path + "/snapshot") or []
+        options = query(path + "/config") or {}
+        if managed(cfg, guest):
+            feature = query(path + "/feature?feature=snapshot") or {}
+            if "hasFeature" in feature:
+                guest["snapshot_capable"] = bool(feature["hasFeature"])
+            if options.get("lock"):
+                guest["lock"] = options["lock"]
+            if guest["type"] == "qemu" and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
+                guest["host_cpu"] = True
+            if any(row[0] == "lxc.mount.entry" for row in options.get("lxc", []) if row):
+                guest["custom_mounts"] = True
+        return guest, options, query(path + "/snapshot") or []
 
 
     resources = query("/cluster/resources")
@@ -111,8 +127,9 @@ def collect(cfg):
         for guest, options, snapshots in pool.map(details, data["guests"]):
             config(guest, data, options)
             for snap in snapshots:
-                if snap["name"] != "current":
-                    data["snapshots"].append(dict(name=snap["name"], vmid=guest["vmid"], node=guest["node"]))
+                if user_snapshot(snap["name"]):
+                    data["snapshots"].append(dict(name=snap["name"], vmid=guest["vmid"], node=guest["node"],
+                                                  created=snap.get("snaptime"), state=snap.get("snapstate")))
     seen = set()
     for store in data["storage"]:
         node, name = store["node"], store["storage"]
@@ -155,9 +172,33 @@ def collect(cfg):
         errors.append("PBS backup inventory")
     data.update(json.loads(Path("files.json").read_text()))
     data["protected"] = cfg["PROTECTED"]
+    data["managed"] = [g["vmid"] for g in data["guests"] if managed(cfg, g)]
     data["management"] = cfg["PVE_HOSTS"]
     data["timestamp"] = int(time.time())
     return data
+
+
+def managed(cfg, guest):
+    identity = cfg.get("MANAGED_GUESTS", {}).get(str(guest["vmid"]))
+    return identity == [guest["type"], guest.get("name")] and guest["vmid"] not in cfg["PROTECTED"]
+
+
+def verified_device(cfg, guest, options, target):
+    profile = cfg.get("MIGRATION_DEVICES", {}).get(str(guest["vmid"]))
+    if not profile:
+        return None
+    devices = {k: v for k, v in options.items() if re.fullmatch(r"(dev|mp)\d+", k)}
+    if (guest["type"] != "lxc" or options.get("unprivileged") != 1 or "lxc" in options
+            or profile["name"] != guest["name"] or set(profile["nodes"]) != {guest["node"], target}
+            or devices != profile["devices"]):
+        raise ValueError("Device settings or hosts changed. Verify both hosts before migration.")
+    if devices == {"dev0": "/dev/net/tun"}:
+        return "dev0"
+    if set(devices) == {"mp0"}:
+        path, *flags = devices["mp0"].split(",")
+        if path.startswith("/") and {"shared=1", "ro=1", "replicate=0"} <= set(flags):
+            return "mp0"
+    raise ValueError("Unsupported device profile.")
 
 
 def pinned_lxc(cfg, guest, options, target):
@@ -196,7 +237,10 @@ def migration(cfg, guest, options, base, target):
         raise ValueError("Power state changed. Refresh the guest.")
     if vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
         raise ValueError("Host CPU passthrough requires a compatibility review. Use an offline move.")
+    verified = verified_device(cfg, guest, options, target)
     for key, value in options.items():
+        if key == verified:
+            continue
         if vm and re.fullmatch(r"serial\d+", key) and value == "socket":
             continue
         if re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc\..*", key):
@@ -217,6 +261,8 @@ def migration(cfg, guest, options, base, target):
     for disk in devices["volumes"]:
         name = disk["storage"]
         if name == "Bind mount":
+            if disk["device"] == verified:
+                continue
             raise ValueError(f"Verify the host path for {disk['device']} on both nodes. Use Proxmox for bind mounts.")
         if name not in stores:
             raise ValueError(f"{name} is unavailable on the target. Review mounts and storage in Proxmox.")
@@ -231,6 +277,10 @@ def migration(cfg, guest, options, base, target):
         raise ValueError("Remove local installation media in Proxmox before migration.")
     args = {"target": target}
     notes = []
+    if verified == "dev0":
+        notes.append("Preserve /dev/net/tun. Check the guest tunnel after restart.")
+    if verified == "mp0":
+        notes.append("The read-only shared mount stays on NFS. Verify mount availability after restart.")
     if "lxc" in options:
         notes.append(pinned_lxc(cfg, guest, options, target))
     if running:
@@ -268,11 +318,14 @@ def review(cfg, body):
     vmid, host, kind = guest["vmid"], guest["node"], guest["type"]
     base = f"/nodes/{host}/{kind}/{vmid}"
     action = body.get("action")
-    rights = {"migrate": "VM.Migrate", "snapshot": "VM.Snapshot", "backup": "VM.Backup"}
+    rights = {"migrate": "VM.Migrate", "snapshot": "VM.Snapshot", "backup": "VM.Backup",
+              "stop": "VM.PowerMgmt", "delete-snapshot": "VM.Snapshot"}
     if not isinstance(action, str) or action not in rights:
         raise ValueError("Unknown guest action.")
     if guest["status"] not in ("running", "stopped") or guest["status"] != body.get("state"):
         raise ValueError("Guest power state changed. Refresh before retrying.")
+    if action in ("stop", "delete-snapshot") and not managed(cfg, guest):
+        raise ValueError("This guest is outside the managed guest list.")
     permissions = api(cfg, "/access/permissions")
     if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
         raise ValueError("The console lacks permission for this guest.")
@@ -284,10 +337,27 @@ def review(cfg, body):
     path = base + "/" + action
     if action == "migrate":
         args, notes = migration(cfg, guest, options, base, body.get("target"))
+    elif action == "stop":
+        if guest["status"] != "running":
+            raise ValueError("Only a running guest can be force stopped.")
+        path, args = base + "/status/stop", {}
+        notes = ["Immediate power loss can corrupt data and disconnect users. Try Shut down first.",
+                 "HA may process the stop asynchronously. Check the final power state."]
+    elif action == "delete-snapshot":
+        name = body.get("snapshot")
+        if not user_snapshot(name):
+            raise ValueError("Select an existing named snapshot.")
+        snap = next((s for s in api(cfg, base + "/snapshot") if s["name"] == name), None)
+        if not snap or snap.get("snapstate") or not snap.get("snaptime"):
+            raise ValueError("The snapshot is missing or busy. Refresh and review again.")
+        path, args = base + "/snapshot/" + name, {}
+        notes = [f"Delete {name} permanently. This removes the local rollback point, including any saved RAM.",
+                 time.strftime("Created %Y-%m-%d %H:%M:%S UTC", time.gmtime(snap["snaptime"])),
+                 "PBS backups are unaffected."]
     elif action == "snapshot":
         name = body.get("snapshot")
-        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", name) or name == "current":
-            raise ValueError("Use 1–40 letters, digits, underscores or hyphens. Start with a letter.")
+        if not user_snapshot(name):
+            raise ValueError("Use a non-reserved name with 1–40 letters, digits, underscores or hyphens. Start with a letter.")
         if not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
             raise ValueError("The guest storage or configuration does not support snapshots.")
         if any(x["name"] == name for x in api(cfg, base + "/snapshot")):

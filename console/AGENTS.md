@@ -1,13 +1,19 @@
 # Nash Cloud
 
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
-Limit PVE writes to power, reviewed single-guest migration, snapshot creation,
+Limit PVE writes to power, reviewed single-guest migration, snapshot creation and deletion,
 one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Allow raw LXC settings during migration only for an exact private CPU and
 NUMA profile. Verify both hosts. Keep other raw settings blocked.
+Keep TUN and shared mount exceptions bound to exact private guest and host
+profiles. Preserve native review for privileged custom mounts.
+Require a single-use review and typed confirmation for force stop or deletion
+of one local snapshot. Enforce MANAGED_GUESTS and live ACLs. Never force
+metadata removal, skip locks, delete a guest, or roll it back.
+Run check_guest_actions.py after guest control changes. Inspect all refusals.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.

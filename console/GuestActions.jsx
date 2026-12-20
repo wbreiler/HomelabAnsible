@@ -8,6 +8,7 @@ import { gib, guestKinds, nativeLinks } from "./data";
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
   migrate: "Migrate", snapshot: "Create snapshot", backup: "Back up now",
+  stop: "Force stop", "delete-snapshot": "Delete snapshot",
 };
 
 async function request(path, payload) {
@@ -23,12 +24,17 @@ async function request(path, payload) {
   return data;
 }
 
-export default function GuestActions({ item, nodes, inventory, management, protectedIds, refresh }) {
+export default function GuestActions({ item, nodes, inventory, management, protectedIds, managed, refresh }) {
   const [action, choose] = useState("");
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, report] = useState(null);
   const [snapshot, setSnapshot] = useState("");
+  const [confirmation, confirm] = useState("");
+  const deleting = action === "delete-snapshot";
+  const snapshots = inventory.snapshots.filter(s => s.ID === item.ID && s.State === "available")
+    .map(s => ({ label: s.Snapshot, value: s.Snapshot, description: s.Created }));
+  const expected = deleting ? snapshot : action === "stop" ? item.Name : null;
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
     .map(n => ({ label: n.Host, value: n.Host, description: n.Memory + " RAM" }));
   const [target, select] = useState(targets.length === 1 ? targets[0] : null);
@@ -40,7 +46,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   const isPower = power.includes(action);
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
     item.Host + (action === "migrate" && target ? " → " + target.value :
-      action === "snapshot" ? " · " + snapshot : action === "backup" ? " → Mnemosyne" : "");
+      (action === "snapshot" || deleting) ? " · " + snapshot : action === "backup" ? " → Mnemosyne" : "");
 
   useEffect(() => {
     if (!task) return;
@@ -57,7 +63,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
         } else if (Date.now() >= end) {
           throw Error("Tracking timed out. Check the task and guest placement before retrying.");
         } else {
-          report({ type: "info", text: status === "placement" ?
+          report({ type: "info", text: status === "stopping" ? "Waiting for Proxmox to confirm the guest has stopped." : status === "placement" ?
             "Waiting for the guest to reach the destination in its original power state." :
             "Proxmox is processing the request. You can close this panel." });
           timer = setTimeout(poll, 4000);
@@ -83,14 +89,14 @@ export default function GuestActions({ item, nodes, inventory, management, prote
     const spec = { id: item.ID, name: item.Name, kind: guestKinds[item.Type],
       host: item.Host, state: item.State, action };
     if (action === "migrate") spec.target = target.value;
-    if (action === "snapshot") spec.snapshot = snapshot;
+    if (action === "snapshot" || deleting) spec.snapshot = snapshot;
     try {
       if (!plan && !isPower) {
         setPlan(await request("/guest/review", spec));
         return;
       }
       const response = isPower ? await request("/power", spec) :
-        await request("/guest/confirm", { review: plan.review });
+        await request("/guest/confirm", { review: plan.review, confirmation: expected ? confirmation : undefined });
       setLog(response.log);
       if (isPower) {
         report({ type: "success", text: "Proxmox accepted the request. Check Activity log for completion." });
@@ -118,13 +124,24 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       </Alert>}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>
+      ) : managed === false ? (
+        <StatusIndicator type="info">This guest is outside the dashboard management scope.</StatusIndicator>
       ) : action ? (
         <Alert type={plan || isPower ? "warning" : "info"} header={title}>
           <SpaceBetween size="s">
             {isPower ? (action === "start" ? "This allocates host resources." :
               "This interrupts running services and connections.") :
               plan ? <><ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
-                Review expires after two minutes. Proxmox checks run again on confirmation.</> :
+                Review expires after two minutes. Proxmox checks run again on confirmation.
+                {expected && <FormField label={`Type ${expected} to confirm`}>
+                  <Input value={confirmation} disabled={busy} onChange={({ detail }) => confirm(detail.value)} />
+                </FormField>}</> :
+              deleting ? <FormField label="Snapshot to delete" description="Permanently remove one local snapshot.">
+                <Select options={snapshots} selectedOption={snapshots.find(s => s.value === snapshot) || null}
+                  disabled={busy} placeholder="Choose a snapshot" empty="No available snapshots"
+                  onChange={({ detail }) => setSnapshot(detail.selectedOption.value)} />
+              </FormField> :
+              action === "stop" ? "Force stop can lose unsaved data. Use only if a graceful shutdown is unsuitable." :
               action === "migrate" ? (
                 <FormField label="Destination host" description="Check storage, HA rules and downtime before moving the guest.">
                   <Select selectedOption={target} options={targets} disabled={busy}
@@ -139,22 +156,36 @@ export default function GuestActions({ item, nodes, inventory, management, prote
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
               <Button variant="primary" loading={busy} onClick={submit}
-                disabled={(action === "migrate" && !target) || (action === "snapshot" && !snapshot)}>
+                disabled={(action === "migrate" && !target) || ((action === "snapshot" || deleting) && !snapshot)
+                  || Boolean(plan && expected && confirmation !== expected)}>
                 {plan || isPower ? "Confirm " + labels[action].toLowerCase() : "Review"}
               </Button>
             </SpaceBetween>
           </SpaceBetween>
         </Alert>
       ) : (
-        <SpaceBetween direction="horizontal" size="xs">
-          {[...power, "migrate", "snapshot", "backup"].map(a => (
-            <Button key={a} disabled={!!task} onClick={() => { report(null); choose(a); }}>
-              {labels[a]}
-            </Button>
-          ))}
+        <SpaceBetween size="xs">
+          {item.Lock && <SpaceBetween direction="horizontal" size="xs">
+            <StatusIndicator type="warning">Guest lock · {item.Lock}. Refresh after the task ends.</StatusIndicator>
+            <Button onClick={() => refresh(true)}>Refresh inventory</Button>
+          </SpaceBetween>}
+          {item.Migration && <StatusIndicator type="info">{item.Migration}.</StatusIndicator>}
+          {item.Snapshots === "Unavailable" &&
+            <StatusIndicator type="info">Local snapshots are unavailable. Use Back up now for a PBS restore point.</StatusIndicator>}
+          <SpaceBetween direction="horizontal" size="xs">
+            {[...power, "migrate", "snapshot", "backup",
+              ...(managed && item.State === "running" ? ["stop"] : []),
+              ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
+              <Button key={a} disabled={!!task || !!item.Lock || (a === "migrate" && !!item.Migration)
+                || (a === "snapshot" && item.Snapshots === "Unavailable")}
+                onClick={() => { report(null); confirm(""); setSnapshot(""); choose(a); }}>
+                {labels[a]}
+              </Button>
+            ))}
+          </SpaceBetween>
         </SpaceBetween>
       )}
-      {!protectedIds.includes(item.ID) && !action && !task &&
+      {!protectedIds.includes(item.ID) && managed !== false && !item.Lock && !action && !task &&
         <GuestSettings item={item} inventory={inventory} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>

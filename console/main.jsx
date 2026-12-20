@@ -320,7 +320,7 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
+function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, management }) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
@@ -364,7 +364,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
   const item =
     detail != null ? rows.find((x) => String(token(id, x)) === detail) : null;
   const related = id === "instances"
-    ? ["volumes", "addresses", "snapshots", "backups"]
+    ? ["activity", "volumes", "addresses", "snapshots", "backups"]
     : id === "nodes"
       ? ["instances"]
       : [];
@@ -450,6 +450,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
                   key={[item.Type, item.ID, item.Host, item.Name, item.State].join("/")}
                   item={item}
                   protectedIds={protectedIds}
+                  managed={managedIds?.includes(item.ID)}
                   nodes={all.nodes}
                   inventory={all}
                   management={management}
@@ -466,7 +467,8 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
               />
               {related.map((k) => {
                 const matches = all[k].filter((x) =>
-                  id === "nodes" ? x.Host === item.Host : x.ID === item.ID,
+                  id === "nodes" ? x.Host === item.Host :
+                    k === "activity" ? String(x.Resource) === String(item.ID) : x.ID === item.ID,
                 );
                 return (
                   <div key={k}>
@@ -477,6 +479,9 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
                       <div key={token(k, x)}>
                         <Link href={"#" + k + "/" + token(k, x)}>
                           {[
+                            x.Task,
+                            x.Started,
+                            x.Task && x.State,
                             x.Name,
                             x.Type,
                             x.Device,
@@ -514,8 +519,9 @@ function App() {
   const id = Object.hasOwn(labels, route) ? route : "home";
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
+  const followTasks = id === "activity" || (id === "instances" && detail != null);
   useEffect(() => {
-    if (id !== "activity") {
+    if (!followTasks) {
       setLiveTasks(null);
       return;
     }
@@ -538,10 +544,10 @@ function App() {
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [id]);
+  }, [followTasks]);
   const d = state.data;
-  const rows = useMemo(() => d && inventory(id === "activity" ?
-    { ...d, activity: liveTasks || [] } : d), [d, id, liveTasks]);
+  const rows = useMemo(() => d && inventory(followTasks ?
+    { ...d, activity: liveTasks || [] } : d), [d, followTasks, liveTasks]);
   useEffect(() => {
     const change = () => {
       const next = instanceLink(location.hash);
@@ -692,7 +698,7 @@ function App() {
             >
               {labels[id]}
             </Header>
-            {id === "activity" && activityError && (
+            {followTasks && activityError && (
               <Alert type="warning">Task list refresh failed. Retrying in 5 seconds.</Alert>
             )}
             {state.error && (
@@ -724,6 +730,7 @@ function App() {
                   all={rows}
                   refresh={load}
                   protectedIds={d.protected}
+                  managedIds={d.managed}
                   management={d.management}
                 />
               ))}

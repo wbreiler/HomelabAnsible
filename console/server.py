@@ -212,7 +212,7 @@ def guest_action(phase):
     if phase not in ("review", "confirm") or not isinstance(body, dict):
         abort(400)
     key = body.get("review")
-    if phase == "confirm" and (not isinstance(key, str) or set(body) != {"review"}):
+    if phase == "confirm" and (not isinstance(key, str) or set(body) - {"review", "confirmation"}):
         abort(400)
     if not operations.acquire(False):
         return jsonify(error="Another guest request is in progress. Review again."), 409
@@ -233,12 +233,19 @@ def guest_action(phase):
         if not pending:
             raise ValueError("Review expired or already used. Review again.")
         expires, spec, plan = pending
+        if spec["action"] in ("stop", "delete-snapshot"):
+            expected = spec["name"] if spec["action"] == "stop" else spec["snapshot"]
+            if body.get("confirmation") != expected:
+                return jsonify(error="Confirmation did not match. Review again."), 409
+        elif "confirmation" in body:
+            abort(400)
         if review(cfg, spec) != plan or expires <= time.monotonic():
             raise ValueError("The plan changed or expired. Review again.")
         for token, (_, other, _) in list(reviews.items()):
             if other["id"] == spec["id"]:
                 del reviews[token]
-        task = api(cfg, plan[0], "POST", data=plan[1])
+        method = "DELETE" if spec["action"] == "delete-snapshot" else "POST"
+        task = api(cfg, plan[0], method, data=plan[1])
         app.logger.warning("Accepted %s for guest %s on %s, target %s",
                            spec["action"], spec["id"], spec["host"], plan[1].get("target", "-"))
         if not isinstance(task, str) or not task.startswith("UPID:"):
@@ -267,12 +274,18 @@ def task_status(ref):
             return jsonify(status="running")
         if status.get("exitstatus") != "OK":
             return jsonify(status="failed")
-        if spec["action"] == "migrate":
+        if spec["action"] in ("migrate", "stop"):
             # HA can accept a move before the guest arrives.
             guests = api(cfg, "/cluster/resources?type=vm")
+            moving = spec["action"] == "migrate"
+            node, desired = (spec["target"], spec["state"]) if moving else (spec["host"], "stopped")
             if not any((g.get("vmid"), g.get("name"), g.get("type"), g.get("node"), g.get("status")) ==
-                       (spec["id"], spec["name"], spec["kind"], spec["target"], spec["state"]) for g in guests):
-                return jsonify(status="placement")
+                       (spec["id"], spec["name"], spec["kind"], node, desired) for g in guests):
+                return jsonify(status="placement" if moving else "stopping")
+        if spec["action"] == "delete-snapshot":
+            snapshots = api(cfg, "/nodes/{host}/{kind}/{id}/snapshot".format(**spec))
+            if any(s["name"] == spec["snapshot"] for s in snapshots):
+                return jsonify(status="failed")
         return jsonify(status="completed")
     except (requests.RequestException, ValueError, KeyError):
         return jsonify(error="Could not read task status. Check Activity log."), 502

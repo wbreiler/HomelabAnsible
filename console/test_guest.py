@@ -127,8 +127,54 @@ class GuestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "serial0"):
             self.plan(kind="qemu", state="stopped")
 
+    def test_verified_devices(self):
+        profile = dict(name="demo", nodes=["a", "b"], devices={"dev0": "/dev/net/tun"})
+        cfg = dict(PROTECTED=[], MIGRATION_DEVICES={"104": profile})
+        self.conf.update(unprivileged=1, dev0="/dev/net/tun")
+        self.assertIn("/dev/net/tun", review(cfg, self.spec)[3][0])
+        for diff in [dict(dev1="/dev/other"), dict(dev0="/dev/random"), dict(unprivileged=0),
+                     dict(mp0="/mnt,mp=/mnt"), dict(lxc=[["lxc.cap.drop", ""]])]:
+            with patch.dict(self.conf, diff), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        del self.conf["dev0"]
+        self.conf["mp0"] = "/src,mp=/dst,ro=1,shared=1,replicate=0"
+        profile["devices"] = {"mp0": self.conf["mp0"]}
+        self.assertIn("NFS", review(cfg, self.spec)[3][0])
+        for diff in [dict(name="renamed"), dict(nodes=["a", "c"])]:
+            with patch.dict(profile, diff), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        for flag in ("ro=1", "shared=1", "replicate=0"):
+            with patch.dict(self.conf, mp0=self.conf["mp0"].replace(flag, "")), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+
+    def test_stop_and_snapshot_deletion(self):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"104": ["lxc", "demo"]})
+        stop = dict(self.spec, action="stop", skiplock=1)
+        delete = dict(self.spec, action="delete-snapshot", snapshot="old", force=1)
+        with self.assertRaises(ValueError):
+            review(cfg, stop)
+        self.routes["/access/permissions"]["/vms/104"]["VM.PowerMgmt"] = 1
+        self.assertEqual(review(cfg, stop)[:2], ("/nodes/a/lxc/104/status/stop", {}))
+        snap = self.routes["/nodes/a/lxc/104/snapshot"][0]
+        snap["snaptime"] = 100
+        plan = review(cfg, delete)
+        self.assertEqual(plan[:2], ("/nodes/a/lxc/104/snapshot/old", {}))
+        snap["snaptime"] += 1
+        self.assertNotEqual(plan, review(cfg, delete))
+        for bad in ["current", "pending", "vzdump", "gone", "../old", "old?force=1", "old/"]:
+            with self.assertRaises(ValueError):
+                review(cfg, dict(delete, snapshot=bad))
+        for action in (stop, delete):
+            for change in [dict(PROTECTED=[104]), dict(MANAGED_GUESTS={}),
+                           dict(MANAGED_GUESTS={"104": ["lxc", "renamed"]})]:
+                with self.assertRaises(ValueError):
+                    review(cfg | change, action)
+        self.live["status"] = "stopped"
+        with self.assertRaises(ValueError):
+            review(cfg, dict(stop, state="stopped"))
+
     def test_creation_only(self):
-        for name in ["old", "current", "../bad", "x&delete", ""]:
+        for name in ["old", "current", "vzdump", "pending", "../bad", "x&delete", ""]:
             with self.assertRaises(ValueError):
                 self.plan(action="snapshot", snapshot=name)
         self.assertEqual(self.plan(action="snapshot", snapshot="pre-change")[1], {"snapname": "pre-change"})

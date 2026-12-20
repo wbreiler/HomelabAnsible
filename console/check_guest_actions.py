@@ -1,0 +1,56 @@
+"""Read-only review coverage for the deployed console. Run on the console guest."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import sys
+
+import collect
+
+
+def check_guest(cfg, guest):
+    spec = dict(id=guest["vmid"], host=guest["node"], name=guest["name"],
+                state=guest["status"], kind=guest["type"])
+    allowed = collect.managed(cfg, guest)
+    base = "/nodes/{host}/{kind}/{id}".format(**spec)
+    checks = [("snapshot", "review-check"), ("backup", None)]
+    if spec["state"] == "running" or not allowed:
+        checks.append(("stop", None))
+    snapshots = collect.api(cfg, base + "/snapshot")
+    checks.extend(("delete-snapshot", s["name"]) for s in snapshots if collect.user_snapshot(s["name"]))
+    if not allowed:
+        checks.append(("delete-snapshot", "review-check"))
+    counts = Counter()
+    for action, name in checks:
+        request = dict(spec, action=action, snapshot=name)
+        try:
+            plan = collect.review(cfg, request)
+            if not allowed or plan != collect.review(cfg, request):
+                raise RuntimeError(f"Unexpected or unstable review for {spec['id']} {action}")
+            counts[action] += 1
+        except ValueError as error:
+            if not allowed and str(error) in ("Protected or invalid guest", "The console lacks permission for this guest.",
+                                              "This guest is outside the managed guest list."):
+                counts["excluded"] += 1
+            elif (allowed and action == "snapshot" and str(error) == "The guest storage or configuration does not support snapshots."
+                  and collect.api(cfg, base + "/feature?feature=snapshot").get("hasFeature") == 0):
+                counts["unsupported snapshot"] += 1
+            else:
+                print(spec["id"], action, str(error))
+                counts["blocked"] += 1
+    return counts
+
+
+if __name__ == "__main__":
+    cfg = json.loads(Path("/etc/nash-cloud/cloud.json").read_text())
+    cfg["CA"] = "/opt/nash-cloud/ca.pem"
+    get = collect.api
+    collect.api = lambda cfg, path: get(cfg, path)
+    guests = collect.api(cfg, "/cluster/resources?type=vm")
+    actual = {str(g["vmid"]) for g in guests if collect.managed(cfg, g)}
+    if not actual or actual != set(cfg["MANAGED_GUESTS"]):
+        sys.exit("Managed guest identities changed. Review the private configuration.")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        totals = sum(pool.map(lambda g: check_guest(cfg, g), guests), Counter())
+    print(len(guests), "guests,", len(actual), "managed,", dict(totals))
+    sys.exit(int(bool(totals["blocked"])))

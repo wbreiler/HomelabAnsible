@@ -42,6 +42,21 @@ assert.deepEqual(
   [[1, "LXC", "lxc"], [4, "VM", "qemu"]],
 );
 assert.equal("containers" in labels, false);
+const capabilities = inventory({
+  ...source,
+  guests: [
+    { ...source.guests[0], snapshot_capable: false, lock: "backup", custom_mounts: true },
+    { ...source.guests[1], snapshot_capable: true, host_cpu: true, status: "running" },
+  ],
+  snapshots: [{ vmid: 4, name: "before-change", created: 1234 }],
+});
+assert.equal(capabilities.instances[0].Snapshots, "Unavailable");
+assert.equal(capabilities.instances[0].Lock, "backup");
+assert.match(capabilities.instances[0].Migration, /custom mounts/);
+assert.equal(capabilities.instances[1].Snapshots, "Supported");
+assert.match(capabilities.instances[1].Migration, /Shut down/);
+assert.equal(capabilities.snapshots[0].State, "available");
+assert.equal(capabilities.snapshots[0].Created, new Date(1234000).toLocaleString());
 assert.equal("containers" in rows, false);
 assert.equal(instanceLink("#containers"), "#instances");
 assert.equal(instanceLink("#containers/1"), "#instances/1");

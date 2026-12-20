@@ -37,9 +37,14 @@ Links depend on the recent PVE task list. Use the native task history for
 older output. Treat log text as private even with sensitive-line filtering.
 
 Open **Instances**, select the guest name and choose an action.
+The instance panel lists the five latest cluster tasks tagged with that
+guest ID. Select a task to follow its output. Refresh the inventory after
+a lock clears. Proxmox reserves temporary backup snapshots for its own use.
 
 | Action | Behavior |
 | --- | --- |
+| Force stop | Immediately cut power to a running guest. This can corrupt data. Try Shut down first. Review and type the guest name. HA can delay the stop. |
+| Delete snapshot | Select one named local snapshot, review its creation time and type its name. Deletion permanently removes that rollback point, including saved RAM. PBS backups remain intact. |
 | Migrate | Select another online host. A running LXC stops and restarts. A running VM requests live migration. A stopped guest stays offline. |
 | Create snapshot | Choose a unique name. The snapshot excludes RAM and consumes guest storage. |
 | Back up now | Submit one snapshot-mode backup to Mnemosyne without requesting pruning. Containers can fall back to suspend mode. Excluded disks and bind mounts remain excluded. |
@@ -50,6 +55,14 @@ guest identity, power state, configuration digest, lock and permissions.
 A confirmation expires after two minutes or on a web service restart. The
 server repeats the checks and consumes the review before sending one write.
 Never retry an uncertain request until you inspect the task in Proxmox.
+
+The two destructive operations require an exact VMID, guest type and name
+in the private `MANAGED_GUESTS` map in cloud.json. Keys are decimal VMID
+strings. Values are arrays of the PVE type and name. Approve changes to
+this list separately. Protected IDs always take precedence. The dashboard
+also checks the current PVE permission. It never overrides locks or forces
+snapshot metadata removal. Refresh after a backup releases its lock.
+If PVE reports no local snapshot support, use **Back up now** for PBS.
 
 Migration checks quorum, the native destination list, strict affinity,
 active bridges, RAM and local disk sizes. Review replication warnings, even
@@ -68,16 +81,29 @@ Review and confirmation compare both host profiles and the two raw cgroup2
 cpuset entries. Recheck CPU numbering after firmware or hardware changes.
 The status API does not report individual CPU placement.
 
+Use `MIGRATION_DEVICES` only for individually approved unprivileged LXCs.
+Key each entry by decimal VMID string. Record the exact `name`, the two
+verified host names in `nodes`, and the complete PVE dev and mp settings
+in `devices`. The supported layouts are a single TUN device at dev0 or
+a single read-only, shared, non-replicated bind mount at mp0.
+Verify character device 10:200 on both hosts for TUN. For a shared mount,
+access the directory to trigger automount and use `findmnt -T` to verify
+the same read-only NFS source on both hosts. Repeat after host changes.
+The web service compares the guest configuration to this record. It cannot
+check the live host filesystem. Privileged custom mounts require native review.
+
 After migration changes, use the pinned console SSH connection from the
 repository root. Set CONSOLE to the verified SSH destination.
 
 ```sh
 ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_migrations.py
+ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_guest_actions.py
 ```
 
-This read-only check runs the installed review for every guest and peer.
-It repeats successful reviews to check stability. It reports protected guests
-separately and exits nonzero on refusals or errors. Investigate every refusal.
+These read-only checks cover guest migrations, backup, snapshot creation,
+existing snapshot deletion and force stop for running guests. They repeat
+successful reviews to check stability. Inspect every refusal. The action
+check counts unsupported snapshots separately after a second PVE feature check.
 Recheck temporary locks after the task ends. A passing review does not test a move.
 
 Keep the details panel open for task updates or reopen it in the same browser

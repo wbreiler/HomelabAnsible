@@ -95,6 +95,35 @@ with patch.object(server, "review") as review, patch.object(server, "api") as ap
     assert client.get(task, **opts).json["status"] == "placement"
     assert client.get(task, **opts).json["status"] == "completed"
 
+for action, verb, path, expected in (
+    ("stop", "POST", "/nodes/src/lxc/104/status/stop", "example"),
+    ("delete-snapshot", "DELETE", "/nodes/src/lxc/104/snapshot/old", "old"),
+):
+    request = dict(spec, action=action, snapshot="old")
+    with patch.object(server, "review", return_value=(path, {}, "digest", ["warning"])) as review, \
+            patch.object(server, "api") as api:
+        for wrong in ({}, {"confirmation": "wrong"}):
+            token = submit("review", request).json["review"]
+            assert submit("confirm", {"review": token, **wrong}).status_code == 409
+            assert submit("confirm", {"review": token, "confirmation": expected}).status_code == 409
+        token = submit("review", request).json["review"]
+        review.return_value = (path, {}, "changed", ["warning"])
+        assert submit("confirm", {"review": token, "confirmation": expected}).status_code == 409
+        api.assert_not_called()
+        token = submit("review", request).json["review"]
+        api.return_value = "UPID:src:test"
+        result = submit("confirm", {"review": token, "confirmation": expected})
+        assert result.status_code == 202
+        api.assert_called_once_with(server.cfg, path, verb, data={})
+        url = "/guest/task/" + result.json["task"]
+        if action == "stop":
+            api.side_effect = [done, [], done, [dict(vmid=104, type="lxc", node="src", name="example", status="stopped")]]
+            assert client.get(url, **opts).json["status"] == "stopping"
+        else:
+            api.side_effect = [done, [dict(name="old")], done, []]
+            assert client.get(url, **opts).json["status"] == "failed"
+        assert client.get(url, **opts).json["status"] == "completed"
+
 assert client.post("/logout", headers={"Origin": origin}, **opts).status_code == 200
 assert client.get("/api", **opts).status_code == 401
 print("PASS: proxy, session, callback, owner, origin, power request and sign-out")
