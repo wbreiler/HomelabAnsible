@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Header, Link, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
 
-export default function TaskLog({ task, rows }) {
+export default function TaskLog({ task, rows, onTransfer }) {
   const [lines, setLines] = useState([]);
   const [paused, pause] = useState(false);
   const [done, finish] = useState(false);
@@ -58,7 +58,10 @@ export default function TaskLog({ task, rows }) {
     </SpaceBetween>}>Task output</Header>
     {task.Task === "hamigrate" && <Alert type="info">
       This task requests HA placement. Proxmox logs the transfer separately.{" "}
-      {transfer ? <Link href={"#activity/" + transfer.ref}>Open {transfer.Task} output</Link> :
+      {transfer ? <Link href={"#activity/" + transfer.ref} onFollow={onTransfer ? e => {
+        e.preventDefault();
+        onTransfer(transfer);
+      } : undefined}>Open {transfer.Task} output</Link> :
         "Look for the guest’s migration task in Activity log."}
     </Alert>}
     <StatusIndicator type={error ? "warning" : done || paused ? "info" : "in-progress"}>

@@ -128,18 +128,22 @@ private_line = re.compile(
     r"bearer\s|://[^/\s]+@|[A-Za-z0-9+/=_-]{80,}", re.I)
 
 
+def register_tasks(records):
+    rows = activity(records)
+    with log_lock:
+        for row, record in zip(rows, records):
+            log_tasks.pop(row["ref"], None)
+            log_tasks[row["ref"]] = (row["node"], record["upid"])
+        while len(log_tasks) > 512:
+            log_tasks.pop(next(iter(log_tasks)))
+    return rows
+
+
 @app.get("/activity")
 def recent_tasks():
     try:
         records = api(cfg, "/cluster/tasks")
-        rows = activity(records)
-        with log_lock:
-            for row, record in zip(rows, records):
-                log_tasks.pop(row["ref"], None)
-                log_tasks[row["ref"]] = (row["node"], record["upid"])
-            while len(log_tasks) > 512:
-                log_tasks.pop(next(iter(log_tasks)))
-        return jsonify(rows)
+        return jsonify(register_tasks(records))
     except (requests.RequestException, KeyError, ValueError):
         return jsonify(error="Could not refresh cluster tasks."), 502
 
@@ -392,6 +396,24 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if view == "tasks":
+            page = request.args.get("page", "0")
+            if not re.fullmatch(r"[0-9]{1,5}", page):
+                abort(400)
+            records = []
+            nodes = inventory["nodes"] if guest else [row]
+            for node in nodes:
+                name = node["node"]
+                if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", name):
+                    abort(400)
+                path = f"/nodes/{name}/tasks?source=all&limit=51&start={int(page) * 50}"
+                batch = api(cfg, path + ("&vmid=" + resource if guest else ""))
+                if any(t["node"] != name or (guest and str(t["id"]) != resource) for t in batch):
+                    raise ValueError("Unexpected task scope")
+                records.append(batch)
+            rows = register_tasks([t for batch in records for t in batch[:50]])
+            return jsonify(rows=sorted(rows, key=lambda t: t["starttime"], reverse=True),
+                           more=any(len(batch) > 50 for batch in records))
         if view == "history":
             period = request.args.get("period", "hour")
             if period not in ("hour", "day", "week", "month", "year"):

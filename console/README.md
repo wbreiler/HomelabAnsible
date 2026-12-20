@@ -51,11 +51,14 @@ Scroll up to read earlier output. Select **Latest line** to follow the tail.
 HA requests and transfers have separate logs. The viewer links a recent
 transfer on the same source host for the same guest within five minutes
 of the request. Check the resource and time before relying on that match.
-Links depend on the recent PVE task list. Use the native task history for
-older output. Treat log text as private even with sensitive-line filtering.
+For older output, open **Monitoring and configuration → Task history**.
+Select a task to follow it. Guest history checks both hosts by VMID.
+Host history checks only the selected host. Each page contains up to 50 tasks
+per host. New tasks can shift the page boundaries. A reused VMID can include
+older guest records. Treat output as private even with sensitive-line filtering.
 
 Open **Instances**, select the guest name and choose an action.
-The instance panel lists the five latest cluster tasks tagged with that
+The instance panel lists recent cluster tasks tagged with that
 guest ID. Select a task to follow its output. Refresh the inventory after
 a lock clears. Proxmox reserves temporary backup snapshots for its own use.
 
@@ -134,7 +137,8 @@ ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_guest_actio
 ```
 
 These read-only checks cover guest migrations, backup, snapshot creation,
-existing snapshot deletion and force stop for running guests. They repeat
+existing snapshot deletion and force stop for running guests.
+They review reset and pause or resume when VM runtime and HA state permit. They repeat
 successful reviews to check stability. Inspect every refusal. The action
 check counts unsupported snapshots separately after a second PVE feature check.
 Recheck temporary locks after the task ends. A passing review does not test a move.

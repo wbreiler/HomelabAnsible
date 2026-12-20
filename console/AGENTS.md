@@ -35,7 +35,8 @@ After migration changes, run check_migrations.py against the deployed service.
 Account for every guest and peer. Inspect each refusal and recheck temporary
 locks. Separate successful reviews from completed migration tasks.
 Keep task logs behind the same owner session. Resolve task references only
-from PVE inventory. Never accept a caller-supplied node, task ID or API path.
+from PVE inventory or paginated node task lists. Verify node and guest ID
+before registering archived log handles. Never accept a caller-supplied node, task ID or API path.
 Test incremental reads on a live task and verify completed output separately.
 Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded

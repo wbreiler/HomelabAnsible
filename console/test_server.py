@@ -47,6 +47,13 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day")
     api.return_value = [dict(guest=104, id="104-0"), dict(guest=105, id="105-0")]
     assert client.get("/inspect/guest/104/replication", **opts).json == [dict(id="104-0")]
+    assert client.get("/inspect/guest/104/tasks?page=-1", **opts).status_code == 400
+    api.return_value = [dict(node="src", id="104", upid="UPID:src:test", type="qmstart", starttime=1)] * 51
+    page = client.get("/inspect/guest/104/tasks?page=1", **opts).json
+    api.assert_called_with(server.cfg, "/nodes/src/tasks?source=all&limit=51&start=50&vmid=104")
+    assert page["more"] and len(page["rows"]) == 50 and "UPID:" not in str(page)
+    api.return_value = [dict(node="src", id="105")]
+    assert client.get("/inspect/guest/104/tasks", **opts).status_code == 502
     assert all(len(call.args) == 2 for call in api.call_args_list)
 
 with patch.object(server, "api") as api:

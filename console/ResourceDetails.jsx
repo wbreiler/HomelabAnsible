@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
+import TaskLog from "./TaskLog";
 import { date, gib } from "./data";
 
 const common = {
-  runtime: "Runtime", history: "Performance", rules: "Firewall rules",
+  runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
   policy: "Firewall options", replication: "Replication status",
 };
 const hostViews = {
@@ -55,6 +56,29 @@ function display(key, value) {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+function TaskHistory({ result, page, turn }) {
+  const [task, select] = useState(null);
+  const rows = result.rows.map(r => ({
+    Task: r.type, Resource: r.id, Host: r.node, start: r.starttime, ref: r.ref, State: r.status || "In progress",
+  }));
+  return <SpaceBetween size="s">
+    <SpaceBetween direction="horizontal" size="s">
+      <Button disabled={!page} onClick={() => turn(page - 1)}>Newer</Button>
+      <Button disabled={!result.more} onClick={() => turn(page + 1)}>Older</Button>
+      Page {page + 1} · Up to 50 tasks per host
+    </SpaceBetween>
+    <Select ariaLabel="Task output" placeholder="Select a task to follow" empty="No recorded tasks"
+      selectedOption={task} filteringType="auto"
+      options={rows.map(r => ({ ...r, label: r.Task + " · " + date(r.start), value: r.ref,
+        description: [r.Host, r.Resource, r.State].filter(Boolean).join(" · ") }))}
+      onChange={e => select(e.detail.selectedOption)} />
+    {task && <TaskLog key={task.ref} task={task} rows={rows} onTransfer={r =>
+      select({ ...r, label: r.Task + " · " + date(r.start), value: r.ref })} />}
+    <Records rows={rows.map(r => ({ Task: r.Task, Host: r.Host, Resource: r.Resource,
+      Started: date(r.start), State: r.State }))} />
+  </SpaceBetween>;
+}
+
 function Records({ rows }) {
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
@@ -76,13 +100,15 @@ export default function ResourceDetails({ item = {}, cluster }) {
   const views = options({ ...common, ...(guest ? guestViews : hostViews),
     ...(item.Type === "LXC" && item.State === "running" && { interfaces: "Live addresses" }) });
   const [view, select] = useState(views[0]);
+  const [page, turn] = useState(0);
   const [period, range] = useState(periods[0]);
   const [open, expand] = useState(!!cluster);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
+  const tasks = view.value === "tasks";
   const history = view.value === "history";
   const url = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (history ? "?period=" + period.value : "");
+    "/" + view.value + (history ? "?period=" + period.value : tasks ? "?page=" + page : "");
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -107,13 +133,14 @@ export default function ResourceDetails({ item = {}, cluster }) {
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && <Select ariaLabel="Resource view" options={views} selectedOption={view}
-          onChange={e => select(e.detail.selectedOption)} />}
+          onChange={e => { turn(0); select(e.detail.selectedOption); }} />}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
         <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
       </SpaceBetween>
       {result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.</Alert> :
+        tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
         history ? <Performance guest={guest} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
       {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
