@@ -274,16 +274,13 @@ def review(cfg, body):
 
 
 def recovery(cfg, body):
-    """Read only. A native Proxmox operator must reserve and isolate the destination."""
+    """Read only. The controller resolves retained IDs and disk sizes during review."""
     guest = live_guest(cfg, body)
     node, kind, vmid = guest["node"], guest["type"], guest["vmid"]
     action, target = body.get("action"), body.get("target")
     nodes = {x["node"] for x in api(cfg, "/cluster/resources?type=node") if x["status"] == "online"}
     if not isinstance(target, str) or target not in nodes:
         raise ValueError("Choose an online host.")
-    proposed = int(api(cfg, "/cluster/nextid"))
-    if proposed == vmid or proposed in cfg["PROTECTED"]:
-        raise ValueError("No safe destination ID. Check Proxmox reservations.")
     stores = api(cfg, f"/nodes/{target}/storage")
     content = "rootdir" if kind == "lxc" else "images"
     choices = [dict(name=s["storage"], free=s["avail"]) for s in stores
@@ -296,14 +293,7 @@ def recovery(cfg, body):
         conf = api(cfg, base + "/config")
         if conf.get("lock"):
             raise ValueError("The source is locked. Check its current task.")
-        feature = api(cfg, base + "/feature?feature=copy")
-        if not feature.get("hasFeature") or target not in feature.get("nodes", [node]):
-            raise ValueError("A full copy to this host is unavailable. Check the source storage.")
-        if any(re.fullmatch(r"(mp|dev|hostpci|usb)\d+|lxc|hookscript", k) for k in conf):
-            notes.append("Review host devices, mount points and hooks before copying.")
-        if kind == "lxc" and guest["status"] == "running":
-            notes.append("A running LXC may need a snapshot or shutdown before cloning.")
-        notes.append("Use a full clone with a unique hostname. Check capacity for every disk.")
+        notes.append("After approval, a new PBS backup supplies the full copy. The source may pause briefly.")
     elif action == "restore":
         stamp = body.get("time")
         prefix = "ct" if kind == "lxc" else "vm"
@@ -321,7 +311,7 @@ def recovery(cfg, body):
             raise ValueError("PBS verification failed. Select another restore point.")
         notes += [volume, "PBS verification passed." if verified == "ok" else "No successful verification reported.",
                   "Check the original guest identity. Reused VMIDs may include older guests.",
-                  "Restore from storage content to a new ID. Never restore over the source."]
+                  "The controller restores only to a new guest ID."]
     else:
         raise ValueError("Choose clone or restore.")
-    return dict(nextId=proposed, stores=choices, notes=notes)
+    return dict(stores=choices, notes=notes)

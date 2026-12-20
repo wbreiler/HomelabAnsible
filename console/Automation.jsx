@@ -15,6 +15,8 @@ import {
 } from "@cloudscape-design/components";
 
 function summary(s, data) {
+  if (s.workflow === "guest-copy")
+    return [s.operation === "clone" ? "Full clone" : "Restore", s.name, "ID " + s.id, s.target, s.storage].join(" · ");
   if (s.workflow === "guest-edit")
     return [s.name, "ID " + s.id, s.host, s.field + " → " + s.value, "Terraform controller"].join(" · ");
   if (s.workflow) return s.workflow + " · Controller · " + s.tool;
@@ -57,7 +59,7 @@ export default function Automation({ tool }) {
   );
   const [workflow, selectWorkflow] = useState("");
   const choices = Object.entries(data?.workflows || {}).filter(
-    ([name, engine]) => name !== "guest-edit" && engine === tool,
+    ([name, engine]) => !["guest-edit", "guest-copy"].includes(name) && engine === tool,
   );
   const seq = useRef(0);
   async function sync(body) {
@@ -370,7 +372,8 @@ export default function Automation({ tool }) {
                           }
                         >
                           {latest.spec.workflow
-                            ? "Approve workflow"
+                            ? latest.spec.workflow === "guest-copy" ? "Approve isolated copy" :
+                              latest.spec.workflow === "guest-edit" ? "Approve guest change" : "Approve workflow"
                             : tf
                               ? "Apply saved plan"
                               : "Apply checked tasks"}

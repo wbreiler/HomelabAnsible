@@ -102,8 +102,25 @@ def validate_edit(spec):
     require(low <= spec["value"] <= high, f"Choose a value from {low} to {high}")
 
 
+def validate_copy(spec):
+    require(set(spec) == {"tool", "workflow", "id", "kind", "name", "host", "operation", "target", "storage", "time"}
+            and spec["workflow"] == "guest-copy" and spec["tool"] == "terraform"
+            and type(spec["id"]) is int and 100 <= spec["id"] <= 999999999
+            and spec["kind"] in ("lxc", "qemu")
+            and all(isinstance(spec[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,126}", spec[k])
+                    for k in ("name", "host", "target", "storage"))
+            and type(spec["time"]) is int and (
+                (spec["operation"] == "clone" and spec["time"] == 0)
+                or (spec["operation"] == "restore" and 0 < spec["time"] <= time.time())),
+            "Expected one full copy or one exact PBS restore point")
+
+
 def validate(spec, cfg):
     require(isinstance(spec, dict))
+    if spec.get("workflow") == "guest-copy":
+        require(catalog.get("guest-copy") == "terraform", "Update the Mac controller catalog first")
+        validate_copy(spec)
+        return
     if spec.get("workflow") == "guest-edit":
         require(catalog.get("guest-edit") == "terraform", "Update the Mac controller catalog first")
         validate_edit(spec)

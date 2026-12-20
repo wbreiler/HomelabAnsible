@@ -148,12 +148,22 @@ def verify_live(spec):
                   and (b.get("verification") or {}).get("state") != "failed" for b in backups),
               "Take a current PBS backup before disk growth")
         check("backup=0" not in disks[0], "This disk is excluded from PBS")
-    return [conf["digest"], guest["status"]]
+    # HA policy has its own digest independent of the guest config.
+    policy = None
+    if spec["field"] not in FIELDS:
+        policy = next((r for r in api(cfg, "/cluster/ha/resources") if r["sid"] == identity(spec)), None)
+        check(policy and policy.get("digest"), "HA registration missing or stale")
+    return [conf["digest"], guest["status"], policy]
+
+
+def enabled():
+    flag = TF / "artifacts/nash/enable-reviewed-guests"
+    return os.environ.get("NASH_GUEST_APPLY", "1" if flag.is_file() else "0") == "1"
 
 
 def edit(spec, directory, apply):
     validate_edit(spec)
-    if apply and os.getenv("NASH_GUEST_APPLY") != "1":
+    if apply and not enabled():
         return "failed", ["Controller is in preview-only mode"]
     try:
         with (TF / "artifacts/deploy.lock").open("a") as lock:
@@ -202,11 +212,11 @@ def locked_edit(spec, directory, apply):
     else:
         events.append("HA failure policy changes affect future recovery attempts.")
     if not apply:
-        if previous.get("NASH_GUEST_APPLY") != "1":
+        if not enabled():
             return "completed", events + ["Preview only. No configuration or infrastructure changed."]
         seal.write_text(stamp)
         return "review", events
-    check(seal.read_text() == stamp and time.time() - seal.stat().st_mtime < 900,
+    check(seal.is_file() and seal.read_text() == stamp and 0 <= time.time() - seal.stat().st_mtime < 900,
           "Review expired or inputs, plan or guest changed")
     check(verify_live(spec) == live, "Guest changed. Review again")
     seal.unlink()

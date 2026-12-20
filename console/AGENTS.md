@@ -2,17 +2,22 @@
 
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
 Limit PVE writes to power, reviewed single-guest migration, snapshot creation,
-one Mnemosyne backup and the separate worker's approved single-create plans.
+one Mnemosyne backup, individually approved controller jobs and the separate
+worker's approved single-create plans.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.
 Keep one Instances page for VMs and LXCs. Preserve old Containers links. Derive the power request type from the selected guest.
-Keep clone and restore checks read-only. Use the scoped guest-edit controller
-for proposed existing guest changes. Keep its default preview-only. Require
-explicit authorization for apply mode and separate approval for every plan.
-Never weaken the generic HCP guard. Run test_guest_edit.py, test_guest.py and test_server.py. Mock every guest write, including power.
+Keep web recovery checks read-only. Only the Mac controller may execute
+approved edits and isolated copy jobs. Require the private approval gate or
+explicit operator opt-in and a separate approval for every plan. Preserve the
+deployment lock, reserved VMIDs, no-overwrite checks, stopped state and disconnected
+networking. Never add destructive recovery, fallback IDs or automatic retries.
+Preserve the generic HCP guard and the dedicated worker's separate state.
+Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
+Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded
 Gunicorn worker process for in-memory reviews until they have a shared store.
 Run the offline tests and production build after changes. Keep guest configuration

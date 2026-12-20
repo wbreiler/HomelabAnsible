@@ -44,7 +44,7 @@ class GuestTest(unittest.TestCase):
                       volid="mnemosyne:backup/ct/104/1970-01-01T00:01:40Z")
         self.routes["/nodes/b/storage/mnemosyne/content?vmid=104"] = [record]
         cfg = dict(PROTECTED=[109])
-        self.assertEqual(recovery(cfg, dict(self.spec, action="clone"))["nextId"], 105)
+        self.assertEqual(recovery(cfg, dict(self.spec, action="clone"))["stores"][0]["name"], "local")
         spec = dict(self.spec, action="restore", time=100)
         self.assertIn(record["volid"], recovery(cfg, spec)["notes"])
         for change in [dict(subtype="qemu"), dict(ctime=99), dict(verification={"state":"failed"})]:

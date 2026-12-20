@@ -3,13 +3,28 @@ import json
 import runpy
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 client = runpy.run_path(str(Path(__file__).with_name("nash")))
 job = dict(id="a" * 32, spec={}, actor="SSH administrator", events=[], status="review")
 
 
 class Client(unittest.TestCase):
+    @patch("controller.work")
+    @patch("subprocess.run")
+    def test_guest_watch(self, run, work):
+        def response(workflow, status):
+            return json.dumps({"jobs": [dict(job, spec={"workflow": workflow}, status=status)]})
+
+        with patch("sys.argv", ["nash", "watch", "--guests-only"]), patch.dict(
+                "os.environ", NASH_SSH="runner"), patch("time.sleep", side_effect=[None, None, KeyboardInterrupt]):
+            states = [response("hcp-proxmox", "approved"), response("guest-edit", "review"), response("guest-copy", "queued")]
+            run.side_effect = [Mock(stdout=s) for s in states]
+            with self.assertRaises(KeyboardInterrupt):
+                client["main"]()
+        work.assert_called_once()
+        self.assertEqual(work.call_args.args[1], json.loads(states[-1]))
+
     def test_ambiguous_id(self):
         with self.assertRaises(SystemExit):
             client["find"]({"jobs": [job, dict(job, id="a" * 8 + "b" * 24)]}, "aaaaaaaa")

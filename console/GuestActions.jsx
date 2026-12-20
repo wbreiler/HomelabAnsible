@@ -148,7 +148,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
         </SpaceBetween>
       )}
       {!protectedIds.includes(item.ID) && !action && !task &&
-        <GuestSettings item={item} inventory={inventory} management={management} />}
+        <GuestSettings item={item} inventory={inventory} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
   );
@@ -175,10 +175,11 @@ export function NativeLinks({ management, item }) {
   );
 }
 
-function GuestSettings({ item, inventory, management }) {
+function GuestSettings({ item, inventory }) {
   const [mode, choose] = useState("");
   const [value, setValue] = useState("");
   const [field, setField] = useState(null);
+  const [storage, setStorage] = useState(null);
   const [point, setPoint] = useState(null);
   const [target, setTarget] = useState({ label: item.Host, value: item.Host });
   const [report, show] = useState(null);
@@ -206,15 +207,18 @@ function GuestSettings({ item, inventory, management }) {
   const edit = settings[mode];
   function reset(next) {
     choose(next); setValue(""); setField(settings[next]?.[0] || null);
-    setPoint(null); show(null); fail("");
+    setPoint(null); show(null); setStorage(null); fail("");
   }
   async function preview() {
     wait(true); fail(""); show(null);
     const guest = { id: item.ID, host: item.Host, kind, name: item.Name };
     try {
-      if (edit) {
+      if (edit || report) {
+        const change = edit ? { workflow: "guest-edit", field: field.value, value: Number(value) } :
+          { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
+            time: mode === "restore" ? Number(point.value) : 0 };
         await request("/automation", { action: "preview", spec: {
-          ...guest, tool: "terraform", workflow: "guest-edit", field: field.value, value: Number(value),
+          ...guest, tool: "terraform", ...change,
         } });
         location.hash = "terraform";
       } else {
@@ -252,39 +256,36 @@ function GuestSettings({ item, inventory, management }) {
             </>
           ) : (
             <>
-              <Alert>Read-only checks. Complete the operation in Proxmox. Keep the copy stopped and disconnected until you change its network identity.</Alert>
+              <Alert>The controller creates a new stopped guest only after approval. Automatic startup stays off and network adapters are disconnected. Existing guests cannot be overwritten.</Alert>
               {mode === "restore" && <FormField label="Mnemosyne restore point">
                 <Select options={points} selectedOption={point} disabled={busy}
                   filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
-                  onChange={({ detail }) => { setPoint(detail.selectedOption); show(null); fail(""); }} />
+                  onChange={({ detail }) => { setPoint(detail.selectedOption); show(null); setStorage(null); fail(""); }} />
               </FormField>}
               <FormField label="Destination host">
                 <Select selectedOption={target} disabled={busy}
                   options={inventory.nodes.filter(n => n.State === "online").map(n => ({ label: n.Host, value: n.Host }))}
-                  onChange={({ detail }) => { setTarget(detail.selectedOption); show(null); fail(""); }} />
+                  onChange={({ detail }) => { setTarget(detail.selectedOption); show(null); setStorage(null); fail(""); }} />
               </FormField>
-              {report && <Alert header={"Next available ID · " + report.nextId + " (not reserved)"}>
-                <ul>{report.notes.map(note => <li key={note}>{note}</li>)}</ul>
-                Active storage on {target.label} · {report.stores.map(s => s.name + " (" + gib(s.free) + " free)").join(", ")}
-                <p>Check Terraform reservations and available space before using this ID.</p>
-                {management?.map(host => (
-                  <div key={host}>
-                    <Link external href={mode === "restore"
-                      ? "https://" + host + ":8006/#v1:0:=" + encodeURIComponent("storage/" + target.value + "/mnemosyne") + ":4::=contentBackup:::::"
-                      : "https://" + host + ":8006/#v1:0:=" + encodeURIComponent(kind + "/" + item.ID) + ":4:::::::"}>
-                      {mode === "restore" ? "Open storage backups" : "Open clone source"} · {host}
-                    </Link>
-                  </div>
-                ))}
-              </Alert>}
+              {report && <SpaceBetween size="s">
+                <Alert header="Isolated recovery">
+                  <ul>{report.notes.map(note => <li key={note}>{note}</li>)}</ul>
+                  The Mac controller checks reserved IDs and disk capacity. Review the final guest ID before approval.
+                </Alert>
+                <FormField label="Destination storage">
+                  <Select selectedOption={storage} disabled={busy}
+                    options={report.stores.map(s => ({ label: s.name, value: s.name, description: gib(s.free) + " free" }))}
+                    placeholder="Choose storage" onChange={({ detail }) => setStorage(detail.selectedOption)} />
+                </FormField>
+              </SpaceBetween>}
             </>
           )}
           {error && <Alert type="error">{error}</Alert>}
           <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy} onClick={() => reset("")}>Close</Button>
             <Button variant="primary" loading={busy} onClick={preview}
-              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : mode === "restore" && !point}>
-              {edit ? "Queue Terraform preview" : "Check destination"}
+              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : report ? !storage : mode === "restore" && !point}>
+              {edit ? "Queue Terraform preview" : report ? "Queue copy for review" : "Check destination"}
             </Button>
           </SpaceBetween>
         </SpaceBetween>

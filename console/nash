@@ -32,7 +32,8 @@ def connection():
         raise SystemExit("Unexpected Nash Cloud inventory")
     path = host["ansible_control_path"].replace("%%", "%")
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return ssh + ["-i", host["ansible_ssh_private_key_file"], "-S", path,
+    return ssh + ["-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + str(INVENTORY.parent / "known_hosts"),
+                  "-i", host["ansible_ssh_private_key_file"], "-S", path,
                   "--", "root@" + host["ansible_host"]]
 
 
@@ -60,7 +61,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="Print machine-readable results")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="Show slots, targets and job history")
-    commands.add_parser("watch", help="Serve the private workflow queue in the foreground")
+    watch = commands.add_parser("watch", help="Serve the private workflow queue in the foreground")
+    watch.add_argument("--guests-only", action="store_true", help="Process only guest edits and isolated copy jobs")
     native = commands.add_parser("terraform", help="Run an HCP plan or approve a saved HCP job")
     native.add_argument("operation", choices=["plan", "apply"])
     native.add_argument("id", nargs="?")
@@ -93,6 +95,15 @@ def main():
     edit.add_argument("name")
     edit.add_argument("field", choices=["cores", "memory", "disk", "max_restart", "max_relocate"])
     edit.add_argument("value", type=int)
+    copy = commands.add_parser("copy", help="Review a stopped, isolated clone or restore")
+    copy.add_argument("operation", choices=["clone", "restore"])
+    copy.add_argument("id", type=int)
+    copy.add_argument("kind", choices=["lxc", "qemu"])
+    copy.add_argument("host")
+    copy.add_argument("name")
+    copy.add_argument("target")
+    copy.add_argument("storage")
+    copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
     args = parser.parse_args()
     ssh = connection()
     cmd = args.command
@@ -134,7 +145,9 @@ def main():
         while True:
             state = rpc()
             if state["jobs"] and state["jobs"][0]["status"] in ("queued", "approved"):
-                controller.work(rpc, state)
+                job = state["jobs"][0]
+                if not args.guests_only or job["spec"].get("workflow") in ("guest-edit", "guest-copy"):
+                    controller.work(rpc, state)
             time.sleep(5)
     if cmd in ("publish", "work"):
         import controller
@@ -159,7 +172,11 @@ def main():
             for j in data["jobs"]:
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])
         return
-    if cmd == "edit":
+    if cmd == "copy":
+        spec = {k: getattr(args, k) for k in ("operation", "id", "kind", "name", "host", "target", "storage", "time")}
+        job = rpc(action="preview", spec=dict(spec, tool="terraform", workflow="guest-copy"))["jobs"][0]
+        local = True
+    elif cmd == "edit":
         spec = {k: getattr(args, k) for k in ("id", "kind", "name", "host", "field", "value")}
         job = rpc(action="preview", spec=dict(spec, tool="terraform", workflow="guest-edit"))["jobs"][0]
         local = True

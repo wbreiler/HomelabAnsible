@@ -17,7 +17,8 @@ import deploy_guest as guests
 
 
 def workflows():
-    result = {"hcp-proxmox": ("terraform", None), "guest-edit": ("terraform", None)}
+    result = {"hcp-proxmox": ("terraform", None), "guest-edit": ("terraform", None),
+              "guest-copy": ("terraform", None)}
     for profile in sorted(TF.glob("*.profile.json")):
         name = profile.name.removesuffix(".profile.json")
         if not re.fullmatch("[a-z][a-z0-9_-]{1,45}", name):
@@ -167,7 +168,10 @@ def work(request, data):
     if claimed["spec"] != j["spec"] or claimed["id"] != j["id"]:
         raise ValueError("Controller claim changed")
     try:
-        if name == "guest-edit":
+        if name == "guest-copy":
+            from guest_copy import copy_job
+            status, events = copy_job(j["spec"], directory, apply)
+        elif name == "guest-edit":
             from guest_edit import edit
             status, events = edit(j["spec"], directory, apply)
         else:

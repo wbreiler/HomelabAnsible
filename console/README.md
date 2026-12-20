@@ -62,7 +62,7 @@ job, the resource address and the proposed values. A completed preview alone
 does not change the guest.
 
 1. Use `console/nash publish` from the repository root after installing the
-   worker. Run `console/nash watch` on the Mac to process web requests, or use
+   worker. Run `console/nash watch --guests-only` on the Mac for edits and copies, or use
    `console/nash work JOB_ID` for a single queued phase. The CLI can submit
    and process a preview directly with
    `console/nash edit VMID lxc HOST NAME memory 4096`. Use `qemu` for a VM.
@@ -76,28 +76,54 @@ does not change the guest.
    declarations are supported. Installer modules, profiles with computed
    settings, multiple disks and missing HA registrations need separate review.
    Keep profile templates aligned before future provisioning.
-4. The default controller is preview-only for guest edits. After separate
-   authorization, a controller operator can set `NASH_GUEST_APPLY=1` for both
-   review and execution. Every edit still requires approval of the individual
-   plan. The controller rechecks the saved plan, source files and guest.
-   On an uncertain apply, inspect HCP and Proxmox before retrying. The job
-   directory retains the original declaration as `original.tf.bak` and the
-   controller keeps the approved declaration in place.
+4. The Mac checks for the private file
+   `terraform/proxmox/artifacts/nash/enable-reviewed-guests`. Its presence
+   enables individual approvals for edits and isolated copies. Create it
+   only with explicit authorization. Without it a new controller defaults
+   to previews. `NASH_GUEST_APPLY=0` forces previews for that process.
+   The controller rechecks the plan, source files and guest on approval.
+   After an uncertain apply, inspect HCP and Proxmox before retrying. The
+   job retains `original.tf.bak` and the approved declaration stays in place.
 
-### Clone and restore checks
+### Isolated clone and restore
 
-Choose **Clone** or **Restore** in the guest panel. Select an online host
-and, for restores, a matching Mnemosyne backup. **Check destination** reads
-the native full-copy capability or checks the exact PBS volume and timestamp.
-The result lists compatible active storage and a suggested VMID. Free space
-alone does not guarantee a successful copy. Check reserved IDs, ACLs and
-original backup identity before proceeding.
+1. Open **Instances** and select **Clone** for a fresh full copy or **Restore**
+   for a specific Mnemosyne recovery point. Select an online destination and
+   choose **Check destination**. Select storage and **Queue copy for review**.
+2. Review the source, backup time, capacity, host and new VMID under
+   **Terraform**. The controller checks live guests, existing ACLs, HA,
+   replication, Minecraft, installer reservations, runner slots and HCP state.
+   A preview does not reserve its ID. A changed selection requires another plan.
+3. **Approve isolated copy** authorizes one creation. **Discard** cancels it.
+   The Mac needs access to HCP, the pinned Proxmox SSH host and the private
+   deployment files. A job waits while the controller is offline. Reviews
+   expire after 15 minutes. The CLI uses the same queue and approval rules.
+4. A clone takes a new snapshot-mode PBS backup with a unique marker and no
+   pruning. The source can pause during backup. The backup remains subject
+   to regular retention. A restore uses the exact reviewed volume. The stored
+   identity must match the live source. Check PBS verification before approval.
+   Privileged containers, hooks, passthrough devices, extra container mounts
+   and excluded or unmeasured disks require manual review.
+5. The controller requests a new guest with overwrite and startup disabled.
+   It disconnects network adapters in the restore request and verifies the
+   stopped copy. Review identity, storage, IP settings and service credentials
+   before adopting or starting it. Never start an uncertain copy to test it.
 
-The dashboard does not reserve IDs, clone disks or restore over a guest.
-Use the source or storage link for native Proxmox access. Keep the copy
-stopped and isolated until you have reviewed its network identity, boot
-settings and Terraform ownership. Do not use the existing guest restore
-dialog for a new copy.
+From the repository root use these command forms. Replace placeholders before use.
+
+```sh
+console/nash copy clone VMID lxc HOST NAME TARGET STORAGE
+console/nash copy restore VMID qemu HOST NAME TARGET STORAGE --time PBS_EPOCH_SECONDS
+console/nash status JOB_ID
+console/nash discard JOB_ID
+```
+
+The controller runs a create-only Terraform provisioner and stores a local
+receipt in `terraform/proxmox/artifacts/nash/JOB_ID/recovery`. It does not
+import the copy into HCP, grant power permissions or manage the guest after
+creation. Keep the job directory private. A partial restore may leave a
+stopped guest or allocated disks. Inspect the exact VMID, Proxmox tasks and
+PBS records before recovery. Never retry automatically or delete evidence.
 
 ## Automation
 
@@ -315,6 +341,7 @@ npm run build
 python3 test_collect.py
 python3 test_guest.py
 python3 test_guest_edit.py
+python3 test_guest_copy.py
 cd ../terraform/proxmox
 python3 scripts/deploy_guest.py nash-cloud.profile.json --plan-only
 ```
