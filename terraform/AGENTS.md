@@ -29,6 +29,9 @@ Real guests, platform policy, and the cloud backend live in ignored
 `*.local.tf` files. Profiles, `.env`, variable files, plans, state snapshots,
 logs, and artifacts are private. Never print them wholesale or commit them.
 Save plans with the ignored `.tfplan` extension. Git is not a state backup.
+Follow the [recovery rehearsal](README.md#terraform-recovery-rehearsal) in
+isolation. Keep the recovery key separate. A rehearsal does not authorize
+a backend switch, state push or apply.
 
 ## Code map
 

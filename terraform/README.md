@@ -959,6 +959,69 @@ four cores provide additional capacity for concurrent PHP test streams.
 The guest has no configured network rate limit. See the LibreSpeed section in
 `proxmox/README.md` for measurement limits and application settings.
 
+## Terraform recovery rehearsal
+
+HCP remains authoritative. The December 19 rehearsal stored one encrypted
+archive in a dedicated PBS host group. Guest backups do not capture HCP state.
+This archive excludes dashboard slot state, provider credentials, backend
+configuration and installation media. Recover these separately.
+
+1. From `terraform/proxmox/`, hold the deployment lock and stop concurrent
+   changes. Follow the [staging procedure](#hcp-agent-staging) to prepare the
+   portable configuration. Use a private directory and `umask 077`. Pull the
+   current state with the pinned Terraform CLI. Check lineage and serial
+   against HCP. Keep the recovery private key outside the checkout and PBS.
+2. With STAGE set to the reviewed directory and CERT set to the recovery
+   certificate, encrypt with OpenSSL. Use a fresh absolute ARCHIVE path and
+   enable pipefail. Keep all plaintext in the protected staging directory.
+
+```sh
+set -eo pipefail
+umask 077
+"$TF_BIN" state pull > "$STAGE/terraform.tfstate"
+(cd "$STAGE"
+ shasum -a 256 terraform.tfstate sha256.json > SHA256SUMS
+ COPYFILE_DISABLE=1 tar -czf - config sha256.json SHA256SUMS terraform.tfstate
+) | openssl cms -encrypt -aes-256-gcm -binary -outform DER -recip "$CERT" \
+    -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 -out "$ARCHIVE"
+```
+
+3. Send only the ciphertext as `terraform.cms` to an empty private directory
+   on the authorized PBS client. Use the configured repository and namespace.
+   Record the exact snapshot ID. Restore into a fresh directory.
+
+```sh
+proxmox-backup-client backup terraform.pxar:"$INPUT" --ns "$NS" --backup-type host --backup-id nash-terraform
+proxmox-backup-client restore "$SNAPSHOT" terraform.pxar "$RESTORED" --ns "$NS"
+cmp "$INPUT/terraform.cms" "$RESTORED/terraform.cms"
+```
+
+4. Return the restored ciphertext to the recovery machine. In a fresh
+   private directory, authenticate it before extraction. Set KEY to the
+   original private key and RECOVERED to the returned ciphertext.
+
+```sh
+set -e
+umask 077
+openssl cms -decrypt -binary -inform DER -inkey "$KEY" -in "$RECOVERED" -out recovered.tar.gz
+tar -xzf recovered.tar.gz
+shasum -a 256 -c SHA256SUMS
+(cd config && python3 -c 'import hashlib,json,pathlib
+files = json.load(open("../sha256.json"))
+actual = {str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path(".").rglob("*") if p.is_file()}
+if files != actual: raise SystemExit("Configuration mismatch")')
+```
+
+5. Use the isolated initialization below with STAGE set to the extracted
+   directory. Keep TF_DATA_DIR set through validation and run
+   `"$TF_BIN" -chdir="$STAGE/config" plan -state="$STAGE/terraform.tfstate" -detailed-exitcode`
+   with authorized provider access. Investigate any drift. Never apply from
+   a rehearsal or push the recovered state. Remove temporary plaintext.
+
+Before a backend migration, verify separate key escrow, automatic versioned
+backups after writes, an independent offsite restore and a single writer with
+locking. A successful local PBS restore proves only the tested snapshot.
+
 ## HCP agent staging
 
 Keep workspace execution Local and preserve HCP state. This preparation does
