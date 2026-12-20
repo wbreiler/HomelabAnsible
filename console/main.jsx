@@ -1,3 +1,4 @@
+import ResourceDetails from "./ResourceDetails";
 import GuestActions, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import TaskLog from "./TaskLog";
@@ -28,7 +29,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -458,6 +459,8 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
                 />
               )}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
+              {["instances", "nodes"].includes(id) &&
+                <ResourceDetails key={[item.Host, item.ID, item.Type, item.State].join("/")} item={item} />}
               <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
@@ -475,7 +478,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
                     <Header variant="h3" counter={"(" + matches.length + ")"}>
                       {labels[k]}
                     </Header>
-                    {matches.slice(0, 5).map((x) => (
+                    {matches.map((x) => (
                       <div key={token(k, x)}>
                         <Link href={"#" + k + "/" + token(k, x)}>
                           {[
@@ -684,15 +687,15 @@ function App() {
               description={notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
-                  {d && <small>Updated {date(d.timestamp)}</small>}
-                  <Button
+                  {d && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}
+                  {!Object.hasOwn(clusterPages, id) && <Button
                     variant="primary"
                     iconName="refresh"
                     loading={state.loading}
                     onClick={() => load(true)}
                   >
                     Refresh
-                  </Button>
+                  </Button>}
                 </div>
               }
             >
@@ -718,8 +721,9 @@ function App() {
               </Box>
             )}
             {["terraform", "ansible"].includes(id) && <Automation key={"automation-"+id} tool={id} />}
-            {rows &&
-              (id === "home" ? (
+            {Object.hasOwn(clusterPages, id) ?
+              <Container><ResourceDetails key={id} cluster={id} /></Container> :
+              rows && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
               ) : (
                 <Listing

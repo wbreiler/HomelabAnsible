@@ -1,0 +1,124 @@
+import React, { useEffect, useState } from "react";
+import {
+  Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
+} from "@cloudscape-design/components";
+import { date, gib } from "./data";
+
+const common = {
+  runtime: "Runtime", history: "Performance", rules: "Firewall rules",
+  policy: "Firewall options", replication: "Replication status",
+};
+const hostViews = {
+  network: "Network", dns: "DNS", clock: "Time", drives: "Disks", zfs: "ZFS",
+  services: "Services", updates: "Available updates", certificates: "Certificates",
+};
+const guestViews = {
+  settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
+  aliases: "Firewall aliases", ipsets: "Firewall IP sets",
+};
+const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
+const periods = options({ hour: "Last hour", day: "Last day", week: "Last week", month: "Last month", year: "Last year" });
+const metrics = options({ cpu: "CPU", memory: "Memory", network: "Network", disk: "Disk I/O", iowait: "I/O wait" });
+
+function Performance({ data, guest, period }) {
+  const [metric, select] = useState(metrics[0]);
+  const rate = ["network", "disk"].includes(metric.value);
+  const keys = metric.value === "network" ? ["netin", "netout"] :
+    metric.value === "disk" ? ["diskread", "diskwrite"] : [metric.value];
+  const format = y => rate ? y.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " B/s" : y.toFixed(2) + "%";
+  const series = keys.map(key => ({
+    title: key, type: "line", valueFormatter: format,
+    data: data.flatMap(p => {
+      const total = p.maxmem ?? p.memtotal;
+      const used = p.mem ?? p.memused;
+      const n = key !== "memory" ? p[key] : total && used != null ? used / total : null;
+      return Number.isFinite(n) ? [{ x: new Date(p.time * 1000), y: rate ? n : n * 100 }] : [];
+    }),
+  })).filter(s => s.data.length);
+  return <SpaceBetween size="s">
+    <Select ariaLabel="Metric" options={metrics.filter(m => m.value !== (guest ? "iowait" : "disk"))}
+      selectedOption={metric} onChange={e => select(e.detail.selectedOption)} />
+    {series.length ? <LineChart series={series} ariaLabel={metric.label} height={190} xScaleType="time"
+      hideFilter yTickFormatter={format} xTickFormatter={x => period === "hour" || period === "day"
+        ? x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : x.toLocaleDateString()}
+      i18nStrings={{ legendAriaLabel: "Metrics", detailPopoverDismissAriaLabel: "Dismiss",
+        xTickFormatter: x => x.toLocaleString() }} /> : "No samples in this period."}
+  </SpaceBetween>;
+}
+
+function display(key, value) {
+  if (value == null) return "—";
+  if (["time", "notafter", "notbefore", "snaptime", "last_sync", "next_sync"].includes(key)) return date(value);
+  if (["size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
+    "diskread", "diskwrite", "netin", "netout"].includes(key)) return gib(value);
+  if (key === "uptime") return Math.floor(value / 86400) + "d " + Math.floor(value % 86400 / 3600) + "h " + Math.floor(value % 3600 / 60) + "m";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+function Records({ rows }) {
+  const [query, filter] = useState("");
+  let keys = [...new Set(rows.flatMap(Object.keys))];
+  if (!keys.length) return "No entries or explicit overrides.";
+  if (rows.length === 1 && keys.length > 4) {
+    rows = keys.map(key => ({ Field: key, Value: display(key, rows[0][key]) }));
+    keys = ["Field", "Value"];
+  }
+  const matches = rows.filter(r => Object.values(r).join(" ").toLowerCase().includes(query.toLowerCase()));
+  return <Table variant="embedded" wrapLines items={matches} empty="No matches"
+    filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
+      onChange={e => filter(e.detail.filteringText)} />} columnDefinitions={keys.map(key => ({
+    id: key, header: key, cell: row => display(key, row[key]),
+  }))} />;
+}
+
+export default function ResourceDetails({ item = {}, cluster }) {
+  const guest = !!item.Type;
+  const views = options({ ...common, ...(guest ? guestViews : hostViews),
+    ...(item.Type === "LXC" && item.State === "running" && { interfaces: "Live addresses" }) });
+  const [view, select] = useState(views[0]);
+  const [period, range] = useState(periods[0]);
+  const [open, expand] = useState(!!cluster);
+  const [version, refresh] = useState(0);
+  const [result, update] = useState(null);
+  const history = view.value === "history";
+  const url = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
+    "/" + view.value + (history ? "?period=" + period.value : "");
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    let timer;
+    async function load() {
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (response.status === 401) return location.assign("/");
+        if (!response.ok) throw Error();
+        const rows = await response.json();
+        if (controller.signal.aborted) return;
+        update({ url, rows });
+        if ((!cluster && view.value === "runtime") || history) timer = setTimeout(load, history ? 60000 : 5000);
+      } catch {
+        if (!controller.signal.aborted) update({ url, error: true });
+      }
+    }
+    update(null);
+    load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [open, url, version]);
+  const content = <SpaceBetween size="s">
+      <SpaceBetween direction="horizontal" size="s">
+        {!cluster && <Select ariaLabel="Resource view" options={views} selectedOption={view}
+          onChange={e => select(e.detail.selectedOption)} />}
+        {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
+          onChange={e => range(e.detail.selectedOption)} />}
+        <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
+      </SpaceBetween>
+      {result?.url !== url ? <Spinner /> : result.error ?
+        <Alert type="error">Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.</Alert> :
+        history ? <Performance guest={guest} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
+      {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
+      {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
+      {item.Type === "VM" && view.value === "runtime" && " Live guest-agent addresses require additional permission."}
+    </SpaceBetween>;
+  return cluster ? content : <ExpandableSection headerText="Monitoring and configuration" expanded={open}
+    onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
+}

@@ -171,6 +171,25 @@ class GuestTest(unittest.TestCase):
             with patch.dict(self.conf, mp0=self.conf["mp0"].replace(flag, "")), self.assertRaises(ValueError):
                 review(cfg, self.spec)
 
+    def test_vm_power(self):
+        cfg = {"PROTECTED": [], "MANAGED_GUESTS": {"104": ["qemu", "demo"]}}
+        self.live["type"] = "qemu"
+        self.routes["/access/permissions"]["/vms/104"]["VM.PowerMgmt"] = 0
+        status = self.routes["/nodes/a/qemu/104/status/current"] = dict(name="demo", qmpstatus="running")
+        def run(action):
+            return review(cfg, dict(self.spec, kind="qemu", action=action, todisk=1))[:2]
+        for action, endpoint in (("pause", "suspend"), ("reset", "reset"), ("resume", "resume")):
+            status["qmpstatus"] = "paused" if action == "resume" else "running"
+            self.assertEqual(run(action), ("/nodes/a/qemu/104/status/" + endpoint, {}))
+        with self.assertRaises(ValueError):
+            run("pause")
+        self.routes["/cluster/ha/resources"] = [dict(sid="vm:104")]
+        with self.assertRaises(ValueError):
+            run("resume")
+        cfg["MANAGED_GUESTS"].clear()
+        with self.assertRaises(ValueError):
+            run("resume")
+
     def test_stop_and_snapshot_deletion(self):
         cfg = dict(PROTECTED=[], MANAGED_GUESTS={"104": ["lxc", "demo"]})
         stop = dict(self.spec, action="stop", skiplock=1)

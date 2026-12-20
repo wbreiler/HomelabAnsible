@@ -3,6 +3,13 @@ export function instanceLink(hash) {
   return hash.replace(/^#containers(?=\/|$)/, "#instances");
 }
 
+export const clusterPages = {
+  quorum: "Cluster status", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
+  stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
+  aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
+  pci: "PCI mappings", usb: "USB mappings", roles: "Roles", domains: "Realms",
+  targets: "Notification targets", matchers: "Notification matchers",
+};
 export const sections = {
   Compute: {
     instances: "Instances",
@@ -27,6 +34,7 @@ export const sections = {
     replication: "Replication",
     activity: "Activity log",
   },
+  Datacenter: clusterPages,
   Automation: { terraform: "Terraform", ansible: "Ansible" },
 };
 export const labels = {
@@ -48,6 +56,7 @@ export function inventory(d) {
     ID: x.vmid,
     Type: x.type === "qemu" ? "VM" : "LXC",
     State: x.status,
+    ...(x.qmp && { Runtime: x.qmp }),
     Host: x.node,
     vCPUs: x.maxcpu,
     ...(x.snapshot_capable != null && { Snapshots: x.snapshot_capable ? "Supported" : "Unavailable" }),

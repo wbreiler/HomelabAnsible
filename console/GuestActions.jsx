@@ -8,6 +8,7 @@ import { gib, guestKinds, nativeLinks } from "./data";
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
   migrate: "Migrate", snapshot: "Create snapshot", backup: "Back up now",
+  pause: "Pause VM", resume: "Resume VM", reset: "Hard reset",
   stop: "Force stop", "delete-snapshot": "Delete snapshot",
 };
 
@@ -34,14 +35,17 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   const deleting = action === "delete-snapshot";
   const snapshots = inventory.snapshots.filter(s => s.ID === item.ID && s.State === "available")
     .map(s => ({ label: s.Snapshot, value: s.Snapshot, description: s.Created }));
-  const expected = deleting ? snapshot : action === "stop" ? item.Name : null;
+  const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
     .map(n => ({ label: n.Host, value: n.Host, description: n.Memory + " RAM" }));
   const [target, select] = useState(targets.length === 1 ? targets[0] : null);
   const store = "nash-task-" + item.ID;
   const [task, track] = useState(() => sessionStorage.getItem(store));
   const [log, setLog] = useState(() => task && sessionStorage.getItem(store + "-log"));
-  const power = item.State === "running" ? ["reboot", "shutdown"] :
+  const vmActions = managed && item.Type === "VM" && item.State === "running"
+    ? item.Runtime === "paused" ? ["resume"] : item.Runtime === "running" ? ["pause", "reset"] : []
+    : [];
+  const power = item.Runtime === "paused" ? [] : item.State === "running" ? ["reboot", "shutdown"] :
     item.State === "stopped" ? ["start"] : [];
   const isPower = power.includes(action);
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
@@ -141,6 +145,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
                   disabled={busy} placeholder="Choose a snapshot" empty="No available snapshots"
                   onChange={({ detail }) => setSnapshot(detail.selectedOption.value)} />
               </FormField> :
+              vmActions.includes(action) ? "Check VM runtime and permissions before " + labels[action].toLowerCase() + "." :
               action === "stop" ? "Force stop can lose unsaved data. Use only if a graceful shutdown is unsuitable." :
               action === "migrate" ? (
                 <FormField label="Destination host" description="Check storage, HA rules and downtime before moving the guest.">
@@ -173,10 +178,10 @@ export default function GuestActions({ item, nodes, inventory, management, prote
           {item.Snapshots === "Unavailable" &&
             <StatusIndicator type="info">Local snapshots are unavailable. Use Back up now for a PBS restore point.</StatusIndicator>}
           <SpaceBetween direction="horizontal" size="xs">
-            {[...power, "migrate", "snapshot", "backup",
+            {[...power, ...vmActions, "migrate", "snapshot", "backup",
               ...(managed && item.State === "running" ? ["stop"] : []),
               ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
-              <Button key={a} disabled={!!task || !!item.Lock || (a === "migrate" && !!item.Migration)
+              <Button key={a} disabled={!!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
                 || (a === "snapshot" && item.Snapshots === "Unavailable")}
                 onClick={() => { report(null); confirm(""); setSnapshot(""); choose(a); }}>
                 {labels[a]}

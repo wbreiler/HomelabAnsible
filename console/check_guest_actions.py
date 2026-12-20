@@ -16,6 +16,12 @@ def check_guest(cfg, guest):
     checks = [("snapshot", "review-check"), ("backup", None)]
     if spec["state"] == "running" or not allowed:
         checks.append(("stop", None))
+    if allowed and spec["kind"] == "qemu" and spec["state"] == "running":
+        runtime = collect.api(cfg, base + "/status/current")["qmpstatus"]
+        if runtime == "running":
+            checks.append(("reset", None))
+        if not guest.get("hastate"):
+            checks.append(("resume" if runtime == "paused" else "pause", None))
     snapshots = collect.api(cfg, base + "/snapshot")
     checks.extend(("delete-snapshot", s["name"]) for s in snapshots if collect.user_snapshot(s["name"]))
     if not allowed:

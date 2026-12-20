@@ -11,6 +11,11 @@ NUMA profiles or the two approved privileged media profiles. Verify both hosts.
 Keep TUN and shared mount exceptions bound to exact private guest and host
 profiles. Require native review for all other privileged custom mounts.
 Never renew a privileged configuration digest automatically.
+Require a single-use review for VM pause and resume. Reject HA guests.
+Check live QMP state at review, confirmation and task completion for both.
+Use a single-use review and typed guest name for VM hard reset.
+Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
+from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion
 of one local snapshot. Enforce MANAGED_GUESTS and live ACLs. Never force
 metadata removal, skip locks, delete a guest, or roll it back.

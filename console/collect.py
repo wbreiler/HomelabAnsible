@@ -95,6 +95,8 @@ def collect(cfg):
         path = f"/nodes/{guest['node']}/{guest['type']}/{guest['vmid']}"
         options = query(path + "/config") or {}
         if managed(cfg, guest):
+            if guest["type"] == "qemu" and guest["status"] == "running":
+                guest["qmp"] = (query(path + "/status/current") or {}).get("qmpstatus")
             feature = query(path + "/feature?feature=snapshot") or {}
             if "hasFeature" in feature:
                 guest["snapshot_capable"] = bool(feature["hasFeature"])
@@ -338,11 +340,13 @@ def review(cfg, body):
     action = body.get("action")
     rights = {"migrate": "VM.Migrate", "snapshot": "VM.Snapshot", "backup": "VM.Backup",
               "stop": "VM.PowerMgmt", "delete-snapshot": "VM.Snapshot"}
+    vm_actions = {"pause": "suspend", "resume": "resume", "reset": "reset"}
+    rights.update(dict.fromkeys(vm_actions, "VM.PowerMgmt"))
     if not isinstance(action, str) or action not in rights:
         raise ValueError("Unknown guest action.")
     if guest["status"] not in ("running", "stopped") or guest["status"] != body.get("state"):
         raise ValueError("Guest power state changed. Refresh before retrying.")
-    if action in ("stop", "delete-snapshot") and not managed(cfg, guest):
+    if (action in vm_actions or action in ("stop", "delete-snapshot")) and not managed(cfg, guest):
         raise ValueError("This guest is outside the managed guest list.")
     permissions = api(cfg, "/access/permissions")
     if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
@@ -355,6 +359,20 @@ def review(cfg, body):
     path = base + "/" + action
     if action == "migrate":
         args, notes = migration(cfg, guest, options, base, body.get("target"))
+    elif action in vm_actions:
+        if kind != "qemu" or guest["status"] != "running":
+            raise ValueError("Select a running VM.")
+        current = api(cfg, base + "/status/current")
+        expected = "paused" if action == "resume" else "running"
+        if current.get("qmpstatus") != expected or current.get("name") != guest["name"]:
+            raise ValueError("VM runtime state changed. Refresh before retrying.")
+        if action != "reset" and (guest.get("hastate") or any(
+                r["sid"] == f"vm:{vmid}" for r in api(cfg, "/cluster/ha/resources"))):
+            raise ValueError("Pause and resume are unavailable for HA guests.")
+        path, args = base + "/status/" + vm_actions[action], {}
+        notes = [{"pause": "Freeze the VM in RAM. Services stop responding and watchdogs may fire.",
+                  "resume": "Resume execution of the paused VM. Check time and service health afterwards.",
+                  "reset": "Hard reset without a clean shutdown. Unsaved data can be lost and disks can be corrupted."}[action]]
     elif action == "stop":
         if guest["status"] != "running":
             raise ValueError("Only a running guest can be force stopped.")

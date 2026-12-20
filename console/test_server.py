@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
+assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
@@ -30,6 +31,24 @@ with patch.object(server.oidc, "authorize_access_token") as auth:
         assert client.get("/callback", **opts).status_code == 403
     auth.return_value = {"userinfo": {"sub": "owner", "iss": issuer}}
     assert client.get("/callback", **opts).status_code == 302
+with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmid=104)],
+                                    "nodes": [{"node": "src"}]}), patch.object(server, "api") as api:
+    for url in ("guest/104/config", "guest/104/interfaces", "guest/105/runtime", "host/dst/updates"):
+        assert client.get("/inspect/" + url, **opts).status_code == 404
+    assert client.get("/inspect/guest/104/history?period=all", **opts).status_code == 400
+    api.assert_not_called()
+    assert client.get("/cluster/unknown", **opts).status_code == 404
+    api.return_value = [dict(storage="store", tn_api_key="secret")]
+    assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
+    api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]
+    assert client.get("/inspect/guest/104/settings", **opts).json == [dict(key="cores", value=2, pending=4)]
+    api.return_value = [dict(time=1, cpu=0.5, token="secret")]
+    assert client.get("/inspect/host/src/history?period=day", **opts).json == [dict(time=1, cpu=0.5)]
+    api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day")
+    api.return_value = [dict(guest=104, id="104-0"), dict(guest=105, id="105-0")]
+    assert client.get("/inspect/guest/104/replication", **opts).json == [dict(id="104-0")]
+    assert all(len(call.args) == 2 for call in api.call_args_list)
+
 with patch.object(server, "api") as api:
     assert client.get("/activity/unknown", **opts).status_code == 404
     api.assert_not_called()
@@ -96,6 +115,7 @@ with patch.object(server, "review") as review, patch.object(server, "api") as ap
     assert client.get(task, **opts).json["status"] == "completed"
 
 for action, verb, path, expected in (
+    ("reset", "POST", "/nodes/src/qemu/104/status/reset", "example"),
     ("stop", "POST", "/nodes/src/lxc/104/status/stop", "example"),
     ("delete-snapshot", "DELETE", "/nodes/src/lxc/104/snapshot/old", "old"),
 ):
@@ -116,7 +136,9 @@ for action, verb, path, expected in (
         assert result.status_code == 202
         api.assert_called_once_with(server.cfg, path, verb, data={})
         url = "/guest/task/" + result.json["task"]
-        if action == "stop":
+        if action == "reset":
+            api.side_effect = [done]
+        elif action == "stop":
             api.side_effect = [done, [], done, [dict(vmid=104, type="lxc", node="src", name="example", status="stopped")]]
             assert client.get(url, **opts).json["status"] == "stopping"
         else:

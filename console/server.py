@@ -233,8 +233,8 @@ def guest_action(phase):
         if not pending:
             raise ValueError("Review expired or already used. Review again.")
         expires, spec, plan = pending
-        if spec["action"] in ("stop", "delete-snapshot"):
-            expected = spec["name"] if spec["action"] == "stop" else spec["snapshot"]
+        if spec["action"] in ("stop", "reset", "delete-snapshot"):
+            expected = spec["name"] if spec["action"] != "delete-snapshot" else spec["snapshot"]
             if body.get("confirmation") != expected:
                 return jsonify(error="Confirmation did not match. Review again."), 409
         elif "confirmation" in body:
@@ -274,6 +274,11 @@ def task_status(ref):
             return jsonify(status="running")
         if status.get("exitstatus") != "OK":
             return jsonify(status="failed")
+        if spec["action"] in ("pause", "resume"):
+            current = api(cfg, f"/nodes/{spec['host']}/qemu/{spec['id']}/status/current")
+            expected = "paused" if spec["action"] == "pause" else "running"
+            if current.get("name") != spec["name"] or current.get("qmpstatus") != expected:
+                return jsonify(status="failed")
         if spec["action"] in ("migrate", "stop"):
             # HA can accept a move before the guest arrives.
             guests = api(cfg, "/cluster/resources?type=vm")
@@ -303,3 +308,111 @@ def recovery_check():
         return jsonify(error="Could not verify source or destination with Proxmox."), 502
     except ValueError as exc:
         return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid response."), 409
+
+
+CLUSTER_VIEWS = {
+    "quorum": ("cluster/status", "name type nodeid online quorate nodes version ip"),
+    "hastatus": ("cluster/ha/status/current", "id type node state status request_state crm_state max_restart max_relocate"),
+    "affinity": ("cluster/ha/rules", "rule type resources nodes strict affinity order disable"),
+    "firewall": ("cluster/firewall/rules", "pos enable type action iface macro proto source sport dest dport log"),
+    "defaults": ("cluster/firewall/options", "enable policy_in policy_out policy_forward ebtables log_ratelimit"),
+    "aliases": ("cluster/firewall/aliases", "name cidr"),
+    "ipsets": ("cluster/firewall/ipset", "name"),
+    "pci": ("cluster/mapping/pci", "id mdev live-migration-capable"),
+    "usb": ("cluster/mapping/usb", "id"),
+    "zones": ("cluster/sdn/zones", "zone type bridge mtu nodes ipam"),
+    "vnets": ("cluster/sdn/vnets", "vnet zone tag vlanaware isolate-ports"),
+    "roles": ("access/roles", "roleid privs special"),
+    "domains": ("access/domains", "realm type default"),
+    "pools": ("pools", "poolid"),
+    "stores": ("storage", "storage type content nodes shared disable"),
+    "targets": ("cluster/notifications/targets", "name type disable origin"),
+    "matchers": ("cluster/notifications/matchers", "name mode target match-severity disable"),
+}
+
+
+@app.get("/cluster/<view>")
+def cluster_view(view):
+    from collect import pick
+
+    if view not in CLUSTER_VIEWS:
+        abort(404)
+    path, fields = CLUSTER_VIEWS[view]
+    try:
+        data = api(cfg, "/" + path)
+        return jsonify([pick(row, fields) for row in (data if isinstance(data, list) else [data])])
+    except (requests.RequestException, TypeError, ValueError, KeyError):
+        return jsonify(error="Cluster data unavailable."), 502
+
+
+@app.get("/inspect/<kind>/<resource>/<view>")
+def inspect_resource(kind, resource, view):
+    from collect import pick
+
+    inventory = state.get("data", {})
+    guest = kind == "guest"
+    if guest:
+        row = next((g for g in inventory.get("guests", []) if str(g["vmid"]) == resource), None)
+        if not row or row["type"] not in ("qemu", "lxc") or not resource.isdecimal():
+            abort(404)
+        base = "/nodes/{node}/{type}/{vmid}".format(**row)
+    elif kind == "host":
+        row = next((n for n in inventory.get("nodes", []) if n["node"] == resource), None)
+        if not row:
+            abort(404)
+        base = "/nodes/" + row["node"]
+    else:
+        abort(404)
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", row["node"]):
+        abort(400)
+    fields = {
+        "rules": ("firewall/rules", "pos enable type action iface macro proto source sport dest dport log"),
+        "policy": ("firewall/options", "enable policy_in policy_out dhcp ipfilter macfilter ndp radv log_level_in log_level_out"),
+        "replication": ("replication", "id source target schedule rate last_sync next_sync duration fail_count"),
+    }
+    if guest:
+        fields.update({
+            "snapshots": ("snapshot", "name parent snaptime snapstate vmstate running"),
+            "aliases": ("firewall/aliases", "name cidr"),
+            "ipsets": ("firewall/ipset", "name"),
+            "runtime": ("status/current", "status qmpstatus uptime cpus mem maxmem swap maxswap disk maxdisk netin netout diskread diskwrite running-machine running-qemu"),
+        })
+        if row["type"] == "lxc":
+            fields["interfaces"] = ("interfaces", "name hwaddr inet inet6")
+    else:
+        fields.update({
+            "runtime": ("status", "uptime pveversion kversion loadavg wait"),
+            "network": ("network", "iface type active autostart method cidr gateway cidr6 gateway6 bridge_ports bridge_vlan_aware bridge_vids"),
+            "dns": ("dns", "search dns1 dns2 dns3"),
+            "clock": ("time", "timezone time"),
+            "drives": ("disks/list", "devpath model type transport size health wearout used"),
+            "zfs": ("disks/zfs", "name health size alloc free frag dedup"),
+            "services": ("services", "name desc state active-state unit-state"),
+            "updates": ("apt/update", "Package OldVersion Version Origin Priority"),
+            "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
+        })
+    try:
+        if view == "history":
+            period = request.args.get("period", "hour")
+            if period not in ("hour", "day", "week", "month", "year"):
+                abort(400)
+            fields[view] = ("rrddata?timeframe=" + period,
+                            "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait")
+        if guest and view == "settings":
+            allowed = set(("cores sockets cpu cpulimit cpuunits memory balloon swap numa onboot startup "
+                           "ostype arch machine bios boot scsihw agent hotplug protection unprivileged "
+                           "features nameserver searchdomain citype ciupgrade keyboard tablet acpi kvm "
+                           "console cmode tty shares vcpus").split())
+            return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
+                            if r["key"] in allowed or re.fullmatch(r"(?:net|ipconfig)\d+", r["key"])])
+        if view not in fields:
+            abort(404)
+        path, keys = fields[view]
+        if guest and view == "replication":
+            base = "/nodes/" + row["node"]
+        data = api(cfg, base + "/" + path)
+        if guest and view == "replication":
+            data = [r for r in data if str(r["guest"]) == resource]
+        return jsonify([pick(r, keys) for r in (data if isinstance(data, list) else [data])])
+    except (requests.RequestException, KeyError, TypeError, ValueError):
+        return jsonify(error="Proxmox could not return this view. Check placement and permissions."), 502

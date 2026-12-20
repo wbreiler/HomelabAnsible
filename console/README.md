@@ -4,6 +4,24 @@ Nash Cloud runs on a dedicated Debian 13 LXC. The browser needs a LAN or
 Tailscale route to the private HTTPS proxy. The service has no dependency on a
 Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://cloudscape.design/).
 
+## Cloudscape coverage
+
+Open **Instances** or **Hosts**, select a resource and expand **Monitoring and configuration**.
+Runtime updates every five seconds. Performance refreshes each minute.
+Choose an interval from one hour to one year. Missing samples do not count as zero.
+Use **Refresh** in the panel to retry a failed read.
+
+| Area | Available here | Remaining native workflows include |
+| --- | --- | --- |
+| Guests | Runtime, CPU, memory, network and disk rates, selected pending settings, LXC addresses, snapshot ancestry, replication and firewall views | Interactive console, monitor, guest agent queries, cloud-init editor, device changes and permissions |
+| Hosts | Runtime, performance, network, DNS, time, disks, ZFS, firewall, services, updates, certificates and replication | Shell, updates, service controls, disk operations and network changes |
+| Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
+| Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
+
+Datacenter pages fetch current data on selection. They show selected fields only.
+An empty response can reflect the service identity's visibility. No page grants new PVE rights.
+Native shortcuts require a separate login and do not count as Cloudscape coverage.
+
 ## Use the console
 
 1. Open the configured private HTTPS name and sign in through Pocket ID.
@@ -43,6 +61,8 @@ a lock clears. Proxmox reserves temporary backup snapshots for its own use.
 
 | Action | Behavior |
 | --- | --- |
+| Pause VM / Resume VM | Freeze a running VM in RAM or resume a paused VM. Exclude HA guests. Watchdogs can fire during a pause. |
+| Hard reset | Review and type the running VM name. This bypasses a clean shutdown and can lose data. |
 | Force stop | Immediately cut power to a running guest. This can corrupt data. Try Shut down first. Review and type the guest name. HA can delay the stop. |
 | Delete snapshot | Select one named local snapshot, review its creation time and type its name. Deletion permanently removes that rollback point, including saved RAM. PBS backups remain intact. |
 | Migrate | Select another online host. A running LXC stops and restarts. A running VM requests live migration. A stopped guest stays offline. |
@@ -56,7 +76,7 @@ A confirmation expires after two minutes or on a web service restart. The
 server repeats the checks and consumes the review before sending one write.
 Never retry an uncertain request until you inspect the task in Proxmox.
 
-The two destructive operations require an exact VMID, guest type and name
+Pause, resume, reset, force stop and snapshot deletion require an exact VMID, guest type and name
 in the private `MANAGED_GUESTS` map in cloud.json. Keys are decimal VMID
 strings. Values are arrays of the PVE type and name. Approve changes to
 this list separately. Protected IDs always take precedence. The dashboard

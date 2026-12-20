@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { nativeLinks, instanceLink, guestKinds, inventory, labels } from "./data.js";
+import { nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
     { vmid: 1, type: "lxc", name: "sample", maxcpu: 2, maxmem: 2 ** 30 },
-    { vmid: 4, type: "qemu", name: "machine", maxcpu: 4, maxmem: 2 ** 30 },
+    { vmid: 4, type: "qemu", name: "machine", qmp: "paused", maxcpu: 4, maxmem: 2 ** 30 },
     { vmid: 2, type: "qemu", name: "template", template: 1 },
   ],
   nodes: [],
@@ -32,9 +32,10 @@ const rows = inventory(source);
 assert.deepEqual(
   Object.keys(rows).sort(),
   Object.keys(labels)
-    .filter((k) => k !== "home")
+    .filter((k) => k !== "home" && !Object.hasOwn(clusterPages, k))
     .sort(),
 );
+assert.equal(rows.instances.find(x => x.ID === 4).Runtime, "paused");
 assert.equal(rows.storage.length, 3);
 assert.equal(rows.images.length, 1);
 assert.deepEqual(
