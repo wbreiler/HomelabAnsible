@@ -813,3 +813,11 @@ Keep its existence and permissions check active for service-only runs.
 The nash-agent.yml staging play uses the dedicated Nash Cloud inventory.
 Leave the plan agent isolated from the web and runner accounts. Do not
 attach a workspace, enable automatic startup or submit a run during setup.
+
+### Dedicated Nash controller
+
+Use [nash-controller.yml](README.md#dedicated-nash-controller) only on the
+isolated nc-controller inventory. Keep the original slot state on the runner.
+Run the lock test as nash-controller with the public certificate only.
+Never copy the recovery key, Mac SSH keys, HCP login or .env to the guest.
+Keep private jobs on the existing controller until an approved cutover.

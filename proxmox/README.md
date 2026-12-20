@@ -1574,3 +1574,48 @@ The unit sends SIGINT to the supervisor first. Sending the signal to the
 entire service can stop the core before it reports its exit. A stale Idle
 or Unknown record consumes capacity. Wait for HCP to release the slot
 before starting a replacement. See [agent statuses](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools#view-agent-statuses).
+
+### Dedicated Nash controller
+
+The controller uses a separate unprivileged Debian 13 LXC. Use the approved
+Nash slot plan for infrastructure. Keep the slot state on the original worker.
+The controller playbook installs tools only. It creates no queue consumer.
+Keep the Mac as the sole controller for private jobs until cutover.
+
+1. Obtain the SSH host key through the PVE console. Pin it in a dedicated
+   known_hosts file. Establish the 12-hour SSH master from the repository guide.
+2. Prepare an ignored inventory with host alias `nc-controller`, its address,
+   root login, matching absolute control path and pinned SSH host key file.
+   Set CONTROLLER_INVENTORY to its absolute path.
+3. From proxmox/, check and install the tools.
+
+```sh
+export ANSIBLE_SSH_ARGS='-o ControlMaster=no -o StrictHostKeyChecking=yes'
+ansible-playbook -i "$CONTROLLER_INVENTORY" nash-controller.yml --syntax-check
+ansible-playbook -i "$CONTROLLER_INVENTORY" nash-controller.yml --check
+ansible-playbook -i "$CONTROLLER_INVENTORY" nash-controller.yml
+```
+
+4. Set CONTROLLER to the pinned SSH destination. Set CERT and KEY to the
+   local recovery certificate and key paths. Use a private temporary directory.
+   Send only the public certificate. The check creates a Terraform fixture,
+   verifies exclusive locking and returns encrypted test data.
+
+```sh
+set -eo pipefail
+umask 077
+work=$(mktemp -d)
+ssh "$CONTROLLER" 'runuser -u nash-controller -- /usr/local/bin/nash-controller-check' < "$CERT" > "$work/test.cms"
+openssl cms -decrypt -binary -inform DER -inkey "$KEY" -in "$work/test.cms" -out "$work/test.tar.gz"
+(cd "$work" && tar -xzf test.tar.gz && shasum -a 256 -c SHA256SUMS)
+```
+
+5. Inspect the fixture. Delete the temporary files after the check.
+   This test covers only disposable local state. Before staging private data,
+   revoke the provisioning grants on the controller VMID. Follow the
+   [state recovery requirements](../terraform/README.md#terraform-recovery-rehearsal).
+
+On the first boot, check the three mount units described in the
+[observer mount checks](docs/offsite-observer.md#guest-mount-checks).
+The play installs the same guest-local classic mount override. Reboot the
+new empty controller before staging state. Verify all three mounts.
