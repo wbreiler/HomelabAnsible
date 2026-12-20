@@ -6,10 +6,11 @@ one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
-Allow raw LXC settings during migration only for an exact private CPU and
-NUMA profile. Verify both hosts. Keep other raw settings blocked.
+Allow raw LXC settings during migration only for exact private CPU and
+NUMA profiles or the two approved privileged media profiles. Verify both hosts.
 Keep TUN and shared mount exceptions bound to exact private guest and host
-profiles. Preserve native review for privileged custom mounts.
+profiles. Require native review for all other privileged custom mounts.
+Never renew a privileged configuration digest automatically.
 Require a single-use review and typed confirmation for force stop or deletion
 of one local snapshot. Enforce MANAGED_GUESTS and live ACLs. Never force
 metadata removal, skip locks, delete a guest, or roll it back.

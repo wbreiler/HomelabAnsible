@@ -127,6 +127,30 @@ class GuestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "serial0"):
             self.plan(kind="qemu", state="stopped")
 
+    def test_privileged_mount_review(self):
+        raw = [["lxc.cgroup2.devices.allow", "a"],
+               ["lxc.mount.entry", "/dev/ttyUSB0 dev/ttyUSB0 none bind,optional,create=file"]]
+        profile = dict(nodes=["a", "b"], name="demo", digest="one", lxc=raw)
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"104": ["lxc", "demo"]},
+                   MIGRATION_PRIVILEGED={"104": profile})
+        self.conf.update(lxc=raw)
+        plan = review(cfg, self.spec)
+        self.assertEqual(plan[1], {"target": "b", "restart": 1})
+        self.assertIn("Privileged", plan[3][0])
+        self.assertIn("NFS", plan[3][1])
+        for changes in [dict(unprivileged=1), dict(digest="changed"), dict(lxc=raw[:-1]),
+                        dict(lxc=raw + [["lxc.mount.entry", "other"]]), dict(dev0="/dev/random")]:
+            with patch.dict(self.conf, changes), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        for changes in [dict(nodes=["a", "c"]), dict(nodes=["b", "c"]), dict(name="other")]:
+            with patch.dict(profile, changes), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        with self.assertRaises(ValueError):
+            review(cfg | {"MANAGED_GUESTS": {}}, self.spec)
+        del self.conf["lxc"]
+        with self.assertRaises(ValueError):
+            review(cfg, self.spec)
+
     def test_verified_devices(self):
         profile = dict(name="demo", nodes=["a", "b"], devices={"dev0": "/dev/net/tun"})
         cfg = dict(PROTECTED=[], MIGRATION_DEVICES={"104": profile})

@@ -90,7 +90,20 @@ Verify character device 10:200 on both hosts for TUN. For a shared mount,
 access the directory to trigger automount and use `findmnt -T` to verify
 the same read-only NFS source on both hosts. Repeat after host changes.
 The web service compares the guest configuration to this record. It cannot
-check the live host filesystem. Privileged custom mounts require native review.
+check the live host filesystem.
+
+Sonarr and Radarr have separate approved profiles in the private
+`MIGRATION_PRIVILEGED` map. Each VMID entry records the exact guest `name`,
+two verified `nodes`, PVE configuration `digest` and ordered raw `lxc` entries.
+Check the privilege mode, shared root disk, optional USB device paths on both
+hosts and active NFS mounts inside each container. Keep the existing device
+permissions unchanged. The destination can expose newly connected USB hardware.
+Review and confirmation reject a changed profile. Inspect changes before
+updating a digest. Never refresh these records automatically.
+
+Running containers restart during migration. After a move, check the service
+and verify the media and download paths with `findmnt -t nfs,nfs4,cifs`
+inside the guest. Other privileged custom mounts require native review.
 
 After migration changes, use the pinned console SSH connection from the
 repository root. Set CONSOLE to the verified SSH destination.
