@@ -1,3 +1,4 @@
+import GuestConsole from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ExpandableSection, FormField, Input, Link,
@@ -190,6 +191,8 @@ export default function GuestActions({ item, nodes, inventory, management, prote
           </SpaceBetween>
         </SpaceBetween>
       )}
+      {managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
+        <GuestConsole item={item} />}
       {!protectedIds.includes(item.ID) && managed !== false && !item.Lock && !action && !task &&
         <GuestSettings item={item} inventory={inventory} />}
       <NativeLinks management={management} item={item} />

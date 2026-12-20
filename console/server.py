@@ -3,9 +3,10 @@ import json
 import os
 import re
 import secrets
+import ssl
 import threading
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from datetime import timedelta
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import activity, api, collect, power, review, task_ref
+from collect import activity, api, collect, live_guest, managed, power, review, task_ref
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -58,7 +59,7 @@ def authorize():
         abort(403)
     if request.endpoint == "callback":
         return
-    if session.get("sub") != cfg["SUBJECT"]:
+    if session.get("sub") != cfg["SUBJECT"] or console_owner() in revoked:
         if request.path == "/" and request.method == "GET":
             session.clear()
             return oidc.authorize_redirect(origin + "/callback")
@@ -88,11 +89,17 @@ def callback():
         abort(403)
     session.permanent = True
     session["sub"] = claims["sub"]
+    session["sid"] = secrets.token_urlsafe()
     return redirect("/")
 
 
 @app.post("/logout")
 def logout():
+    with console_lock:
+        revoked[console_owner()] = time.monotonic() + app.permanent_session_lifetime.total_seconds()
+        for owner, stop in consoles.values():
+            if owner == console_owner():
+                stop.set()
     session.clear()
     return 'Signed out of Nash Cloud. <a href="/">Sign in again</a>'
 
@@ -438,3 +445,141 @@ def inspect_resource(kind, resource, view):
         return jsonify([pick(r, keys) for r in (data if isinstance(data, list) else [data])])
     except (requests.RequestException, KeyError, TypeError, ValueError):
         return jsonify(error="Proxmox could not return this view. Check placement and permissions."), 502
+
+
+console_lock = threading.Lock()
+console_slots = threading.BoundedSemaphore(2)
+consoles = {}
+revoked = {}
+
+
+class ConsoleClosed(app.response_class):
+    def __call__(self, environ, start_response):
+        # Gunicorn must close the upgraded socket without writing a second HTTP response.
+        raise StopIteration()
+
+
+def console_owner():
+    cookie = request.cookies.get(app.config["SESSION_COOKIE_NAME"])
+    return task_ref(cookie) if cookie else None
+
+
+def console_target(body):
+    if not isinstance(body, dict) or set(body) != {"id", "host", "name", "kind"}:
+        raise ValueError("Invalid console request")
+    guest = live_guest(cfg, body)
+    if not managed(cfg, guest) or guest["status"] != "running" or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9.-]*", guest["node"]):
+        raise ValueError("Guest unavailable")
+    if "VM.Console" not in api(cfg, "/access/permissions").get(f"/vms/{guest['vmid']}", {}):
+        raise ValueError("Console permission missing")
+    base = "/nodes/{node}/{type}/{vmid}".format(**guest)
+    current = api(cfg, base + "/status/current")
+    if current.get("name") != guest["name"] or current.get("status") != "running" or current.get("lock"):
+        raise ValueError("Guest changed or locked")
+    return base
+
+
+def relay_console(client, upstream, stop, deadline):
+    def keyboard():
+        try:
+            while not stop.is_set():
+                packet = client.receive(timeout=1)
+                if packet is None:
+                    continue
+                if not isinstance(packet, bytes) or stop.is_set() or time.monotonic() >= deadline:
+                    break
+                upstream.send(packet)
+        except Exception:
+            pass
+        finally:
+            stop.set()
+
+    sender = threading.Thread(target=keyboard, daemon=True)
+    sender.start()
+    try:
+        while not stop.is_set() and time.monotonic() < deadline:
+            try:
+                frame = upstream.recv(timeout=1)
+            except TimeoutError:
+                continue
+            if not isinstance(frame, bytes):
+                break
+            client.send(frame)
+    finally:
+        stop.set()
+        sender.join(timeout=1.1)
+
+
+def open_console(client, body, stop, deadline):
+    from websockets.sync.client import connect
+
+    base = console_target(body)
+    if stop.is_set() or time.monotonic() >= deadline:
+        return
+    # Use the same verified PVE endpoint for ticket issue and redemption.
+    host = cfg["PVE_HOSTS"][0]
+    proxy = api(cfg, base + "/vncproxy", "POST", data={"websocket": 1})
+    port = int(proxy["port"])
+    if not 5900 <= port <= 5999 or not proxy.get("password") or not proxy.get("ticket"):
+        raise ValueError("Invalid console response")
+    query = urlencode({"port": port, "vncticket": proxy["ticket"]})
+    url = f"wss://{host}:8006/api2/json{base}/vncwebsocket?{query}"
+    with connect(url, ssl=ssl.create_default_context(cafile=cfg["CA"]), proxy=None,
+                 additional_headers={"Authorization": "PVEAPIToken=" + cfg["PVE_TOKEN"]},
+                 compression=None, ping_interval=None, open_timeout=8, close_timeout=2) as upstream:
+        if stop.is_set() or time.monotonic() >= deadline:
+            return
+        client.send(json.dumps({"password": proxy["password"]}))
+        app.logger.info("Opened guest console for %s", body["id"])
+        relay_console(client, upstream, stop, deadline)
+
+
+@app.route("/console", websocket=True)
+def guest_console():
+    from simple_websocket import Server
+
+    if request.headers.get("Origin") != origin or request.args or not console_owner():
+        abort(403)
+    with console_lock:
+        for key, expiry in list(revoked.items()):
+            if expiry <= time.monotonic():
+                del revoked[key]
+    if not console_slots.acquire(False):
+        abort(429)
+    client = None
+    stop = threading.Event()
+    vmid = None
+    try:
+        _, signed = app.session_interface.get_signing_serializer(app).loads(
+            request.cookies[app.config["SESSION_COOKIE_NAME"]], return_timestamp=True)
+        remaining = signed.timestamp() + app.permanent_session_lifetime.total_seconds() - time.time()
+        deadline = time.monotonic() + min(remaining, 1800)
+        client = Server.accept(request.environ, max_message_size=1024 * 1024, ping_interval=25)
+        payload = client.receive(timeout=5)
+        if not isinstance(payload, str) or len(payload) > 1024:
+            raise ValueError("Invalid request")
+        body = json.loads(payload)
+        if not isinstance(body, dict) or type(body.get("id")) is not int:
+            raise ValueError("Invalid guest")
+        with console_lock:
+            if console_owner() in revoked or body["id"] in consoles:
+                raise ValueError("Console already open")
+            vmid = body["id"]
+            consoles[vmid] = (console_owner(), stop)
+        open_console(client, body, stop, deadline)
+    except Exception as exc:
+        # Upstream exception messages can contain the VNC ticket.
+        app.logger.warning("Console ended for %s (%s)", vmid, type(exc).__name__)
+    finally:
+        stop.set()
+        with console_lock:
+            if vmid is not None:
+                consoles.pop(vmid, None)
+        console_slots.release()
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+    return ConsoleClosed()

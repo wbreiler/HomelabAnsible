@@ -1,9 +1,13 @@
 # Nash Cloud
 
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
-Limit PVE writes to power, reviewed single-guest migration, snapshot creation and deletion,
+Limit PVE writes to managed guest console connections, power, reviewed single-guest migration, snapshot creation and deletion,
 one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
+For interactive consoles require exact Origin, Pocket ID owner, running state,
+MANAGED_GUESTS, live identity and VM.Console. Use the guest VNC proxy only.
+Never expose PVE tickets or API tokens. Mock all console connections to PVE.
+Run test_console.py on Debian. Keep the single-process limit for session revocation.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Allow raw LXC settings during migration only for exact private CPU and

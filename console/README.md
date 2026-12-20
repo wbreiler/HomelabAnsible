@@ -13,7 +13,7 @@ Use **Refresh** in the panel to retry a failed read.
 
 | Area | Available here | Remaining native workflows include |
 | --- | --- | --- |
-| Guests | Runtime, CPU, memory, network and disk rates, selected pending settings, LXC addresses, snapshot ancestry, replication and firewall views | Interactive console, monitor, guest agent queries, cloud-init editor, device changes and permissions |
+| Guests | Runtime, CPU, memory, network and disk rates, selected pending settings, LXC addresses, snapshot ancestry, replication and firewall views | Monitor, guest agent queries, cloud-init editor, device changes and permissions |
 | Hosts | Runtime, performance, network, DNS, time, disks, ZFS, firewall, services, updates, certificates and replication | Shell, updates, service controls, disk operations and network changes |
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
@@ -44,6 +44,26 @@ Backups and restore choices show PBS verification and protection status.
 not test a guest restore. Protection prevents ordinary pruning on PBS.
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Interactive guest console
+
+1. Select a running, managed guest in **Instances**.
+2. Choose **Open console**. Check the name, VMID and host.
+3. Choose **Connect console**. Click inside the display to send keyboard input.
+4. Sign out of any guest shell you opened. Choose **Disconnect**.
+
+An LXC can present a root shell. Disconnecting does not log out of the guest OS.
+The viewer uses noVNC through the authenticated same-origin WebSocket at `/console`.
+The server opens only the selected guest's VNC proxy. It keeps the PVE
+token and ticket on the server. Only the temporary display password travels
+to the viewer in memory. Never log frames or upstream URLs.
+
+There are two concurrent slots and one connection per guest.
+Sessions end at sign-out, web restart, session expiration or 30 minutes,
+whichever comes first. Refresh stale inventory before reconnecting.
+Web sign-out revocations are held in memory until session expiry or web restart.
+To withdraw access, remove VM.Console from the dedicated role and restart the
+web service to end existing connections. Check role assignments before editing.
+
 ## Guest operations
 
 Open **Activity log** and select a task, or use **View task output** after
@@ -419,10 +439,10 @@ Session cookies are host-only, secure and valid for four hours. Sign out clears 
 
 Set `PVE_HOSTS` to an array of management addresses covered by the cluster certificates.
 Use a dedicated privilege-separated token in `PVE_TOKEN` with the PVE token ID, equals sign and secret.
-Grant both principals PVEAuditor at root, plus VM.Audit, VM.PowerMgmt, VM.Migrate, VM.Snapshot and VM.Backup on
+Grant both principals PVEAuditor at root, plus VM.Audit, VM.PowerMgmt, VM.Console, VM.Migrate, VM.Snapshot and VM.Backup on
 each explicitly approved guest path. On the Mnemosyne storage path only,
 grant both principals non-propagating PVEDatastoreUser for manual backups.
-The token can delete snapshots even though the dashboard only creates them.
+The token can delete local snapshots. The dashboard requires separate confirmation.
 Review group membership, privilege separation and protected IDs after changes.
 The guest-level ACL replaces inherited permissions. Set `PROTECTED` to an array of excluded integer VMIDs.
 Restrict PVE firewall access to TCP 8006 from the console address.
@@ -457,6 +477,8 @@ ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.y
 
 Follow the [private proxy instructions](../proxmox/docs/local-services.md#nash-cloud).
 Verify systemd status and zero unexpected restarts. Repeat the playbook and check for zero changes.
+Run `python3 test_console.py` in an isolated Debian test directory with server.py and collect.py.
+This exercises Gunicorn over loopback with fake PVE data and no production credentials.
 Run `python3 test_server.py` with the Debian runtime dependencies or pipe the test via
 SSH to `cd /opt/nash-cloud && python3 -` on the guest. The test uses dummy credentials and a mocked power endpoint.
 Verify that anonymous API requests fail and that the owner can view guest data.
