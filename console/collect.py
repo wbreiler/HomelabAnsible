@@ -1,4 +1,5 @@
 """Allowlisted Proxmox HTTPS inventory and reviewed guest operations."""
+import hashlib
 import json
 import re
 import time
@@ -46,6 +47,15 @@ def power(cfg, body):
 
 def pick(row, fields):
     return {key: row[key] for key in fields.split() if key in row}
+
+
+def task_ref(upid):
+    return hashlib.sha256(upid.encode()).hexdigest()
+
+
+def activity(rows):
+    return [dict(pick(row, "node type id status starttime endtime"), ref=task_ref(row["upid"]))
+            for row in rows]
 
 
 def config(guest, data, options):
@@ -118,8 +128,8 @@ def collect(cfg):
                 continue
             data["images"].append(dict(storage=name, node="Shared" if key[1] is None else node,
                                      **pick(item, "volid content size ctime vmid format")))
+    data["activity"] = activity(query("/cluster/tasks") or [])
     for page, path, fields in [
-        ("activity", "tasks", "node type id status starttime endtime"),
         ("groups", "firewall/groups", "group"),
         ("ha", "ha/resources", "sid state group max_restart max_relocate"),
         ("jobs", "backup", "id enabled schedule storage mode node"),

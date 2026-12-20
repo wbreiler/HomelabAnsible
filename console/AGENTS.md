@@ -22,6 +22,9 @@ Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
 After migration changes, run check_migrations.py against the deployed service.
 Account for every guest and peer. Inspect each refusal and recheck temporary
 locks. Separate successful reviews from completed migration tasks.
+Keep task logs behind the same owner session. Resolve task references only
+from PVE inventory. Never accept a caller-supplied node, task ID or API path.
+Test incremental reads on a live task and verify completed output separately.
 Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded
 Gunicorn worker process for in-memory reviews until they have a shared store.

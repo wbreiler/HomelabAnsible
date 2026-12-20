@@ -34,6 +34,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   const [target, select] = useState(targets.length === 1 ? targets[0] : null);
   const store = "nash-task-" + item.ID;
   const [task, track] = useState(() => sessionStorage.getItem(store));
+  const [log, setLog] = useState(() => task && sessionStorage.getItem(store + "-log"));
   const power = item.State === "running" ? ["reboot", "shutdown"] :
     item.State === "stopped" ? ["start"] : [];
   const isPower = power.includes(action);
@@ -67,6 +68,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
         report({ type: "error", text: e.message });
       }
       sessionStorage.removeItem(store);
+      sessionStorage.removeItem(store + "-log");
       track(null);
       refresh(true);
     }
@@ -77,6 +79,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   async function submit() {
     setBusy(true);
     report(null);
+    setLog(null);
     const spec = { id: item.ID, name: item.Name, kind: guestKinds[item.Type],
       host: item.Host, state: item.State, action };
     if (action === "migrate") spec.target = target.value;
@@ -88,11 +91,13 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       }
       const response = isPower ? await request("/power", spec) :
         await request("/guest/confirm", { review: plan.review });
+      setLog(response.log);
       if (isPower) {
         report({ type: "success", text: "Proxmox accepted the request. Check Activity log for completion." });
         setTimeout(() => refresh(true), 2500);
       } else {
         sessionStorage.setItem(store, response.task);
+        if (response.log) sessionStorage.setItem(store + "-log", response.log);
         track(response.task);
       }
       choose("");
@@ -108,7 +113,8 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   return (
     <SpaceBetween size="s">
       {result && <Alert type={result.type} dismissible={!task} onDismiss={() => report(null)}>
-        {result.text} {!result.reviewOnly && <Link href="#activity">Activity log</Link>}
+        {result.text} {!result.reviewOnly && (log ?
+          <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>

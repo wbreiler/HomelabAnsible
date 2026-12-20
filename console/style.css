@@ -277,3 +277,20 @@ meter::-webkit-meter-optimum-value {
   overflow-wrap: anywhere;
   font: 13px/1.6 ui-monospace, monospace;
 }
+
+.task-output {
+  max-height: 48vh;
+  min-height: 9rem;
+  overflow: auto;
+}
+.task-output > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+}
+.task-output span {
+  color: #93b4ce;
+  text-align: right;
+  padding-right: 1em;
+  user-select: none;
+}
+.task-output code { font: inherit; }

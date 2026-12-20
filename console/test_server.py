@@ -20,6 +20,8 @@ opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
+assert client.get("/activity", **opts).status_code == 401
+assert client.get("/activity/demo", **opts).status_code == 401
 assert client.post("/power", headers={"Origin": origin}, **opts).status_code == 401
 assert client.get("/callback?code=invalid&state=invalid", **opts).status_code == 403
 with patch.object(server.oidc, "authorize_access_token") as auth:
@@ -28,6 +30,23 @@ with patch.object(server.oidc, "authorize_access_token") as auth:
         assert client.get("/callback", **opts).status_code == 403
     auth.return_value = {"userinfo": {"sub": "owner", "iss": issuer}}
     assert client.get("/callback", **opts).status_code == 302
+with patch.object(server, "api") as api:
+    assert client.get("/activity/unknown", **opts).status_code == 404
+    api.assert_not_called()
+    upid = "UPID:src:0000:vzdump:104:owner@pve:"
+    api.return_value = [dict(node="src", type="vzdump", id="104", upid=upid, starttime=100)]
+    row = client.get("/activity", **opts).json[0]
+    assert "upid" not in row and "owner" not in str(row)
+    url = "/activity/" + row["ref"]
+    assert client.get(url + "?start=-1", **opts).status_code == 400
+    api.side_effect = [dict(status="running"), [{"n": 1, "t": "progress"}, {"n": 2, "t": "password=hidden!"}],
+                       dict(status="stopped"), [{"n": 3, "t": "TASK OK"}]]
+    page = client.get(url, **opts).json
+    assert page["running"] and "hidden!" not in str(page) and page["lines"][0]["text"] == "progress"
+    page = client.get(url + "?start=2", **opts).json
+    assert not page["running"] and page["lines"][0]["n"] == 3
+    assert api.call_args.args[1].endswith("/log?start=2&limit=200")
+    assert all(len(call.args) == 2 for call in api.call_args_list)
 with patch("socket.socket") as sock:
     assert client.post("/automation", json={"action": "apply"}, **opts).status_code == 403
     sock.assert_not_called()

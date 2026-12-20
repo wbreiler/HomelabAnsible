@@ -1,5 +1,6 @@
 import GuestActions, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
+import TaskLog from "./TaskLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import "@cloudscape-design/global-styles/index.css";
@@ -51,7 +52,7 @@ const notes = {
   ha: "Target states from the Proxmox HA configuration.",
   replication:
     "Configured replication jobs. Enabled jobs can still have sync errors.",
-  activity: "The latest cluster tasks returned by Proxmox VE.",
+  activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
   terraform:
     "Tracked Proxmox configuration files. Private deployment files and state are excluded.",
   ansible:
@@ -297,6 +298,7 @@ function Dashboard({ d, rows }) {
   );
 }
 function token(id, x) {
+  if (id === "activity" && x.ref) return x.ref;
   const keys = {
     instances: ["ID"],
     nodes: ["Host"],
@@ -436,12 +438,13 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
         <Modal
           visible
           size="large"
-          header={item?.[columns[0]] || "Resource unavailable"}
+          header={item?.[columns[0]] || (id === "activity" ? "Looking up task" : "Resource unavailable")}
           onDismiss={() => go(id)}
           closeAriaLabel="Close details"
         >
           {item ? (
             <SpaceBetween size="l">
+              {id === "activity" && item.ref && <TaskLog key={item.ref} task={item} rows={rows} />}
               {id === "instances" && (
                 <GuestActions
                   key={[item.Type, item.ID, item.Host, item.Name, item.State].join("/")}
@@ -494,7 +497,8 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
               })}
             </SpaceBetween>
           ) : (
-            "Refresh the inventory and select a resource."
+            id === "activity" ? "Waiting for this task in recent activity. Older tasks may have expired." :
+              "Refresh the inventory and select a resource."
           )}
         </Modal>
       )}
@@ -508,8 +512,36 @@ function App() {
   const [dark, setDark] = useState(localStorage.theme === "dark");
   const [route, detail] = hash.slice(1).split("/");
   const id = Object.hasOwn(labels, route) ? route : "home";
+  const [activityError, setActivityError] = useState(false);
+  const [liveTasks, setLiveTasks] = useState(null);
+  useEffect(() => {
+    if (id !== "activity") {
+      setLiveTasks(null);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function poll() {
+      try {
+        const res = await fetch("/activity", { signal });
+        if (res.status === 401) return location.assign("/");
+        if (!res.ok) throw Error();
+        const activity = await res.json();
+        if (signal.aborted) return;
+        setLiveTasks(activity);
+        setActivityError(false);
+      } catch {
+        if (!signal.aborted) setActivityError(true);
+      }
+      if (!signal.aborted) timer = setTimeout(poll, 5000);
+    }
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [id]);
   const d = state.data;
-  const rows = useMemo(() => d && inventory(d), [d]);
+  const rows = useMemo(() => d && inventory(id === "activity" ?
+    { ...d, activity: liveTasks || [] } : d), [d, id, liveTasks]);
   useEffect(() => {
     const change = () => {
       const next = instanceLink(location.hash);
@@ -660,6 +692,9 @@ function App() {
             >
               {labels[id]}
             </Header>
+            {id === "activity" && activityError && (
+              <Alert type="warning">Task list refresh failed. Retrying in 5 seconds.</Alert>
+            )}
             {state.error && (
               <Alert type="error">
                 {state.error} {d && "Showing the last successful inventory."}

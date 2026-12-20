@@ -1,6 +1,7 @@
 """Nash Cloud application, behind the trusted TLS proxy."""
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -12,7 +13,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import api, collect, power, review
+from collect import activity, api, collect, power, review, task_ref
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -119,6 +120,53 @@ def update():
     return "", 204
 
 
+# Only PVE can supply the task ID and host. Retain recent tasks as the cluster list rotates.
+log_tasks = {}
+log_lock = threading.Lock()
+private_line = re.compile(
+    r"password|passwd|secret|token|credential|authorization|api[_-]?key|private key|"
+    r"bearer\s|://[^/\s]+@|[A-Za-z0-9+/=_-]{80,}", re.I)
+
+
+@app.get("/activity")
+def recent_tasks():
+    try:
+        records = api(cfg, "/cluster/tasks")
+        rows = activity(records)
+        with log_lock:
+            for row, record in zip(rows, records):
+                log_tasks.pop(row["ref"], None)
+                log_tasks[row["ref"]] = (row["node"], record["upid"])
+            while len(log_tasks) > 512:
+                log_tasks.pop(next(iter(log_tasks)))
+        return jsonify(rows)
+    except (requests.RequestException, KeyError, ValueError):
+        return jsonify(error="Could not refresh cluster tasks."), 502
+
+
+@app.get("/activity/<ref>")
+def task_log(ref):
+    start = request.args.get("start", "0")
+    if not re.fullmatch(r"[0-9]{1,9}", start):
+        abort(400)
+    with log_lock:
+        entry = log_tasks.get(ref)
+    if not entry:
+        return jsonify(error="Task is outside the recent activity list."), 404
+    node, upid = entry
+    if not re.fullmatch(r"[\w.-]+", node) or not upid.startswith(f"UPID:{node}:"):
+        abort(400)
+    base = f"/nodes/{node}/tasks/{quote(upid, safe='')}"
+    try:
+        status = api(cfg, base + "/status")
+        chunk = api(cfg, base + f"/log?start={int(start)}&limit=200")
+        lines = [{"n": line["n"], "text": "[sensitive line hidden]" if private_line.search(line["t"])
+                  else line["t"][:4096]} for line in chunk]
+        return jsonify(lines=lines, more=len(chunk) == 200, running=status["status"] == "running")
+    except (requests.RequestException, KeyError, TypeError, ValueError):
+        return jsonify(error="Cannot read this task log from Proxmox."), 502
+
+
 @app.post("/power")
 def change():
     body = request.get_json()
@@ -131,7 +179,7 @@ def change():
     except requests.RequestException:
         return jsonify(error="Could not confirm acceptance. Check Proxmox tasks before retrying."), 502
     app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
-    return jsonify(task=task), 202
+    return jsonify(task=task, log=task_ref(task)), 202
 
 
 @app.route("/automation", methods=["GET", "POST"])
@@ -197,7 +245,7 @@ def guest_action(phase):
             return jsonify(error="Check the Activity log before retrying. No task ID returned."), 502
         ref = secrets.token_urlsafe()
         tasks[ref] = (now + 86400, spec, task)
-        return jsonify(task=ref), 202
+        return jsonify(task=ref, log=task_ref(task)), 202
     except ValueError as exc:
         return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid Proxmox response."), 409
     except (requests.RequestException, KeyError):

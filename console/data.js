@@ -203,14 +203,14 @@ export function inventory(d) {
     })),
     activity: d.activity
       .toSorted((a, b) => b.starttime - a.starttime)
-      .map((x) => ({
+      .map((x) => Object.defineProperties({
         Task: x.type,
         State: x.status || "In progress",
         Host: x.node,
         Resource: x.id,
         Started: date(x.starttime),
         Ended: date(x.endtime),
-      })),
+      }, { ref: { value: x.ref }, start: { value: x.starttime } })),
     terraform: d.terraform.map(file),
     ansible: d.ansible.map(file),
   };

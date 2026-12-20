@@ -24,6 +24,18 @@ Backup sizes are logical. Backup guest names use current VMID assignments.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
 ## Guest operations
 
+Open **Activity log** and select a task, or use **View task output** after
+submitting a guest operation. The list refreshes every five seconds. The
+viewer requests new lines every two seconds and keeps the latest 2,000.
+Scroll up to read earlier output. Select **Latest line** to follow the tail.
+**Pause** stops fetching output. It does not suspend the task.
+
+HA requests and transfers have separate logs. The viewer links a recent
+transfer on the same source host for the same guest within five minutes
+of the request. Check the resource and time before relying on that match.
+Links depend on the recent PVE task list. Use the native task history for
+older output. Treat log text as private even with sensitive-line filtering.
+
 Open **Instances**, select the guest name and choose an action.
 
 | Action | Behavior |
