@@ -19,6 +19,9 @@ deployment lock, reserved VMIDs, no-overwrite checks, stopped state and disconne
 networking. Never add destructive recovery, fallback IDs or automatic retries.
 Preserve the generic HCP guard and the dedicated worker's separate state.
 Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
+After migration changes, run check_migrations.py against the deployed service.
+Account for every guest and peer. Inspect each refusal and recheck temporary
+locks. Separate successful reviews from completed migration tasks.
 Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded
 Gunicorn worker process for in-memory reviews until they have a shared store.

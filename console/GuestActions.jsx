@@ -97,7 +97,8 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       }
       choose("");
     } catch (e) {
-      report({ type: "error", text: e.message + " Check Activity log before retrying." });
+      report({ type: "error", text: e.message + (plan || isPower ?
+        " Check Activity log before retrying." : " No operation was submitted."), reviewOnly: !plan && !isPower });
       if (plan || isPower) choose("");
     } finally {
       if (plan) setPlan(null);
@@ -107,7 +108,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   return (
     <SpaceBetween size="s">
       {result && <Alert type={result.type} dismissible={!task} onDismiss={() => report(null)}>
-        {result.text} <Link href="#activity">Activity log</Link>
+        {result.text} {!result.reviewOnly && <Link href="#activity">Activity log</Link>}
       </Alert>}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>

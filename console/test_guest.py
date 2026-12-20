@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from collect import recovery, review
+from check_migrations import audit
 
 
 class GuestTest(unittest.TestCase):
@@ -99,6 +100,32 @@ class GuestTest(unittest.TestCase):
         self.routes["/cluster/ha/rules"] = [dict(type="node-affinity", resources="ct:104", strict=1, nodes="a")]
         with self.assertRaises(ValueError):
             self.plan()
+
+    def test_audit_covers_every_guest_and_peer(self):
+        self.routes["/cluster/resources?type=vm"].extend([
+            dict(self.live, vmid=109), dict(self.live, vmid=110, node="b")])
+        self.routes["/cluster/status"].append(dict(type="node", name="c", online=0))
+        result = {(s["id"], s["target"]): status for s, status, _ in audit({"PROTECTED": [109]})}
+        self.assertEqual(result, {(104, "b"): "PASS", (104, "c"): "BLOCKED",
+                                  (109, "b"): "PROTECTED", (109, "c"): "PROTECTED",
+                                  (110, "a"): "BLOCKED", (110, "c"): "BLOCKED"})
+
+    def test_review_explains_blockers(self):
+        for conf, reason in [(dict(lock="backup"), "backup lock"), (dict(dev0="/dev/net/tun"), "/dev/net/tun"),
+                             (dict(lxc=[["lxc.mount.entry", "device"]]), "Custom LXC mounts"),
+                             (dict(mp0="/mnt,mp=/mnt"), "host path")]:
+            with patch.dict(self.conf, conf), self.assertRaisesRegex(ValueError, reason):
+                self.plan()
+        self.live.update(type="qemu")
+        self.conf.update(serial0="socket", cpu="host")
+        with self.assertRaisesRegex(ValueError, "Host CPU"):
+            self.plan(kind="qemu")
+        self.live.update(status="stopped")
+        self.check.update(running=0)
+        self.assertEqual(self.plan(kind="qemu", state="stopped")[1], {"target": "b"})
+        self.conf.update(serial0="/dev/ttyS0")
+        with self.assertRaisesRegex(ValueError, "serial0"):
+            self.plan(kind="qemu", state="stopped")
 
     def test_creation_only(self):
         for name in ["old", "current", "../bad", "x&delete", ""]:

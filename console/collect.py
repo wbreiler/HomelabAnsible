@@ -151,6 +151,8 @@ def collect(cfg):
 
 
 def pinned_lxc(cfg, guest, options, target):
+    if any(isinstance(row, list) and row and row[0] == "lxc.mount.entry" for row in options["lxc"] or []):
+        raise ValueError("Custom LXC mounts require a destination device and mount review in Proxmox.")
     profile = cfg.get("MIGRATION_CPUSETS", {}).get(str(guest["vmid"]), {})
     cpus, mems = profile.get("cpus"), profile.get("mems")
     if (guest["type"] != "lxc" or guest["name"] != profile.get("name")
@@ -184,9 +186,13 @@ def migration(cfg, guest, options, base, target):
         raise ValueError("Power state changed. Refresh the guest.")
     if vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
         raise ValueError("Host CPU passthrough requires a compatibility review. Use an offline move.")
-    if any(re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc\..*", k)
-           for k in options):
-        raise ValueError("Review host-specific or unattached devices in Proxmox first.")
+    for key, value in options.items():
+        if vm and re.fullmatch(r"serial\d+", key) and value == "socket":
+            continue
+        if re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc\..*", key):
+            if value == "/dev/net/tun":
+                raise ValueError("This container uses /dev/net/tun. Review device passthrough in Proxmox.")
+            raise ValueError(f"Review the guest setting {key} in Proxmox before moving this guest.")
     nodes = api(cfg, "/cluster/resources?type=node")
     dest = next((n for n in nodes if n["node"] == target), {})
     if running and dest.get("maxmem", 0) - dest.get("mem", 0) < guest["maxmem"]:
@@ -200,6 +206,8 @@ def migration(cfg, guest, options, base, target):
     local = {}
     for disk in devices["volumes"]:
         name = disk["storage"]
+        if name == "Bind mount":
+            raise ValueError(f"Verify the host path for {disk['device']} on both nodes. Use Proxmox for bind mounts.")
         if name not in stores:
             raise ValueError(f"{name} is unavailable on the target. Review mounts and storage in Proxmox.")
         if not stores[name].get("shared"):
@@ -259,6 +267,8 @@ def review(cfg, body):
     if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
         raise ValueError("The console lacks permission for this guest.")
     options = api(cfg, base + "/config")
+    if options.get("lock") == "backup":
+        raise ValueError("A backup lock is active. Wait for the backup to finish and review again.")
     if options.get("lock") or not options.get("digest"):
         raise ValueError("Guest is locked or its configuration cannot be verified.")
     path = base + "/" + action

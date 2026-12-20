@@ -56,6 +56,18 @@ Review and confirmation compare both host profiles and the two raw cgroup2
 cpuset entries. Recheck CPU numbering after firmware or hardware changes.
 The status API does not report individual CPU placement.
 
+After migration changes, use the pinned console SSH connection from the
+repository root. Set CONSOLE to the verified SSH destination.
+
+```sh
+ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_migrations.py
+```
+
+This read-only check runs the installed review for every guest and peer.
+It repeats successful reviews to check stability. It reports protected guests
+separately and exits nonzero on refusals or errors. Investigate every refusal.
+Recheck temporary locks after the task ends. A passing review does not test a move.
+
 Keep the details panel open for task updates or reopen it in the same browser
 tab. A successful HA submission still needs the original power state on the
 destination. After a timeout, check **Activity log** and refresh inventory.
