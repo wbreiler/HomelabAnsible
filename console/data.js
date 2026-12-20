@@ -215,3 +215,37 @@ export function inventory(d) {
     ansible: d.ansible.map(file),
   };
 }
+
+// PVE 9 encodes view, resource, log, node, storage, SDN, pool, VM, LXC and datacenter tabs.
+export function nativeLinks(host, item) {
+  const vm = item.Type === "VM";
+  const guest = !!item.Type;
+  const id = encodeURIComponent(guest ? guestKinds[item.Type] + "/" + item.ID : "node/" + item.Host);
+  const tabs = guest ? {
+    Console: vm ? "console" : "consolejs",
+    [vm ? "Hardware" : "Resources"]: vm ? "hardware" : "resources",
+    Options: "options",
+    Firewall: "firewall",
+    Replication: "replication",
+    "Backup & restore": "backup",
+    Snapshots: "snapshot",
+    Tasks: "tasks",
+  } : {
+    Shell: "jsconsole", Services: "services", Network: "network", Updates: "apt",
+    Disks: "storage", Firewall: "firewall", "System log": "syslog", Tasks: "tasks",
+  };
+  const cluster = { Cluster: "cluster", "HA rules": "ha-rules", Storage: "storage",
+    "Backup jobs": "backup", Replication: "replication", Users: "users" };
+  function link(resource, index, label, tab) {
+    const values = ["v1", "0", resource, "4", "", "", "", "", "", "", ""];
+    values[index] = "=" + tab;
+    return { label, href: "https://" + host + ":8006/#" + values.join(":") };
+
+  }
+  const links = Object.entries(tabs).map(([label, tab]) =>
+    link("=" + id, guest ? (vm ? 8 : 9) : 4, label, tab));
+  if (!guest) {
+    for (const [label, tab] of Object.entries(cluster)) links.push(link("18", 10, label, tab));
+  }
+  return links;
+}

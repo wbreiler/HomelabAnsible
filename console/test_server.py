@@ -41,6 +41,37 @@ with patch.object(server, "power", return_value="test-task") as power:
     payload = {"id": 999, "action": "start"}
     assert client.post("/power", json=payload, headers={"Origin": origin}, **opts).status_code == 202
     power.assert_called_once_with(server.cfg, payload)
+def submit(phase, data):
+    return client.post("/guest/" + phase, json=data, headers={"Origin": origin}, **opts)
+
+
+with patch.object(server, "review") as review, patch.object(server, "api") as api:
+    spec = dict(id=104, action="migrate", host="src", name="example", target="dst", state="running", kind="lxc")
+    assert client.post("/guest/review", json=spec, **opts).status_code == 403
+    plan = ("/nodes/src/lxc/104/migrate", {"target": "dst", "restart": 1}, "digest", ["restart"])
+    review.return_value = plan
+    token = submit("review", spec).json["review"]
+    assert submit("confirm", {"review": token, "target": "other"}).status_code == 400
+    review.return_value = (*plan[:2], "different", plan[3])
+    assert submit("confirm", {"review": token}).status_code == 409
+    token = submit("review", spec).json["review"]
+    with patch.object(server.time, "monotonic", return_value=server.time.monotonic() + 121):
+        assert submit("confirm", {"review": token}).status_code == 409
+    api.assert_not_called()
+    token = submit("review", spec).json["review"]
+    api.return_value = "UPID:src:test"
+    result = submit("confirm", {"review": token})
+    assert result.status_code == 202
+    assert submit("confirm", {"review": token}).status_code == 409
+    api.assert_called_once_with(server.cfg, plan[0], "POST", data=plan[1])
+    task = "/guest/task/" + result.json["task"]
+    done = dict(status="stopped", exitstatus="OK")
+    api.side_effect = [done, [], done, [dict(vmid=104, type="lxc", node="dst", name="example", status="running")]]
+    assert client.get(task, **opts).json["status"] == "placement"
+    assert client.get(task, **opts).json["status"] == "completed"
+
 assert client.post("/logout", headers={"Origin": origin}, **opts).status_code == 200
 assert client.get("/api", **opts).status_code == 401
 print("PASS: proxy, session, callback, owner, origin, power request and sign-out")
+
+assert submit("review", {}).status_code == 401

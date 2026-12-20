@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { instanceLink, guestKinds, inventory, labels } from "./data.js";
+import { nativeLinks, instanceLink, guestKinds, inventory, labels } from "./data.js";
 
 const source = {
   guests: [
@@ -51,3 +51,14 @@ assert.deepEqual(
   rows.backups.map((b) => b.Guest),
   ["Guest 3", "sample"],
 );
+
+for (const guest of rows.instances) {
+  const url = new URL(nativeLinks("192.0.2.4", guest)[0].href);
+  const parts = url.hash.split(":");
+  assert.equal(decodeURIComponent(parts[2]), "=" + guestKinds[guest.Type] + "/" + guest.ID);
+  assert.equal(guest.Type === "VM" ? parts[8] : parts[9], guest.Type === "VM" ? "=console" : "=consolejs");
+}
+
+const hostLinks = nativeLinks("192.0.2.4", { Host: "node" });
+assert.equal(new URL(hostLinks[0].href).hash.split(":")[4], "=jsconsole");
+assert.equal(new URL(hostLinks.find(l => l.label === "HA rules").href).hash.split(":")[10], "=ha-rules");

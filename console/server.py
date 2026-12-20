@@ -1,7 +1,10 @@
 """Nash Cloud application, behind the trusted TLS proxy."""
 import json
 import os
+import secrets
 import threading
+import time
+from urllib.parse import quote
 from datetime import timedelta
 from pathlib import Path
 
@@ -9,7 +12,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import collect, power
+from collect import api, collect, power, review
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -147,3 +150,81 @@ def automation():
         return jsonify(result), 400 if "error" in result else 200
     except (OSError, ValueError):
         return jsonify(error="Automation worker unavailable. Refresh before retrying."), 503
+
+
+# The service runs one threaded worker. A restart invalidates pending reviews.
+reviews = {}
+tasks = {}
+operations = threading.Lock()
+
+
+@app.post("/guest/<phase>")
+def guest_action(phase):
+    body = request.get_json()
+    if phase not in ("review", "confirm") or not isinstance(body, dict):
+        abort(400)
+    key = body.get("review")
+    if phase == "confirm" and (not isinstance(key, str) or set(body) != {"review"}):
+        abort(400)
+    if not operations.acquire(False):
+        return jsonify(error="Another guest request is in progress. Review again."), 409
+    try:
+        now = time.monotonic()
+        for cache in (reviews, tasks):
+            for token in list(cache):
+                if cache[token][0] <= now:
+                    del cache[token]
+        if phase == "review":
+            plan = review(cfg, body)
+            key = secrets.token_urlsafe()
+            if len(reviews) >= 64:
+                reviews.pop(next(iter(reviews)))
+            reviews[key] = (now + 120, body, plan)
+            return jsonify(review=key, notes=plan[3])
+        pending = reviews.pop(key, None)
+        if not pending:
+            raise ValueError("Review expired or already used. Review again.")
+        expires, spec, plan = pending
+        if review(cfg, spec) != plan or expires <= time.monotonic():
+            raise ValueError("The plan changed or expired. Review again.")
+        for token, (_, other, _) in list(reviews.items()):
+            if other["id"] == spec["id"]:
+                del reviews[token]
+        task = api(cfg, plan[0], "POST", data=plan[1])
+        app.logger.warning("Accepted %s for guest %s on %s, target %s",
+                           spec["action"], spec["id"], spec["host"], plan[1].get("target", "-"))
+        if not isinstance(task, str) or not task.startswith("UPID:"):
+            return jsonify(error="Check the Activity log before retrying. No task ID returned."), 502
+        ref = secrets.token_urlsafe()
+        tasks[ref] = (now + 86400, spec, task)
+        return jsonify(task=ref), 202
+    except ValueError as exc:
+        return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid Proxmox response."), 409
+    except (requests.RequestException, KeyError):
+        return jsonify(error="Proxmox did not confirm the request. Check Activity log before retrying."), 502
+    finally:
+        operations.release()
+
+
+@app.get("/guest/task/<ref>")
+def task_status(ref):
+    entry = tasks.get(ref)
+    if not entry or entry[0] <= time.monotonic():
+        return jsonify(error="Task tracking expired. Check Activity log."), 404
+    _, spec, task = entry
+    try:
+        path = f"/nodes/{spec['host']}/tasks/{quote(task, safe='')}/status"
+        status = api(cfg, path)
+        if status.get("status") == "running":
+            return jsonify(status="running")
+        if status.get("exitstatus") != "OK":
+            return jsonify(status="failed")
+        if spec["action"] == "migrate":
+            # HA can accept a move before the guest arrives.
+            guests = api(cfg, "/cluster/resources?type=vm")
+            if not any((g.get("vmid"), g.get("name"), g.get("type"), g.get("node"), g.get("status")) ==
+                       (spec["id"], spec["name"], spec["kind"], spec["target"], spec["state"]) for g in guests):
+                return jsonify(status="placement")
+        return jsonify(status="completed")
+    except (requests.RequestException, ValueError, KeyError):
+        return jsonify(error="Could not read task status. Check Activity log."), 502

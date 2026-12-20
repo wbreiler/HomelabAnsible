@@ -1,0 +1,78 @@
+"""Exercise the same review builder used at confirmation without network access."""
+import unittest
+from unittest.mock import patch
+
+from collect import review
+
+
+class GuestTest(unittest.TestCase):
+    def setUp(self):
+        self.spec = dict(id=104, name="demo", kind="lxc", state="running", host="a", action="migrate", target="b")
+        self.live = dict(vmid=104, name="demo", type="lxc", status="running", node="a", maxmem=1024)
+        self.conf = dict(digest="one", rootfs="local:disk,size=4G", net0="name=eth0,bridge=vmbr0")
+        self.check = {"allowed-nodes": ["b"], "running": 1}
+        self.routes = {
+            "/cluster/resources?type=vm": [self.live],
+            "/access/permissions": {"/vms/104": {"VM.Migrate": 1, "VM.Backup": 1, "VM.Snapshot": 1},
+                                    "/storage/mnemosyne": {"Datastore.AllocateSpace": 0}},
+            "/cluster/status": [dict(type="cluster", quorate=1), dict(type="node", name="a", online=1),
+                                dict(type="node", name="b", online=1)],
+            "/cluster/resources?type=node": [dict(node="b", maxmem=4096, mem=1024)],
+            "/nodes/b/network": [dict(iface="vmbr0", active=1)],
+            "/nodes/b/storage": [dict(storage="local", active=1, avail=8 << 30)],
+            "/nodes/a/storage": [dict(storage="mnemosyne", type="pbs", active=1)],
+            "/cluster/ha/resources": [dict(sid="ct:104", state="started")],
+            "/cluster/ha/rules": [],
+            "/cluster/replication": [dict(guest=104, id="104-0", disable=1)],
+            "/nodes/a/lxc/104/feature?feature=snapshot": {"hasFeature": 1},
+            "/nodes/a/lxc/104/snapshot": [{"name": "old"}],
+        }
+        for kind in ("qemu", "lxc"):
+            self.routes[f"/nodes/a/{kind}/104/config"] = self.conf
+            self.routes[f"/nodes/a/{kind}/104/migrate?target=b"] = self.check
+        self.enterContext(patch("collect.api", side_effect=lambda cfg, path: self.routes[path]))
+
+    def plan(self, **changes):
+        return review({"PROTECTED": [109]}, self.spec | changes)
+
+    def test_modes(self):
+        path, args, _, notes = self.plan()
+        self.assertEqual((path, args), ("/nodes/a/lxc/104/migrate", {"target": "b", "restart": 1}))
+        self.assertIn("disabled", str(notes))
+        self.live.update(type="qemu")
+        self.check.update(allowed_nodes=["b"], local_disks=[{"cdrom": 0}])
+        self.assertEqual(self.plan(kind="qemu")[1], {"target": "b", "online": 1, "with-local-disks": 1})
+        self.live.update(status="stopped")
+        self.check.update(running=0)
+        self.assertEqual(self.plan(kind="qemu", state="stopped")[1], {"target": "b"})
+
+    def test_guards(self):
+        for changed in [dict(id=109), dict(host="c"), dict(kind="qemu"), dict(name="renamed"),
+                        dict(state="stopped"), dict(target="a"), dict(target="../"), dict(action="delete")]:
+            with self.assertRaises(ValueError):
+                self.plan(**changed)
+        for conf in [dict(lock="backup"), dict(mp0="/mnt,mp=/mnt"), dict(hostpci0="dev"),
+                     dict(rootfs="local:disk,size=9G"), dict(net0="bridge=other")]:
+            with patch.dict(self.conf, conf), self.assertRaises(ValueError):
+                self.plan()
+        for value in [{"allowed-nodes": []}, {"dependent-ha-resources": ["ct:105"]}]:
+            with patch.dict(self.check, value), self.assertRaises(ValueError):
+                self.plan()
+        self.routes["/cluster/ha/rules"] = [dict(type="node-affinity", resources="ct:104", strict=1, nodes="a")]
+        with self.assertRaises(ValueError):
+            self.plan()
+
+    def test_creation_only(self):
+        for name in ["old", "current", "../bad", "x&delete", ""]:
+            with self.assertRaises(ValueError):
+                self.plan(action="snapshot", snapshot=name)
+        self.assertEqual(self.plan(action="snapshot", snapshot="pre-change")[1], {"snapname": "pre-change"})
+        self.assertEqual(self.plan(action="backup", storage="other", remove=1)[:2],
+                         ("/nodes/a/vzdump", dict(vmid=104, storage="mnemosyne", mode="snapshot", remove=0)))
+        self.routes["/access/permissions"].clear()
+        with self.assertRaises(ValueError):
+            self.plan(action="backup")
+
+
+if __name__ == "__main__":
+    unittest.main()

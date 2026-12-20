@@ -1,13 +1,17 @@
 # Nash Cloud
 
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
-Keep PVE writes limited to the explicit power endpoint and the separate worker's
-approved single-create plans. Keep Ansible limited to the packaged applications.
+Limit PVE writes to power, reviewed single-guest migration, snapshot creation,
+one Mnemosyne backup and the separate worker's approved single-create plans.
+Keep live identity, permissions, expiration, single-use confirmation and native
+migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.
 Keep one Instances page for VMs and LXCs. Preserve old Containers links. Derive the power request type from the selected guest.
-Use mock power requests in tests. Never exercise a live power change for testing.
+Run test_guest.py and test_server.py. Mock every guest write, including power.
+Use only read-only preflights for live verification. Keep the single threaded
+Gunicorn worker process for in-memory reviews until they have a shared store.
 Run the offline tests and production build after changes. Keep guest configuration
 allowlisted. Never commit credentials, inventory snapshots or generated builds.
 

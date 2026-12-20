@@ -1,3 +1,4 @@
+import GuestActions, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,7 +27,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { instanceLink, guestKinds, inventory, labels, sections, pct, date, gib } from "./data";
+import { instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -317,109 +318,7 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Power({ item, kind, refresh, protectedIds }) {
-  const [action, choose] = useState(null),
-    [busy, setBusy] = useState(false),
-    [result, report] = useState(null);
-  if (protectedIds.includes(item.ID))
-    return (
-      <StatusIndicator type="info">
-        Power controls are locked for console access services.
-      </StatusIndicator>
-    );
-  async function confirm() {
-    setBusy(true);
-    try {
-      const r = await fetch("/power", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: item.ID,
-          host: item.Host,
-          name: item.Name,
-          kind,
-          action,
-        }),
-      });
-      if (r.status === 401) {
-        location.assign("/");
-        return;
-      }
-      const data = await r.json();
-      if (!r.ok) throw Error(data.error);
-      report({
-        type: "success",
-        text:
-          "Proxmox accepted the " +
-          action +
-          " request. Check Activity log for completion.",
-      });
-      setTimeout(() => refresh(true), 2500);
-    } catch (e) {
-      report({
-        type: "error",
-        text: e.message || "Check Proxmox tasks before retrying.",
-      });
-    } finally {
-      setBusy(false);
-      choose(null);
-    }
-  }
-  const labels = { start: "Start", shutdown: "Shut down", reboot: "Reboot" };
-  const actions =
-    item.State === "running"
-      ? ["reboot", "shutdown"]
-      : item.State === "stopped"
-        ? ["start"]
-        : [];
-  return (
-    <SpaceBetween size="s">
-      {result && (
-        <Alert type={result.type} dismissible onDismiss={() => report(null)}>
-          {result.text}
-        </Alert>
-      )}
-      {action ? (
-        <Alert
-          type="warning"
-          header={
-            labels[action] +
-            " " +
-            item.Name +
-            " (" +
-            item.ID +
-            ") on " +
-            item.Host +
-            "?"
-          }
-          action={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={busy} onClick={() => choose(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" loading={busy} onClick={confirm}>
-                Confirm
-              </Button>
-            </SpaceBetween>
-          }
-        >
-          {action === "start"
-            ? "This will allocate host resources."
-            : "This interrupts running services and active connections."}
-        </Alert>
-      ) : (
-        <SpaceBetween direction="horizontal" size="xs">
-          {actions.map((a) => (
-            <Button key={a} onClick={() => choose(a)}>
-              {labels[a]}
-            </Button>
-          ))}
-        </SpaceBetween>
-      )}
-    </SpaceBetween>
-  );
-}
-function Listing({ id, rows, detail, all, refresh, protectedIds }) {
+function Listing({ id, rows, detail, all, refresh, protectedIds, management }) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
@@ -544,14 +443,16 @@ function Listing({ id, rows, detail, all, refresh, protectedIds }) {
           {item ? (
             <SpaceBetween size="l">
               {id === "instances" && (
-                <Power
-                  key={item.Type + item.ID}
+                <GuestActions
+                  key={[item.Type, item.ID, item.Host, item.Name, item.State].join("/")}
                   item={item}
                   protectedIds={protectedIds}
-                  kind={guestKinds[item.Type]}
+                  nodes={all.nodes}
+                  management={management}
                   refresh={refresh}
                 />
               )}
+              {id === "nodes" && <NativeLinks management={management} item={item} />}
               <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
@@ -787,6 +688,7 @@ function App() {
                   all={rows}
                   refresh={load}
                   protectedIds={d.protected}
+                  management={d.management}
                 />
               ))}
           </SpaceBetween>

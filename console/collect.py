@@ -1,4 +1,4 @@
-"""Allowlisted Proxmox HTTPS inventory and guest power operations."""
+"""Allowlisted Proxmox HTTPS inventory and reviewed guest operations."""
 import json
 import re
 import time
@@ -8,13 +8,13 @@ from pathlib import Path
 import requests
 
 
-def api(cfg, path, method="GET"):
+def api(cfg, path, method="GET", data=None):
     for host in cfg["PVE_HOSTS"]:
         try:
             response = requests.request(
                 method, f"https://{host}:8006/api2/json{path}",
                 headers={"Authorization": "PVEAPIToken=" + cfg["PVE_TOKEN"]},
-                verify=cfg["CA"], allow_redirects=False, timeout=(3, 25))
+                verify=cfg["CA"], data=data, allow_redirects=False, timeout=(3, 25))
             response.raise_for_status()
             return response.json()["data"]
         except requests.RequestException:
@@ -23,9 +23,8 @@ def api(cfg, path, method="GET"):
                 raise
 
 
-def power(cfg, body):
+def live_guest(cfg, body):
     vmid = body.get("id")
-    action = body.get("action")
     if type(vmid) is not int or vmid in cfg["PROTECTED"]:
         raise ValueError("Protected or invalid guest")
     guest = next((g for g in api(cfg, "/cluster/resources?type=vm") if g["vmid"] == vmid), None)
@@ -33,6 +32,12 @@ def power(cfg, body):
         guest["name"], guest["node"], guest["type"]
     ) != (body.get("name"), body.get("host"), body.get("kind")):
         raise ValueError("The guest changed. Refresh before retrying.")
+    return guest
+
+
+def power(cfg, body):
+    guest = live_guest(cfg, body)
+    vmid, action = guest["vmid"], body.get("action")
     actions = {"running": ("shutdown", "reboot"), "stopped": ("start",)}
     if action not in actions.get(guest["status"], ()):
         raise ValueError("Invalid action for the current state. Refresh the inventory.")
@@ -140,5 +145,129 @@ def collect(cfg):
         errors.append("PBS backup inventory")
     data.update(json.loads(Path("files.json").read_text()))
     data["protected"] = cfg["PROTECTED"]
+    data["management"] = cfg["PVE_HOSTS"]
     data["timestamp"] = int(time.time())
     return data
+
+
+def migration(cfg, guest, options, base, target):
+    if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
+        raise ValueError("Choose a different destination host.")
+    status = api(cfg, "/cluster/status")
+    if not any(x["type"] == "cluster" and x.get("quorate") for x in status):
+        raise ValueError("The cluster has no quorum.")
+    online = {x["name"] for x in status if x["type"] == "node" and x.get("online")}
+    if not {target, guest["node"]} <= online:
+        raise ValueError("Both hosts must be online.")
+    check = api(cfg, base + "/migrate?target=" + target)
+    if target not in (check.get("allowed_nodes") or check.get("allowed-nodes") or []):
+        raise ValueError("Proxmox disallows this destination. Check HA rules and local resources.")
+    if check.get("dependent-ha-resources") or check.get("local_resources") or check.get("mapped-resources"):
+        raise ValueError("Dependent guests or host-specific devices require a native Proxmox review.")
+    running = guest["status"] == "running"
+    vm = guest["type"] == "qemu"
+    if bool(check["running"]) != running:
+        raise ValueError("Power state changed. Refresh the guest.")
+    if vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
+        raise ValueError("Host CPU passthrough requires a compatibility review. Use an offline move.")
+    if any(re.fullmatch(r"(?:hostpci|usb|dev|serial|unused)\d+|args|hookscript|lxc", k)
+           for k in options):
+        raise ValueError("Review host-specific or unattached devices in Proxmox first.")
+    nodes = api(cfg, "/cluster/resources?type=node")
+    dest = next((n for n in nodes if n["node"] == target), {})
+    if running and dest.get("maxmem", 0) - dest.get("mem", 0) < guest["maxmem"]:
+        raise ValueError("Destination free RAM is below the guest allocation.")
+    devices = {"volumes": [], "networks": []}
+    config(guest, devices, options)
+    bridges = {n["iface"] for n in api(cfg, f"/nodes/{target}/network") if n.get("active")}
+    if any(n.get("bridge") not in bridges for n in devices["networks"]):
+        raise ValueError("A guest bridge is missing or inactive on the destination.")
+    stores = {s["storage"]: s for s in api(cfg, f"/nodes/{target}/storage") if s.get("active")}
+    local = {}
+    for disk in devices["volumes"]:
+        name = disk["storage"]
+        if name not in stores:
+            raise ValueError(f"{name} is unavailable on the target. Review mounts and storage in Proxmox.")
+        if not stores[name].get("shared"):
+            size = re.fullmatch(r"(\d+(?:\.\d+)?)([KMGT]?)", disk["size"] or "")
+            if not size:
+                raise ValueError("Cannot verify local disk capacity.")
+            local[name] = local.get(name, 0) + float(size[1]) * 1024 ** " KMGT".index(size[2])
+    if any(size > stores[k].get("avail", 0) for k, size in local.items()):
+        raise ValueError("The destination lacks space for the provisioned local disks.")
+    if any(d.get("cdrom") for d in check.get("local_disks", [])):
+        raise ValueError("Remove local installation media in Proxmox before migration.")
+    args = {"target": target}
+    notes = []
+    if running:
+        args["online" if vm else "restart"] = 1
+        notes.append("Live VM migration may briefly pause I/O." if vm else
+                     "Proxmox will stop and restart this LXC. Connections will drop.")
+        if vm and check.get("local_disks"):
+            args["with-local-disks"] = 1
+    else:
+        notes.append("Offline migration. The guest stays stopped.")
+    if local:
+        notes.append("Local disks use the same storage names on the target. Replicated disks may resync.")
+    else:
+        notes.append("Guest disks use shared storage.")
+    sid = ("vm:" if vm else "ct:") + str(guest["vmid"])
+    for resource in api(cfg, "/cluster/ha/resources"):
+        if resource["sid"] == sid and resource["state"] != "ignored":
+            notes.append("HA controls placement and may move this guest back.")
+    for rule in api(cfg, "/cluster/ha/rules"):
+        if rule.get("disable") or sid not in rule.get("resources", "").split(","):
+            continue
+        if rule["type"] == "node-affinity" and rule.get("strict"):
+            if target not in [v.split(":")[0] for v in rule["nodes"].split(",")]:
+                raise ValueError("A strict HA rule excludes this destination.")
+    for job in api(cfg, "/cluster/replication"):
+        if str(job["guest"]) == str(guest["vmid"]):
+            notes.append(f"Replication {job['id']} is disabled and may still block migration." if job.get("disable")
+                         else f"Replication {job['id']} may reverse direction after migration.")
+    notes.append("Verify final placement and review Terraform drift before the next apply.")
+    return args, notes
+
+
+def review(cfg, body):
+    guest = live_guest(cfg, body)
+    vmid, host, kind = guest["vmid"], guest["node"], guest["type"]
+    base = f"/nodes/{host}/{kind}/{vmid}"
+    action = body.get("action")
+    rights = {"migrate": "VM.Migrate", "snapshot": "VM.Snapshot", "backup": "VM.Backup"}
+    if not isinstance(action, str) or action not in rights:
+        raise ValueError("Unknown guest action.")
+    if guest["status"] not in ("running", "stopped") or guest["status"] != body.get("state"):
+        raise ValueError("Guest power state changed. Refresh before retrying.")
+    permissions = api(cfg, "/access/permissions")
+    if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
+        raise ValueError("The console lacks permission for this guest.")
+    options = api(cfg, base + "/config")
+    if options.get("lock") or not options.get("digest"):
+        raise ValueError("Guest is locked or its configuration cannot be verified.")
+    path = base + "/" + action
+    if action == "migrate":
+        args, notes = migration(cfg, guest, options, base, body.get("target"))
+    elif action == "snapshot":
+        name = body.get("snapshot")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", name) or name == "current":
+            raise ValueError("Use 1–40 letters, digits, underscores or hyphens. Start with a letter.")
+        if not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
+            raise ValueError("The guest storage or configuration does not support snapshots.")
+        if any(x["name"] == name for x in api(cfg, base + "/snapshot")):
+            raise ValueError("This snapshot name already exists.")
+        args = {"snapname": name}
+        notes = ["Disk snapshot only. Memory is excluded. A snapshot uses guest storage and does not replace a backup."]
+    else:
+        if "Datastore.AllocateSpace" not in permissions.get("/storage/mnemosyne", {}):
+            raise ValueError("Backup storage permission is missing.")
+        if not any(s["storage"] == "mnemosyne" and s["type"] == "pbs" and s.get("active")
+                   for s in api(cfg, f"/nodes/{host}/storage")):
+            raise ValueError("Mnemosyne is unavailable on this host.")
+        path = f"/nodes/{host}/vzdump"
+        args = {"vmid": vmid, "storage": "mnemosyne", "mode": "snapshot", "remove": 0}
+        notes = ["One guest backup to Mnemosyne. Proxmox may pause the guest. Excluded disks and bind mounts stay excluded.",
+                 "This is a local PBS backup. Offsite delivery is unverified."]
+        if kind == "lxc" and not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
+            notes.append("Storage lacks snapshot support. The backup may use a temporary copy and suspend the container.")
+    return path, args, options["digest"], notes

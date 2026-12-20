@@ -22,6 +22,38 @@ The dashboard uses an in-memory snapshot. Check its timestamp and select **Refre
 IP addresses come from guest configuration. DHCP addresses may appear as DHCP.
 Backup sizes are logical. Backup guest names use current VMID assignments.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Guest operations
+
+Open **Instances**, select the guest name and choose an action.
+
+| Action | Behavior |
+| --- | --- |
+| Migrate | Select another online host. A running LXC stops and restarts. A running VM requests live migration. A stopped guest stays offline. |
+| Create snapshot | Choose a unique name. The snapshot excludes RAM and consumes guest storage. |
+| Back up now | Submit one snapshot-mode backup to Mnemosyne without requesting pruning. Containers can fall back to suspend mode. Excluded disks and bind mounts remain excluded. |
+| Open in Proxmox | Open the native console, hardware, firewall, replication, restore or task tab. Host details also link to the shell and cluster administration. |
+
+Select **Review** before submitting an operation. The server checks the live
+guest identity, power state, configuration digest, lock and permissions.
+A confirmation expires after two minutes or on a web service restart. The
+server repeats the checks and consumes the review before sending one write.
+Never retry an uncertain request until you inspect the task in Proxmox.
+
+Migration checks quorum, the native destination list, strict affinity,
+active bridges, RAM and local disk sizes. Review replication warnings, even
+for disabled jobs. The checks cannot establish CPU compatibility, VLAN
+reachability or actual disk transfer time. The console uses the same storage
+names and does not remap devices or move dependent guests. HA may change
+placement after migration. Review the next Terraform plan for placement drift.
+Do not apply a replacement to reconcile a move.
+
+Keep the details panel open for task updates or reopen it in the same browser
+tab. A successful HA submission still needs the original power state on the
+destination. After a timeout, check **Activity log** and refresh inventory.
+Verify a new restore point under **Backups**. Check offsite sync separately.
+Native links need a private route and a separate Proxmox login. They use the
+PVE 9 tab layout and never pass credentials.
+
 ## Automation
 
 1. Choose **Terraform** to preview a new unprivileged Debian LXC or a VM with a Debian installer.
@@ -216,7 +248,11 @@ Session cookies are host-only, secure and valid for four hours. Sign out clears 
 
 Set `PVE_HOSTS` to an array of management addresses covered by the cluster certificates.
 Use a dedicated privilege-separated token in `PVE_TOKEN` with the PVE token ID, equals sign and secret.
-Grant both principals PVEAuditor at root, plus VM.Audit and VM.PowerMgmt on each approved guest path.
+Grant both principals PVEAuditor at root, plus VM.Audit, VM.PowerMgmt, VM.Migrate, VM.Snapshot and VM.Backup on
+each explicitly approved guest path. On the Mnemosyne storage path only,
+grant both principals non-propagating PVEDatastoreUser for manual backups.
+The token can delete snapshots even though the dashboard only creates them.
+Review group membership, privilege separation and protected IDs after changes.
 The guest-level ACL replaces inherited permissions. Set `PROTECTED` to an array of excluded integer VMIDs.
 Restrict PVE firewall access to TCP 8006 from the console address.
 
@@ -232,6 +268,7 @@ npm ci
 npm test
 npm run build
 python3 test_collect.py
+python3 test_guest.py
 cd ../terraform/proxmox
 python3 scripts/deploy_guest.py nash-cloud.profile.json --plan-only
 ```
