@@ -32,7 +32,7 @@ assert client.get("/inspect/guest/104/effective", **opts).status_code == 401
 assert client.get("/activity", **opts).status_code == 401
 assert client.get("/activity/archive", **opts).status_code == 401
 assert client.get("/activity/demo", **opts).status_code == 401
-assert client.post("/power", headers={"Origin": origin}, **opts).status_code == 401
+assert client.post("/guest/review", headers={"Origin": origin}, **opts).status_code == 401
 assert client.get("/callback?code=invalid&state=invalid", **opts).status_code == 403
 with patch.object(server.oidc, "authorize_access_token") as auth:
     for subject, provider in [("other", issuer), ("owner", "https://wrong.example.org")]:
@@ -589,12 +589,24 @@ with patch.dict(server.cfg, ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc"
                            headers={"Origin": origin}, **opts)
     assert response.status_code == 200
     assert json.loads(conn.sendall.call_args.args[0]) == preview
-with patch.object(server, "power", return_value="UPID:src:test") as power:
-    assert client.post("/power", json={}, **opts).status_code == 403
+with patch.object(server, "api", return_value="UPID:src:test") as power, patch.object(server, "review") as preflight:
+    assert client.post("/guest/review", json={}, **opts).status_code == 403
+    assert client.post("/power", json={}, headers={"Origin": origin}, **opts).status_code == 404
     power.assert_not_called()
     payload = dict(id=999, action="start", name="example", host="src", kind="lxc")
     def submit_power():
-        return client.post("/power", json=payload, headers={"Origin": origin}, **opts)
+        payload["state"] = "stopped" if payload["action"] == "start" else "running"
+        path = "/nodes/src/lxc/999/status/" + payload["action"]
+        preflight.return_value = (path, {}, "digest", ["Downtime"])
+        headers = {"Origin": origin}
+        result = client.post("/guest/review", json=payload, headers=headers, **opts)
+        if result.status_code != 200:
+            return result
+        data = {"review": result.json["review"]}
+        response = client.post("/guest/confirm", json=data, headers=headers, **opts)
+        power.assert_called_with(server.cfg, path, "POST", data={})
+        assert client.post("/guest/confirm", json=data, headers=headers, **opts).status_code == 409
+        return response
     with server.operations:
         assert submit_power().status_code == 409
     power.assert_not_called()

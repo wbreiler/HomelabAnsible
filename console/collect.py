@@ -48,16 +48,6 @@ def check_access(cfg, spec, payload):
             raise ValueError("Confirm the risk of losing dashboard access for this guest.")
 
 
-def power(cfg, body):
-    guest = live_guest(cfg, body)
-    check_access(cfg, body, body)
-    vmid, action = guest["vmid"], body.get("action")
-    actions = {"running": ("shutdown", "reboot"), "stopped": ("start",)}
-    if action not in actions.get(guest["status"], ()):
-        raise ValueError("Invalid action for the current state. Refresh the inventory.")
-    return api(cfg, f"/nodes/{guest['node']}/{guest['type']}/{vmid}/status/{action}", "POST")
-
-
 def pick(row, fields):
     return {key: row[key] for key in fields.split() if key in row}
 
@@ -856,10 +846,11 @@ def review(cfg, body, *, capacity=None):
     rights = {"migrate": "VM.Migrate", "snapshot": "VM.Snapshot", "backup": "VM.Backup",
               "stop": "VM.PowerMgmt", "delete-snapshot": "VM.Snapshot"}
     vm_actions = {"pause": "suspend", "resume": "resume", "reset": "reset"}
-    rights.update(dict.fromkeys(vm_actions, "VM.PowerMgmt"))
+    power_states = {"start": "stopped", "shutdown": "running", "reboot": "running"}
+    rights.update(dict.fromkeys(vm_actions.keys() | power_states.keys(), "VM.PowerMgmt"))
     if not isinstance(action, str) or action not in rights:
         raise ValueError("Unknown guest action.")
-    if (action in vm_actions or action in ("stop", "delete-snapshot")) and not managed(cfg, guest):
+    if (action in power_states or action in vm_actions or action in ("stop", "delete-snapshot")) and not managed(cfg, guest):
         raise ValueError("This guest is outside the managed guest list.")
     permissions = api(cfg, "/access/permissions")
     if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
@@ -876,6 +867,22 @@ def review(cfg, body, *, capacity=None):
     path = base + "/" + action
     if action == "migrate":
         args, notes = migration(cfg, guest, options, base, body.get("target"), capacity)
+    elif action in power_states:
+        if guest["status"] != power_states[action]:
+            raise ValueError("Invalid action for the current power state.")
+        if kind == "qemu" and action != "start":
+            current = api(cfg, base + "/status/current")
+            if current.get("name") != guest["name"] or current.get("qmpstatus") != "running":
+                raise ValueError("VM is paused or its runtime changed. Check VM status before retrying.")
+        path, args = base + "/status/" + action, {}
+        notes = ["Starting allocates host resources." if action == "start" else
+                 "This interrupts running services and connections. Guest shutdown can time out."]
+        pending = sum(1 for row in api(cfg, base + "/pending") if "pending" in row or row.get("delete"))
+        if pending:
+            notes.append(f"Pending configuration changes: {pending}. Check settings before the next start.")
+        if guest.get("hastate") or any(r["sid"] == ("vm:" if kind == "qemu" else "ct:") + str(vmid)
+                                       for r in api(cfg, "/cluster/ha/resources")):
+            notes.append("HA manages this guest. Check the HA service state and final placement after the request.")
     elif action in vm_actions:
         if kind != "qemu" or guest["status"] != "running":
             raise ValueError("Select a running VM.")

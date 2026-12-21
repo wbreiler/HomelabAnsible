@@ -199,24 +199,23 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
     if (action === "snapshot" || deleting) spec.snapshot = snapshot;
     if (action === "snapshot" && memory) spec.memory = true;
     try {
-      if (!plan && !isPower) {
+      if (!plan) {
         setPlan(await request("/guest/review", spec));
         return;
       }
       setLog(null);
-      const response = isPower ? await request("/power", { ...spec, accessConfirmation }) :
-        await request("/guest/confirm", { review: plan.review, accessConfirmation, confirmation: expected ? confirmation : undefined });
+      const response = await request("/guest/confirm", { review: plan.review, accessConfirmation, confirmation: expected ? confirmation : undefined });
       if (!response.task || !response.log) throw Error("Task tracking unavailable.");
       sessionStorage.setItem(store, response.task);
       setLog(response.log);
       track(response.task);
       choose("");
     } catch (e) {
-      report({ type: "error", text: e.message + (plan || isPower ?
-        " Check Activity log before retrying." : " No operation was submitted."), reviewOnly: !plan && !isPower });
-      if (plan || isPower) choose("");
+      report({ type: "error", text: e.message + (plan ?
+        " Check Activity log before retrying." : " No operation was submitted."), reviewOnly: !plan });
+      if (plan) choose("");
     } finally {
-      if (isPower || plan) acknowledge(false);
+      if (plan) acknowledge(false);
       if (plan) setPlan(null);
       setBusy(false);
     }
@@ -233,15 +232,14 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
       ) : managed === false ? (
         <StatusIndicator type="info">This guest is outside the dashboard management scope.</StatusIndicator>
       ) : action ? (
-        <Alert type={plan || isPower ? "warning" : "info"} header={title}>
+        <Alert type={plan ? "warning" : "info"} header={title}>
           <SpaceBetween size="s">
-            {isPower ? (action === "start" ? "This allocates host resources." :
-              "This interrupts running services and connections.") :
-              plan ? <><DestinationCapacity rows={plan.capacity} /><ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
+            {plan ? <><DestinationCapacity rows={plan.capacity} /><ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
                 Review expires after two minutes. Proxmox checks run again on confirmation.
                 {expected && <FormField label={`Type ${expected} to confirm`}>
                   <Input value={confirmation} disabled={busy} onChange={({ detail }) => confirm(detail.value)} />
                 </FormField>}</> :
+              isPower ? "Check live power state, permissions, HA and pending settings." :
               deleting ? <FormField label="Snapshot to delete" description="Permanently remove one local snapshot.">
                 <Select options={snapshots} selectedOption={snapshots.find(s => s.value === snapshot) || null}
                   disabled={busy} placeholder="Choose a snapshot" empty="No available snapshots"
@@ -275,7 +273,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
               <Button variant="primary" loading={busy} onClick={submit}
                 disabled={gated || (action === "migrate" && !target) || ((action === "snapshot" || deleting) && !snapshot)
                   || Boolean(plan && expected && confirmation !== expected)}>
-                {plan || isPower ? "Confirm " + labels[action].toLowerCase() : "Review"}
+                {plan ? "Confirm " + labels[action].toLowerCase() : "Review"}
               </Button>
             </SpaceBetween>
           </SpaceBetween>

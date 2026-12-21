@@ -320,6 +320,30 @@ class GuestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review(cfg, dict(spec, state="stopped"))
 
+    def test_power_boundary(self):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"104": ["lxc", "demo"]})
+        spec = dict(self.spec, action="shutdown")
+        with self.assertRaisesRegex(ValueError, "permission"):
+            review(cfg, spec)
+        self.routes["/access/permissions"]["/vms/104"]["VM.PowerMgmt"] = 0
+        self.routes["/nodes/a/lxc/104/pending"] = [dict(pending="secret"), dict(delete=1)]
+        for change in [dict(id=2), dict(host="wrong"), dict(kind="qemu"), dict(state="stopped"),
+                       dict(action="delete"), dict(action="start"), dict(name="other")]:
+            with self.assertRaises(ValueError):
+                review(cfg, spec | change)
+        with self.assertRaises(ValueError):
+            review(cfg | {"PROTECTED": [104]}, spec)
+        with patch.dict(self.conf, lock="backup"), self.assertRaisesRegex(ValueError, "backup lock"):
+            review(cfg, spec)
+        for action in ("shutdown", "reboot", "start"):
+            if action == "start":
+                self.live["status"] = spec["state"] = "stopped"
+            plan = review(cfg, dict(spec, action=action, forceStop=True))
+            self.assertEqual(plan[:3], ("/nodes/a/lxc/104/status/" + action, {}, "one"))
+            self.assertIn("changes: 2", str(plan[3]))
+            self.assertIn("HA manages", str(plan[3]))
+            self.assertNotIn("secret", str(plan))
+
     def test_vm_power(self):
         cfg = {"PROTECTED": [], "MANAGED_GUESTS": {"104": ["qemu", "demo"]}}
         self.live["type"] = "qemu"
@@ -327,6 +351,9 @@ class GuestTest(unittest.TestCase):
         status = self.routes["/nodes/a/qemu/104/status/current"] = dict(name="demo", qmpstatus="running")
         def run(action):
             return review(cfg, dict(self.spec, kind="qemu", action=action, todisk=1))[:2]
+        self.assertEqual(run("reboot"), ("/nodes/a/qemu/104/status/reboot", {}))
+        with patch.dict(status, qmpstatus="paused"), self.assertRaisesRegex(ValueError, "paused"):
+            run("shutdown")
         for action, endpoint in (("pause", "suspend"), ("reset", "reset"), ("resume", "resume")):
             status["qmpstatus"] = "paused" if action == "resume" else "running"
             self.assertEqual(run(action), ("/nodes/a/qemu/104/status/" + endpoint, {}))

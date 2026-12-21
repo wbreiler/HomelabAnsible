@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -245,25 +245,6 @@ def task_log(ref):
         return jsonify(lines=lines, more=len(chunk) == 200, running=status["status"] == "running", result=result)
     except (requests.RequestException, KeyError, TypeError, ValueError):
         return jsonify(error="Cannot read this task log from Proxmox."), 502
-
-
-@app.post("/power")
-def change():
-    body = request.get_json()
-    if not isinstance(body, dict):
-        abort(400)
-    if not operations.acquire(False):
-        return jsonify(error="Another guest request is in progress. Check Activity log."), 409
-    try:
-        task = power(cfg, body)
-        app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
-        return track_task(pick(body, "id name kind host action"), task)
-    except ValueError as exc:
-        return jsonify(error=str(exc)), 409
-    except requests.RequestException:
-        return jsonify(error="Could not confirm acceptance. Check Proxmox tasks before retrying."), 502
-    finally:
-        operations.release()
 
 
 @app.route("/automation", methods=["GET", "POST"])

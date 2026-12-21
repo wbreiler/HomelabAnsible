@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from collect import snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
+from collect import snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, check_access
 
 
 class ConsoleTests(unittest.TestCase):
@@ -191,36 +191,13 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(data["networks"], [dict(node="test", vmid=2, interface="net1", type="virtio",
             hwaddr="02:00:00:00:01:02", bridge="vmbr1", mtu="1500", ip="dhcp", gw6="2001:db8::1")])
 
-    @patch("collect.api")
-    def test_access_service_power(self, api):
+    def test_access_service_power(self):
         cfg = dict(PROTECTED=[], ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "login"]})
-        api.return_value = [dict(vmid=104, type="lxc", name="login", node="a", status="running")]
         spec = dict(id=104, name="login", kind="lxc", host="a", action="shutdown")
-        for changes in ({}, {"accessConfirmation": "other"}):
+        for payload in ({}, {"accessConfirmation": "other"}):
             with self.assertRaisesRegex(ValueError, "losing dashboard access"):
-                power(cfg, spec | changes)
-        self.assertTrue(all(len(c.args) == 2 for c in api.call_args_list))
-        power(cfg, dict(spec, accessConfirmation="login"))
-        api.assert_called_with(cfg, "/nodes/a/lxc/104/status/shutdown", "POST")
-        with self.assertRaisesRegex(ValueError, "outside"):
-            power(cfg | {"MANAGED_GUESTS": {}}, dict(spec, accessConfirmation="login"))
-
-    @patch("collect.api")
-    def test_power_boundary(self, api):
-        cfg = {"PROTECTED": [2]}
-        guest = dict(vmid=1, type="lxc", name="guest", node="test", status="running")
-        api.return_value = [guest]
-        body = dict(id=1, kind="lxc", name="guest", host="test", action="shutdown")
-        for change in [dict(id=2), dict(host="wrong"), dict(kind="qemu"),
-                       dict(action="delete"), dict(action="start"), dict(name="other")]:
-            with self.assertRaises(ValueError):
-                power(cfg, {**body, **change})
-        self.assertTrue(all(len(c.args) == 2 for c in api.call_args_list))
-        power(cfg, body)
-        api.assert_called_with(cfg, "/nodes/test/lxc/1/status/shutdown", "POST")
-        guest["status"] = "stopped"
-        power(cfg, dict(body, action="start"))
-        api.assert_called_with(cfg, "/nodes/test/lxc/1/status/start", "POST")
+                check_access(cfg, spec, payload)
+        check_access(cfg, spec, {"accessConfirmation": "login"})
 
 
 if __name__ == "__main__":

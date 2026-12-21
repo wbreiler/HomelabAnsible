@@ -292,6 +292,9 @@ replace a stale selection with all eligible routes.
 Keep selected routes visible in the counts after filtering. Require all
 selected routes to pass before summing capacity. Use minimum free space
 per destination and resource. Never submit a batch from the check page.
+Use single-use guest reviews for start, shutdown and reboot. Keep the direct
+power endpoint retired. Recheck locks, digest, permissions and runtime before
+submission. Preserve access-service acknowledgment and task tracking.
 Keep guest-check read-only. Validate the guest identity, state, action and
 snapshot parameters. Use collect.review without issuing approval tokens.
 Generate shell-safe CLI commands. Distinguish a boot order preview from

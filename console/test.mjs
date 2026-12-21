@@ -876,3 +876,9 @@ for (const [op, args, expected] of [["not", [unsupported], null], ["any-of", [un
   ["one-of", [unsupported, routeRule], null], ["one-of", [routeRule, severityRule, unsupported], false]]) {
   assert.equal(notificationMatch({ op, args }, exampleEvent)[0], expected);
 }
+
+for (const action of ["start", "shutdown", "reboot"]) {
+  const State = action === "start" ? "stopped" : "running";
+  assert.equal(guestCommand({ ...cliRoute.guest, State }, action),
+    `console/nash guest-check 101 lxc one guest-1 ${State} ${action}`);
+}

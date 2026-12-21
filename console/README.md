@@ -278,11 +278,15 @@ prove that a pool is empty. The PBS link opens the global backup list.
 1. Open the configured private HTTPS name and sign in through Pocket ID.
 2. Open **Instances** for all VMs and LXCs. Sort by **Type** or search by name or VMID. Old Containers links open the same guest in Instances.
 3. Open a guest to inspect disks, network configuration, snapshots and restore points.
-4. Select **Start**, **Reboot** or **Shut down** and review the guest and host before confirmation.
+4. Select **Start**, **Reboot** or **Shut down** and choose **Review**. Check the guest, host and warnings before confirmation.
 5. Check **Activity log** and refresh for the result. Acceptance only means PVE accepted the request.
 
 Reboot and shutdown interrupt workloads. The service checks the current VMID, name, host,
-guest type and running state at confirmation. It never retries a power request.
+guest type, power state, permissions, lock and configuration digest at review
+and confirmation. Reviews expire after two minutes and are single-use.
+Check pending settings and HA warnings before confirming. A paused VM must
+resume before shutdown or reboot. The service never retries a power request.
+Refresh older browser tabs if they still use the retired direct power endpoint.
 The proxy, identity provider, dashboard and subnet router require an extra acknowledgment.
 Select the guest and check **I understand I could lose access to Nash Cloud**.
 Verify that you can reach native Proxmox independently before interrupting a service.
@@ -707,7 +711,8 @@ Open **Instances**, select the guest name and choose an action.
 For a single guest, open **Recheck with CLI or Codex** in the action form.
 Run the copied command from the repository root on the controller.
 Use `console/nash guest-check VMID KIND HOST NAME STATE ACTION` for
-`backup`, `stop`, `pause`, `resume`, `reset`, `snapshot` or `delete-snapshot`.
+`start` (stopped), `shutdown` or `reboot` (running), `backup`, `stop`,
+`pause`, `resume`, `reset`, `snapshot` or `delete-snapshot`.
 Both snapshot actions require `--snapshot NAME`. Add `--memory` only to
 create a VM snapshot with RAM. The command reads live data with the local
 dashboard credentials. It exits with a nonzero status if the check fails.

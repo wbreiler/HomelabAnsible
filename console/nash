@@ -219,7 +219,7 @@ def main():
     guest.add_argument("host")
     guest.add_argument("name")
     guest.add_argument("state", choices=["running", "stopped"])
-    guest.add_argument("action", choices=["backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
+    guest.add_argument("action", choices=["start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
     guest.add_argument("--snapshot")
     guest.add_argument("--memory", action="store_true")
     moves = commands.add_parser("migration-check", help="Check selected migrations and combined capacity without moving guests")

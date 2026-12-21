@@ -22,7 +22,7 @@ class Client(unittest.TestCase):
                 return json.loads(output.call_args.args[0])
 
         review.return_value = "private", {"secret": 1}, "digest", ["test"]
-        for action in ["backup", "pause", "resume", "reset", "stop", "delete-snapshot --snapshot old",
+        for action in ["start", "shutdown", "reboot", "backup", "pause", "resume", "reset", "stop", "delete-snapshot --snapshot old",
                        "snapshot --snapshot demo --memory"]:
             report = check(action, 0)
             self.assertEqual(report["spec"], review.call_args.args[1])
@@ -38,7 +38,7 @@ class Client(unittest.TestCase):
         config.return_value["PROTECTED"] = [101]
         self.assertEqual(check("stop", 1)["result"], "Blocked")
         for bad in ["snapshot", "delete-snapshot --snapshot current", "backup --memory", "pause --snapshot old",
-                    "start", "reset --apply"]:
+                    "restart", "reset --apply"]:
             with patch("sys.argv", argv + bad.split()), patch("sys.stderr"), self.assertRaises(SystemExit):
                 client["main"]()
         review.assert_not_called()
