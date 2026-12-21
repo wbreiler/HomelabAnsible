@@ -520,3 +520,33 @@ assert.equal(backupChunk(started, runLines([progressLine])).entries[0].transfer,
 const withFiles = { ...restorePoint, files: [{ part: "Container filesystem" }] };
 assert.match(inventory({ ...source, backups: [withFiles] }).backups[0]["Recovery checks"], /configuration is not listed/);
 assert.equal(inventory({ ...source, backups: [withFiles, withFiles] }).backups[0]["Recovery checks"], "Unavailable");
+
+import { migrationChunk } from "./migrationRun.js";
+const transferLines = (...lines) => lines.map(text => ({ text }));
+const mirrored = migrationChunk({}, transferLines(
+  "2026-12-20 00:02:56 starting migration of VM 123 to node 'target' (192.0.2.3)",
+  "mirror-scsi0: transferred 716.0 MiB of 32.0 GiB (2.19%) in 1s",
+  "mirror-efidisk0: transferred 528.0 KiB of 528.0 KiB (100.00%) in 1s, ready",
+  "migration active, transferred 366.4 MiB of 2.0 GiB VM-state, 4.1 GiB/s"));
+assert.equal(mirrored.target, "target");
+assert.equal(mirrored.disks.scsi0.percent, 2.19);
+assert.equal(mirrored.disks.efidisk0.percent, 100);
+assert.equal(mirrored.phase, "Transferring VM state");
+const ended = migrationChunk(mirrored, transferLines(
+  "average migration speed: 1.0 GiB/s - downtime 65 ms",
+  "migration completed, transferred 538.5 MiB VM-state", "TASK ERROR: failure"));
+assert.equal(ended.phase, "Task error");
+assert.match(ended.average, /65 ms/);
+assert.equal(ended.memory, "538.5 MiB transferred");
+assert.equal(mirrored.phase, "Transferring VM state");
+const sentEstimate = migrationChunk({}, transferLines("total estimated size is 189M",
+  "transferred 1.0 B of 1.0 B (110.00%)", "[sensitive line hidden]"));
+assert.equal(sentEstimate.estimate, "189M");
+assert.deepEqual(sentEstimate.disks, {});
+assert.equal(migrationChunk({}, transferLines("transferred 0.0 B of 4.0 MiB (0.00%)")).disks["Disk copy"].percent, 0);
+
+const diskMove = migrationChunk({}, transferLines("create full clone of drive efidisk0 (pool:disk)",
+  "adding source volume 'pool:disk' as 'unused0' to config", "TASK OK"));
+assert.equal(diskMove.phase, "Updating disk configuration");
+assert.deepEqual(diskMove.disks, {});
+assert.equal(migrationChunk(diskMove, transferLines("transferred 2.0 MiB of 4.0 MiB (50.00%)")).disks.efidisk0.percent, 50);

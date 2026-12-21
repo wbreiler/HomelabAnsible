@@ -444,6 +444,13 @@ viewer requests new lines every two seconds and keeps the latest 2,000.
 Scroll up to read earlier output. Select **Latest line** to follow the tail.
 **Pause** stops fetching output. It does not suspend the task.
 
+Migration logs show the last recognized phase and destination. Each reported
+disk mirror has its own progress bar. VM state bytes, average speed and
+downtime appear when Proxmox reports them. A ZFS send estimate covers
+one transfer. It cannot establish the percentage of a migration.
+Disk moves without a device label show the latest disk copy.
+Check final placement and power state separately.
+
 HA requests and transfers have separate logs. The viewer links a single matching
 transfer on the same source host for the same guest within five minutes
 of the request. Multiple candidates require manual selection. Check the resource and time before relying on that match.

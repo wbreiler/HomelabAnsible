@@ -1,11 +1,14 @@
+import { migrationChunk } from "./migrationRun";
 import BackupProgress from "./BackupProgress";
 import { backupChunk } from "./backupRun";
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Header, Link, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
+import { Alert, Button, Header, Link, ProgressBar, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
 
 export default function TaskLog({ task, rows, onTransfer, backups }) {
   const [run, record] = useState({ entries: [] });
   const backup = task.Task === "vzdump";
+  const migration = ["vzmigrate", "qmigrate", "qmmove", "move_volume"].includes(task.Task);
+  const [transferLog, sample] = useState({});
   const [lines, setLines] = useState([]);
   const [paused, pause] = useState(false);
   const [done, finish] = useState(false);
@@ -34,6 +37,7 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
         if (data.lines.length) {
           cursor.current += data.lines.length;
           if (backup) record(previous => backupChunk(previous, data.lines));
+          if (migration) sample(previous => migrationChunk(previous, data.lines));
           setLines(old => old.concat(data.lines).slice(-2000));
         }
         if (!data.more && !data.running) {
@@ -50,7 +54,7 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
     }
     read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [task.ref, paused, done, backup]);
+  }, [task.ref, paused, done, backup, migration]);
 
   function latest() {
     follow.current = true;
@@ -59,6 +63,18 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
   useEffect(() => { if (follow.current) latest(); }, [lines]);
   return <SpaceBetween size="s">
     {backup && <BackupProgress run={run} done={done} backups={backups} />}
+    {transferLog.phase && <SpaceBetween size="xs">
+      <Header variant="h3">Transfer · {task.Host}{transferLog.target && " → " + transferLog.target}</Header>
+      <StatusIndicator type={transferLog.phase === "Task error" ? "error" : transferLog.phase === "Task warnings" ? "warning" : "info"}>
+        Last event · {transferLog.phase}
+      </StatusIndicator>
+      {Object.entries(transferLog.disks).map(([name, disk]) => <ProgressBar key={name} label={name}
+        value={disk.percent} description={disk.sent + " of " + disk.size + (disk.elapsed ? " in " + disk.elapsed : "")} />)}
+      {transferLog.estimate && <span>Last ZFS send estimate · {transferLog.estimate}</span>}
+      {transferLog.memory && <span>VM state · {transferLog.memory}</span>}
+      {transferLog.average && <span>Average speed · {transferLog.average}</span>}
+      <div>Last reported measurements only. A full disk bar does not verify guest placement or power state.</div>
+    </SpaceBetween>}
     <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
       {!done && <Button onClick={() => pause(!paused)}>{paused ? "Resume" : "Pause"}</Button>}
       <Button onClick={latest}>Latest line</Button>

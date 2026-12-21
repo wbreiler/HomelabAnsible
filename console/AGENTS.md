@@ -210,6 +210,9 @@ Keep power tracking handles opaque. Never return a raw UPID to the browser.
 Bind tab storage to VMID, name and type. Retain the selected log after
 completion until hidden or superseded. Verify unique identity, host and
 power state after a successful task. Report warning exits separately.
+Keep migration summaries on the filtered task stream. Use only reported
+disk percentages. Separate VM state, downtime and ZFS estimates. Do not
+infer completion from a transfer, a phase marker or end of log.
 Keep inline log selection across host refreshes. Retry transient task status
 reads only. Require unique guest identity, host and power state for migration
 completion. A matching HA transfer is a log suggestion only.
