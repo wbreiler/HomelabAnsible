@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const slots = scheduledStarts({ starts: { daily: [200], hourly: [100, 200] }, jobs: [
   {kind: "backup", schedule: "daily", guests: [1, 2]}, {kind: "backup", schedule: "daily", guests: null},
@@ -349,7 +349,18 @@ assert.throws(() => haOverview(haInventory, [...haLive, haLive[0]]));
 const job = { id: "101-0", guest: 101, source: "one", vmtype: "lxc", target: "two", last_sync: 120, next_sync: 240 };
 const repInventory = { instances: [{ ID: 101, Name: "ct", Host: "one", Type: "LXC" }],
   replication: [{ Job: "101-0", ID: 101, Target: "two", Guest: "ct" }] };
-const rep = (...jobs) => replicationOverview(repInventory, [["one", jobs]])[0];
+const rep = (...jobs) => replicationOverview(repInventory, [["one", jobs]]).rows[0];
+const observedAttempts = (overrides, history) => replicationOverview(repInventory, [["one", [
+  { ...job, last_try: 120, duration: 2.5, ...overrides },
+]]], history).attempts;
+const firstAttempt = observedAttempts({});
+assert.equal(observedAttempts({}, firstAttempt).length, 1);
+assert.equal(observedAttempts({last_try: 150, failed: true}, firstAttempt)[0].result, "Failed");
+for (const override of [{disabled: true}, {running: true}, {last_sync: 110}, {duration: null}, {source: "two"}])
+  assert.deepEqual(observedAttempts(override), []);
+const dump = {type: "vzdump", node: "one", starttime: 122, endtime: 123, ref: "task"};
+assert.deepEqual(concurrentBackups(firstAttempt[0], [dump, {...dump, node:"two"}, {...dump, starttime: 123},
+  {...dump, starttime: 119, endtime: 120}, {...dump, endtime: undefined}, {...dump, type:"qmstart"}]), [dump]);
 assert.equal(rep().Result, "Unavailable");
 assert.equal(rep(job).Result, "Last sync succeeded");
 assert.equal(rep(job, job).Result, "Refresh inventory");

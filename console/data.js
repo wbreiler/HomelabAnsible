@@ -672,7 +672,13 @@ export function haOverview(inventory, status, rules) {
   return { rows, missing: [...missing] };
 }
 
-export function replicationOverview(inventory, reports) {
+export function concurrentBackups(attempt, tasks) {
+  return tasks.filter(t => t.type === "vzdump" && t.node === attempt.source && t.ref &&
+    Number.isFinite(t.starttime) && Number.isFinite(t.endtime) && t.endtime > t.starttime &&
+    t.starttime < attempt.start + attempt.duration && t.endtime > attempt.start);
+}
+
+export function replicationOverview(inventory, reports, history = []) {
   const live = new Map();
   for (const [host, jobs] of reports) {
     for (const job of jobs) {
@@ -682,7 +688,8 @@ export function replicationOverview(inventory, reports) {
     }
   }
   const configured = new Map(inventory.replication.map(r => [r.Job, r]));
-  return [...new Set([...configured.keys(), ...live.keys()])].map(Job => {
+  const attempts = new Map(history.map(a => [a.key, a]));
+  const rows = [...new Set([...configured.keys(), ...live.keys()])].map(Job => {
     const saved = configured.get(Job);
     const matches = live.get(Job) || [];
     const r = matches.length === 1 ? matches[0] : null;
@@ -694,6 +701,12 @@ export function replicationOverview(inventory, reports) {
     const result = !matches.length ? "Unavailable" : !verified ? "Refresh inventory" :
       r.running ? "Running" : r.disabled ? "Disabled" : r.failed ? "Failed" :
       r.last_sync > 0 ? "Last sync succeeded" : "No successful sync";
+    if (verified && !r.running && !r.disabled && Number.isInteger(r.last_try) && r.last_try > 0 &&
+        Number.isFinite(r.duration) && r.duration > 0 && (r.failed || r.last_sync === r.last_try)) {
+      const key = [Job, r.source, r.target, r.last_try].join("/");
+      attempts.set(key, { key, job: Job, source: r.source, target: r.target, start: r.last_try,
+        duration: r.duration, result: r.failed ? "Failed" : "Succeeded" });
+    }
     return {
       Guest: verified ? guest.Name : saved?.Guest || Job, Job, Result: result,
       Source: r?.source, Target: r?.target ?? saved?.Target, ID: Number.isInteger(ID) ? ID : null,
@@ -706,6 +719,7 @@ export function replicationOverview(inventory, reports) {
       "Inventory state": saved?.State || "Unknown",
     };
   });
+  return { rows, attempts: [...attempts.values()].sort((a, b) => b.start - a.start).slice(0, 50) };
 }
 
 const optionNames = {

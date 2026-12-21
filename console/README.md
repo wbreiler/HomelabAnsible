@@ -282,6 +282,13 @@ inventory. Select **Refresh** after a move. **Recheck jobs** requests live
 status without replacing inventory. **Needs review** shows failed runs,
 missing reports, mismatches and enabled jobs with no recorded success.
 
+Expand **Observed replication attempts** to compare reported attempt windows
+with recent completed backup tasks on the source host. Open the linked
+backup log to confirm guest membership. The page keeps up to 50 completed
+attempts from enabled jobs until you refresh inventory or leave Replication.
+Polling can miss attempts. Backup links expire as tasks leave the recent feed.
+A timing match alone cannot show a lock conflict.
+
 **Last success** is the start time of the last successful run. Disabled
 jobs can retain old failures. The next scheduled time is hidden for disabled
 jobs. A successful run does not verify the current replica or a restore.

@@ -772,7 +772,7 @@ function App() {
   const [liveTasks, setLiveTasks] = useState(null);
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
   const query = archive ? hash.split("?")[1] || "" : "";
-  const followTasks = id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
+  const followTasks = id === "replication" || id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
   useEffect(() => {
     if (!followTasks) {
       setLiveTasks(null);
@@ -799,8 +799,9 @@ function App() {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [followTasks]);
   const d = state.data;
+  const taskFeed = id === "replication" ? null : liveTasks;
   const rows = useMemo(() => d && inventory(followTasks ?
-    { ...d, activity: liveTasks || [] } : d), [d, followTasks, liveTasks]);
+    { ...d, activity: taskFeed || [] } : d), [d, followTasks, taskFeed]);
   useEffect(() => {
     const change = () => {
       const next = instanceLink(location.hash);
@@ -1002,7 +1003,7 @@ function App() {
               ) : id === "pending" ? (
                 <PendingChanges guests={rows.pending} />
               ) : id === "replication" ? (
-                <Replication inventory={rows}>
+                <Replication inventory={rows} tasks={activityError ? null : liveTasks}>
                   {(jobs, selections) => <Listing id="replication" rows={jobs} selections={selections}
                     all={rows} managedIds={d.managed} detail={detail} />}
                 </Replication>

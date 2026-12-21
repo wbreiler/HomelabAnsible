@@ -136,6 +136,9 @@ Match replication reports against the job ID, VMID, guest type and both
 hosts. Treat disabled failure counts as historical. Never infer success
 from an enabled schedule. Revalidate managed identity and the source job
 before each log read. Keep comments, command lines and credentials hidden.
+Only record finished attempts from verified enabled jobs. Require last_try
+and duration. Never reuse a previous duration for a running job. Compare
+source host task intervals only and keep missing activity distinct from no match.
 Do not schedule a sync to test monitoring.
 Join live HA status, rules and inventory by full service ID, including the
 guest type. Keep requested, observed and inventory fields separate. On a
