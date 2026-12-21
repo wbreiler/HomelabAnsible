@@ -80,6 +80,23 @@ A verified archive can still omit mounts and does not prove a successful restore
 Backup jobs show selection, exclusions, next run, compression and retention.
 Check completed tasks before relying on recovery.
 
+## Backup runs
+
+Open **Storage → Backup runs** for recent Proxmox backup tasks.
+Select a run to follow its output and guest results. **Archived backup runs**
+searches retained tasks on both hosts. Leave VMID blank for multi-guest
+tasks. Proxmox can omit the task-level VMID for those runs.
+
+The table follows explicit start, finish and failure events across log pages.
+An unfinished attempt becomes incomplete at the next start or end of output.
+A finished guest can have warnings. Inspect the task output for details and
+skipped guests. A run does not identify its schedule reliably.
+
+A verification link requires a finished attempt on Mnemosyne and one PBS
+record matching guest type, ID and archive time. A missing link can mean
+that inventory needs a refresh or the record is no longer available.
+Neither completion nor a verification result proves a restore.
+
 ## Replication
 
 Open **Operations → Replication**. The dashboard reads each host every ten

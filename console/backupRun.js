@@ -1,0 +1,49 @@
+// Keep compact per-attempt results even when the console drops older output.
+export function backupChunk(previous, lines) {
+  const entries = previous.entries.slice();
+  let storage = previous.storage;
+  for (const { n, text } of lines) {
+    if (text.startsWith("INFO: starting new backup job: vzdump ")) {
+      const stores = [...text.matchAll(/ --storage (\S+)/g)];
+      storage = stores.length === 1 && stores[0][1] === "mnemosyne";
+      continue;
+    }
+    const start = /^INFO: Starting Backup of VM (\d+) \((lxc|qemu)\)$/.exec(text);
+    if (start) {
+      entries.push({ n, id: Number(start[1]), type: start[2], warnings: 0 });
+      continue;
+    }
+    const last = entries.at(-1);
+    const fail = /^ERROR: Backup of VM (\d+) failed(?: -|$)/.exec(text);
+    const finish = /^INFO: Finished Backup of VM (\d+) \((\d+:\d+:\d+)\)$/.exec(text);
+    if (fail || finish) {
+      const id = Number((fail || finish)[1]);
+      const result = fail ? "Failed" : "Finished";
+      if (last && !last.result && last.id === id) {
+        entries[entries.length - 1] = { ...last, result, duration: finish?.[2] };
+      } else {
+        entries.push({ n, id, result, duration: finish?.[2] });
+      }
+      continue;
+    }
+    if (!last || last.result) continue;
+    const mode = /^INFO: backup mode: (snapshot|suspend|stop)$/.exec(text);
+    const archive = /^INFO: creating Proxmox Backup Server archive '(ct|vm)\/(\d+)\/(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)'$/.exec(text);
+    if (mode) entries[entries.length - 1] = { ...last, mode: mode[1] };
+    if (/^WARN(?:ING)?:/.test(text)) entries[entries.length - 1] = { ...last, warnings: last.warnings + 1 };
+    if (storage && archive && Number(archive[2]) === last.id && archive[1] === (last.type === "lxc" ? "ct" : "vm")) {
+      entries[entries.length - 1] = { ...last, archive: archive[1] + "/" + last.id + "/" + Date.parse(archive[3]) / 1000 };
+    }
+  }
+  return { entries, storage };
+}
+
+export function backupResults(run, done, backups) {
+  return run.entries.map((entry, index) => {
+    const matches = entry.archive && entry.result === "Finished" ? backups.filter(b =>
+      b.ID === entry.id && b.Format === (entry.type === "lxc" ? "pbs-ct" : "pbs-vm") &&
+      b.Volume?.endsWith("/" + entry.archive)) : [];
+    return { ...entry, point: matches.length === 1 ? matches[0] : null,
+      result: entry.result || (done || index < run.entries.length - 1 ? "Incomplete" : "In progress") };
+  });
+}

@@ -32,6 +32,10 @@ Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
+Read backup events through existing task handles. Require an explicit
+per-guest finish marker for completion. Link only a unique Mnemosyne
+archive match by type, ID and exact timestamp. Never infer schedule
+membership or restore success from a task result.
 For Cloud-Init use only the VM cloudinit metadata endpoint, never the generated
 dump. Hide login fields, SSH keys and custom snippets. Classify raw LXC mounts
 and peripheral options on the server without forwarding their values.

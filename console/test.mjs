@@ -247,3 +247,39 @@ const disabled = rep({ ...job, disabled: true, failed: true, fail_count: 4 });
 assert.equal(disabled.Result, "Disabled");
 assert.equal(disabled["Next sync"], "—");
 assert.equal(disabled["Consecutive failures"], 4);
+
+import { backupChunk, backupResults } from "./backupRun.js";
+const runLines = texts => texts.map((text, n) => ({ text, n }));
+const started = backupChunk({ entries: [] }, runLines([
+  "INFO: starting new backup job: vzdump --storage mnemosyne",
+  "INFO: Starting Backup of VM 101 (lxc)",
+  "INFO: backup mode: snapshot",
+  "WARN: test",
+  "INFO: creating Proxmox Backup Server archive 'ct/101/2026-01-01T00:00:00Z'",
+]));
+assert.equal(backupResults(started, false, [])[0].result, "In progress");
+const batch = backupChunk(started, runLines([
+  "INFO: Finished Backup of VM 101 (00:10:30)",
+  "INFO: Starting Backup of VM 102 (qemu)",
+  "ERROR: Backup of VM 102 failed - test",
+  "INFO: Starting Backup of VM 103 (lxc)",
+]));
+const point = { ID: 101, Format: "pbs-ct", Volume: "store/ct/101/1767225600" };
+const attempts = backupResults(batch, true, [point]);
+assert.deepEqual(attempts.map(a => a.result), ["Finished", "Failed", "Incomplete"]);
+assert.equal(attempts[0].point, point);
+assert.equal(attempts[0].warnings, 1);
+assert.equal(attempts[0].mode, "snapshot");
+assert.equal(attempts[0].duration, "00:10:30");
+assert.equal(started.entries[0].result, undefined);
+for (const unmatched of [[point, point], [{ ...point, Format: "pbs-vm" }], [{ ...point, ID: 102 }],
+                         [{ ...point, Volume: "store/ct/101/1767225601" }]]) {
+  assert.equal(backupResults(batch, true, unmatched)[0].point, null);
+}
+const untrusted = backupChunk({ entries: [] }, runLines([
+  "INFO: starting new backup job: vzdump --storage elsewhere",
+  "INFO: Starting Backup of VM 101 (lxc)",
+  "INFO: creating Proxmox Backup Server archive 'ct/101/2026-01-01T00:00:00Z'",
+  "INFO: Finished Backup of VM 101 (00:00:30)",
+]));
+assert.equal(backupResults(untrusted, true, [point])[0].point, null);

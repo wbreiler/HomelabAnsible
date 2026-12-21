@@ -60,7 +60,7 @@ function display(key, value) {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function TaskHistory({ result, page, turn }) {
+function TaskHistory({ result, page, turn, backups }) {
   const [task, select] = useState(null);
   const rows = result.rows.map(r => ({
     Task: r.type, Resource: r.id, Host: r.node, start: r.starttime, ref: r.ref, State: r.status || "In progress",
@@ -76,7 +76,7 @@ function TaskHistory({ result, page, turn }) {
       options={rows.map(r => ({ ...r, label: r.Task + " · " + date(r.start), value: r.ref,
         description: [r.Host, r.Resource, r.State].filter(Boolean).join(" · ") }))}
       onChange={e => select(e.detail.selectedOption)} />
-    {task && <TaskLog key={task.ref} task={task} rows={rows} onTransfer={r =>
+    {task && <TaskLog backups={backups} key={task.ref} task={task} rows={rows} onTransfer={r =>
       select({ ...r, label: r.Task + " · " + date(r.start), value: r.ref })} />}
     <Records rows={rows.map(r => ({ Task: r.Task, Host: r.Host, Resource: r.Resource,
       Started: date(r.start), State: r.State }))} />
@@ -140,7 +140,7 @@ function SnapshotTree({ rows, id, inventory }) {
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ item = {}, cluster, managed, pool, snapshots = [], initiallyOpen = false, startup = false }) {
+export default function ResourceDetails({ item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
@@ -214,7 +214,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
-        tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
+        tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
       {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}

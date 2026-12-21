@@ -25,6 +25,7 @@ export const sections = {
     snapshots: "Snapshots",
     backups: "Backups",
     jobs: "Backup jobs",
+    runs: "Backup runs",
     coverage: "Backup coverage",
   },
   Networking: {
@@ -299,6 +300,7 @@ export function inventory(d) {
       Schedule: x.schedule || "Default",
     })),
     activity: activityRows(d.activity),
+    runs: activityRows(d.activity.filter(t => t.type === "vzdump")),
     terraform: d.terraform.map(file),
     ansible: d.ansible.map(file),
   };

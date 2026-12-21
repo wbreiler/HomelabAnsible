@@ -64,7 +64,7 @@ export default function GuestPanel(props) {
           missing === log ? "Output unavailable. Check Task history for older records." : "Waiting for task in Activity log"}</strong>
         <Button onClick={() => setLog(null)}>Hide output</Button>
       </SpaceBetween>
-      {output && <TaskLog key={log} task={output} rows={inventory.activity} onTransfer={row => {
+      {output && <TaskLog key={log} backups={inventory.backups} task={output} rows={inventory.activity} onTransfer={row => {
         select(row); setLog(row.ref);
       }} />}
     </SpaceBetween>}

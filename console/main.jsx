@@ -51,6 +51,7 @@ const notes = {
   backups:
     "Names reflect current guests matched by ID and type. IDs may be reused. No result means verification is unknown. Sizes are logical.",
   coverage: "Enabled schedules and selected disks from Proxmox. PBS dates show when matching backups were created. Reused guest IDs can include older backups of the same type.",
+  runs: "Recent backup tasks from both hosts. Open a run for guest results and live output. Run membership can differ from the current schedule.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
@@ -309,7 +310,7 @@ function Dashboard({ d, rows }) {
   );
 }
 function token(id, x) {
-  if (id === "activity" && x.ref) return x.ref;
+  if ((id === "activity" || id === "runs") && x.ref) return x.ref;
   const keys = {
     instances: ["ID"],
     nodes: ["Host"],
@@ -380,6 +381,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
     }));
   }));
   return <SpaceBetween size="s">
+    <Link href="#runs">Browse backup runs across all schedules</Link>
     {byGuest && <Link href={"#instances/" + item.ID}>Open instance and recovery history</Link>}
     {selected.some(j => !j.members) && <Alert type="warning">Some job membership information is unavailable.</Alert>}
     <Table variant="embedded" wrapLines header={<Header variant="h3">Scheduled disk selection</Header>}
@@ -473,10 +475,11 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
   const visible = roots.slice((current - 1) * 15, current * 15);
   const expanded = row => folds[JSON.stringify([group, row.value])] ?? group !== "Tag";
   const selected = detail != null ? (selections || configured).find(x => String(token(id, x)) === detail) : null;
+  const taskPage = id === "activity" || id === "runs";
   const [held, hold] = useState(null);
   useEffect(() => {
-    if (id === "activity" && !archive && (selected || !detail)) hold(selected);
-  }, [id, archive, selected, detail]);
+    if (taskPage && !archive && (selected || !detail)) hold(selected);
+  }, [taskPage, archive, selected, detail]);
   const item = selected || (held && held.ref === detail ? held : null);
   const haGuest = id === "ha" && item && all.instances.find(g => haResource(g) === item.Resource);
   const related = id === "instances"
@@ -585,14 +588,14 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
         <Modal
           visible
           size="large"
-          header={item?.[columns[0]] || item?.Task || (id === "activity" ? "Looking up task" : "Resource unavailable")}
+          header={item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable")}
           onDismiss={() => go(archive ? "activity/archive" + archive : id + scope)}
           closeAriaLabel="Close details"
         >
           {item ? (
             <SpaceBetween size="l">
-              {id === "activity" && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
-              {id === "activity" && item.ref && <TaskLog key={item.ref} task={item} rows={rows}
+              {taskPage && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
+              {taskPage && item.ref && <TaskLog backups={all.backups} key={item.ref} task={item} rows={rows}
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
               {id === "instances" && (
                 <GuestPanel
@@ -632,7 +635,7 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
-                <ResourceDetails startup={startup} snapshots={all.snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
+                <ResourceDetails backups={all.backups} startup={startup} snapshots={all.snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
@@ -679,7 +682,7 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
             </SpaceBetween>
           ) : (
             archive ? "This task is outside the selected archive batch. Close and search again." :
-            id === "activity" ? "Waiting for this task in recent activity. Older tasks may have expired." :
+            taskPage ? "Waiting for this task in recent activity. Older tasks may have expired." :
               "Refresh the inventory and select a resource."
           )}
         </Modal>
@@ -699,7 +702,7 @@ function App() {
   const [liveTasks, setLiveTasks] = useState(null);
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
   const query = archive ? hash.split("?")[1] || "" : "";
-  const followTasks = (id === "activity" && !archive) || (id === "instances" && detail != null);
+  const followTasks = id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
   useEffect(() => {
     if (!followTasks) {
       setLiveTasks(null);
@@ -864,6 +867,8 @@ function App() {
               description={archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
+                  {["jobs", "coverage", "backups"].includes(id) && <Button href="#runs">Backup runs</Button>}
+                  {id === "runs" && <Button href="#activity/archive?type=vzdump">Archived backup runs</Button>}
                   {id === "activity" && <Button href={archive ? "#activity" : "#activity/archive"}>
                     {archive ? "Live activity" : "Task archive"}</Button>}
                   {d && !archive && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}

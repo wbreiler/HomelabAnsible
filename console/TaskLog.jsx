@@ -1,7 +1,11 @@
+import BackupProgress from "./BackupProgress";
+import { backupChunk } from "./backupRun";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Header, Link, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
 
-export default function TaskLog({ task, rows, onTransfer }) {
+export default function TaskLog({ task, rows, onTransfer, backups }) {
+  const [run, record] = useState({ entries: [] });
+  const backup = task.Task === "vzdump";
   const [lines, setLines] = useState([]);
   const [paused, pause] = useState(false);
   const [done, finish] = useState(false);
@@ -29,6 +33,7 @@ export default function TaskLog({ task, rows, onTransfer }) {
         fail("");
         if (data.lines.length) {
           cursor.current += data.lines.length;
+          if (backup) record(previous => backupChunk(previous, data.lines));
           setLines(old => old.concat(data.lines).slice(-2000));
         }
         if (!data.more && !data.running) {
@@ -45,7 +50,7 @@ export default function TaskLog({ task, rows, onTransfer }) {
     }
     read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [task.ref, paused, done]);
+  }, [task.ref, paused, done, backup]);
 
   function latest() {
     follow.current = true;
@@ -53,6 +58,7 @@ export default function TaskLog({ task, rows, onTransfer }) {
   }
   useEffect(() => { if (follow.current) latest(); }, [lines]);
   return <SpaceBetween size="s">
+    {backup && <BackupProgress run={run} done={done} backups={backups} />}
     <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
       {!done && <Button onClick={() => pause(!paused)}>{paused ? "Resume" : "Pause"}</Button>}
       <Button onClick={latest}>Latest line</Button>
