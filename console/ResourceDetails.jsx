@@ -1,3 +1,4 @@
+import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
@@ -212,6 +213,9 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
+          <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",
+            guest: guest ? item.ID : undefined, rules: result.rows }]} /> :
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :

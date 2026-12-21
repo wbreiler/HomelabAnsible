@@ -209,6 +209,18 @@ In **Instances → Monitoring and configuration → Firewall overview**, compare
 datacenter policy, guest settings and current or pending adapter flags.
 **Not set** means the setting was absent. This view does not establish which
 packets reach the guest. **Firewall rules** lists the configured rules.
+Use **Networking → Firewall rules** to search all guest, host, datacenter
+and security group definitions. Filter by scope or search for an address,
+port, interface or action. The position belongs to the original scope.
+The rule flag alone cannot establish which traffic is allowed. A failed
+read appears above the available results. Select **Refresh** to retry.
+
+Select a group action to inspect its definition. **Inspect** looks up
+named source or destination references. Guest and datacenter matches
+are shown separately for unqualified names, without inferring precedence.
+An IP set exclusion is marked **(excluded)**. A group definition appears
+once in the list, regardless of how often it is referenced.
+
 Open a guest or datacenter IP set for its members and exclusions. Select
 a **Security groups** entry to see that group's rules.
 

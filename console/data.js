@@ -32,6 +32,7 @@ export const sections = {
   Networking: {
     networks: "Networks",
     bridges: "Bridge checks",
+    firewallRules: "Firewall rules",
     groups: "Security groups",
     addresses: "IP addresses",
   },
@@ -314,6 +315,15 @@ export function inventory(d) {
       }),
     ),
     addresses: nics,
+    firewallRules: [
+      { label: "Datacenter", url: "/cluster/firewall", href: "#firewall" },
+      ...d.nodes.map(n => ({ label: "Host " + n.node, url: "/inspect/host/" + encodeURIComponent(n.node) + "/rules",
+        href: "#nodes/" + encodeURIComponent(n.node) })),
+      ...instances.map(g => ({ label: g.Name + " (" + g.ID + ")", guest: g.ID, url: "/inspect/guest/" + g.ID + "/rules",
+        href: "#instances/" + g.ID })),
+      ...d.groups.map(g => ({ label: "Group " + g.group, url: "/cluster/groups?name=" + encodeURIComponent(g.group),
+        href: "#groups/" + encodeURIComponent(g.group) })),
+    ].map((s, order) => ({ ...s, order })),
     groups: d.groups.map((x) => ({ Group: x.group })),
     ha: d.ha.map((x) => ({
       Guest: name(x.sid.split(":")[1]),
@@ -613,4 +623,29 @@ export function guestUsage(instances, sample, previous = []) {
     if (g.Type === "LXC" && valid(r.disk) && r.maxdisk > 0) row.disk = r.disk / r.maxdisk;
     return row;
   });
+}
+
+export function firewallRows(scopes) {
+  return scopes.flatMap(s => (s.rules || []).toSorted((a, b) => a.pos - b.pos).map(r => ({
+    Scope: s.label, Position: r.pos, State: r.enable === 1 ? "Enabled" : r.enable === 0 ? "Disabled" : "Not set",
+    Direction: r.type, Action: r.action, Interface: r.iface, Source: r.source, Destination: r.dest,
+    Protocol: r.proto, "Source port": r.sport, "Destination port": r.dport, Macro: r.macro,
+    "IP version": r.ipversion, "ICMP type": r["icmp-type"], Log: r.log,
+  })));
+}
+
+export function ruleReferences(value, target) {
+  const tokens = new Set(String(value).split(",").map(t => t.trim()));
+  const results = [];
+  for (const token of tokens) {
+    const match = /^(\+)?(?:(dc|guest)\/)?([A-Za-z][A-Za-z0-9_-]{1,63})$/.exec(token);
+    if (!match) continue;
+    const [, plus, scope, name] = match;
+    const path = plus ? "/ipsets?name=" + encodeURIComponent(name) : "/aliases";
+    const lookups = [];
+    if (scope !== "dc" && target.guest) lookups.push({ label: "Guest", url: "/inspect/guest/" + target.guest + path });
+    if (scope !== "guest") lookups.push({ label: "Datacenter", url: "/cluster" + path });
+    if (lookups.length) results.push({ token, owner: target.label, name, set: !!plus, lookups });
+  }
+  return results;
 }

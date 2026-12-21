@@ -1,3 +1,4 @@
+import FirewallRules from "./FirewallRules";
 import EventLog from "./EventLog";
 import Replication from "./Replication";
 import HighAvailability from "./HighAvailability";
@@ -60,6 +61,7 @@ const notes = {
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
   addresses:
     "Configured values include cloud-init settings. Live addresses come from running guests. Bridge and VLAN match configuration by unique MAC within each guest.",
+  firewallRules: "Search datacenter, host, guest and security group rules. Refresh to repeat the read. This view does not test traffic flow.",
   groups:
     "Select a security group to inspect its rules. Guest rules are available under Instances.",
   ha: "Requested and observed HA states refresh every five seconds. Inventory columns use the last inventory refresh. At target describes HA state only.",
@@ -972,6 +974,8 @@ function App() {
                 <HighAvailability inventory={rows}>
                   {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}
                 </HighAvailability>
+              ) : id === "firewallRules" ? (
+                <FirewallRules key={d.timestamp} inventory={rows} />
               ) : id === "bridges" ? (
                 <BridgeChecks key={(detail || "") + "/" + d.timestamp} adapters={rows.bridges} hosts={rows.nodes} guest={detail} />
               ) : id === "migrations" ? (

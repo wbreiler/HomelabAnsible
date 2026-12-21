@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -344,3 +344,20 @@ for (const live of [[], [resource, resource], [{ ...resource, name: "other" }], 
 assert.equal(guestUsage(target, [{ ...resource, status: "stopped" }])[0].cpu, undefined);
 assert.equal(guestUsage(target, [{ ...resource, maxmem: 0 }])[0].memory, undefined);
 assert.equal(guestUsage([{ ...target[0], Type: "VM" }], [{ ...resource, type: "qemu" }])[0].disk, undefined);
+
+const ruleGuest = rows.firewallRules.find(t => t.guest === 1);
+assert.equal(ruleGuest.url, "/inspect/guest/1/rules");
+assert.equal(rows.firewallRules.length, 3);
+const rules = firewallRows([{ ...ruleGuest, rules: [
+  { pos: 2, type: "in", action: "ACCEPT", enable: 0, dport: "443", comment: "hidden" },
+  { pos: 0, type: "group", action: "web", enable: 1 },
+]}, { label: "other", rules: [{ pos: 0, action: "DROP" }] }, { label: "missing", rules: null }]);
+assert.deepEqual(rules.map(r => r.Position), [0, 2, 0]);
+assert.deepEqual(rules.map(r => r.State), ["Enabled", "Disabled", "Not set"]);
+assert.equal(rules[1]["Destination port"], "443");
+assert(!JSON.stringify(rules).includes("hidden"));
+const refs = ruleReferences("local,+dc/global,+guest/guestSet,local,192.0.2.1,::1,../path", ruleGuest);
+assert.deepEqual(refs.map(r => r.lookups.map(l => l.url)), [
+  ["/inspect/guest/1/aliases", "/cluster/aliases"], ["/cluster/ipsets?name=global"], ["/inspect/guest/1/ipsets?name=guestSet"],
+]);
+assert.equal(ruleReferences("+guest/guestSet", { label: "Host" }).length, 0);
