@@ -106,6 +106,8 @@ def collect(cfg):
         path = f"/nodes/{guest['node']}/{guest['type']}/{guest['vmid']}"
         options = query(path + "/config") or {}
         if managed(cfg, guest):
+            if options.get("digest") and options.get("onboot", 0) in (0, 1):
+                guest["onboot"] = bool(options.get("onboot", 0))
             if guest["vmid"] in cfg.get("ACCESS_SERVICES", []):
                 guest["access_service"] = True
             if guest["type"] == "qemu" and guest["status"] == "running":

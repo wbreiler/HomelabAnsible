@@ -39,6 +39,16 @@ class Client(unittest.TestCase):
         self.assertNotIn(job["id"], " ".join(run.call_args.args[0]))
 
     @patch("subprocess.run")
+    def test_boot_preview(self, run):
+        run.return_value.stdout = json.dumps({"jobs": [job]})
+        with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "onboot", "1"]), patch.dict(
+                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
+            client["main"]()
+        self.assertEqual(json.loads(run.call_args.kwargs["input"]), dict(action="preview", spec=dict(
+            id=115, kind="lxc", host="node", name="example", field="onboot", value=1,
+            tool="terraform", workflow="guest-edit")))
+
+    @patch("subprocess.run")
     def test_missing_key(self, run):
         with patch("sys.argv", ["nash", "plan", "lxc", "100", "nc-demo"]), patch.dict(
                 "os.environ", NASH_SSH="runner"), patch("sys.stderr"), self.assertRaises(SystemExit):

@@ -13,6 +13,7 @@ from controller import TF, changes, digest, guests, plan_failure, run
 from runner import validate_edit
 from collect import api, live_guest
 
+BOOT = {"lxc": "start_on_boot", "qemu": "on_boot"}
 FIELDS = {"cores": ("cpu", "cores"), "memory": ("memory", "dedicated"), "disk": ("disk", "size")}
 RESOURCE = re.compile(r'^resource "([^"]+)" "([^"]+)" \{\n(.*?)^\}', re.M | re.S)
 
@@ -33,20 +34,23 @@ def identity(spec):
 def config_change(root, spec):
     field, value = spec["field"], spec["value"]
     sid = identity(spec)
-    ha = field not in FIELDS
+    boot = field == "onboot"
+    ha = not boot and field not in FIELDS
+    if boot:
+        value = bool(value)
     kind = "proxmox_haresource" if ha else "proxmox_virtual_environment_" + (
         "vm" if spec["kind"] == "qemu" else "container")
     label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
     matches = []
     if not ha:
-        block, key = FIELDS[field]
+        block, key = (None, BOOT[spec["kind"]]) if boot else FIELDS[field]
         for path in root.glob("application-*.local.tf.json"):
             raw = json.loads(path.read_text())
             for name, resource in raw["resource"].get(kind, {}).items():
                 if resource.get("vm_id") != spec["id"]:
                     continue
-                obj = resource.get(block)
-                check(isinstance(obj, dict) and type(obj.get(key)) is int, "No editable guest setting")
+                obj = resource if boot else resource.get(block)
+                check(isinstance(obj, dict) and type(obj.get(key)) is type(value), "No editable guest setting")
                 obj[key] = value
                 matches.append((path, kind + "." + name, json.dumps(raw, indent=2) + "\n"))
     for path in root.glob("*.local.tf"):
@@ -61,15 +65,15 @@ def config_change(root, spec):
                 key = field
             elif match[2] != label and (match[2] != "offsite_observer" or not re.search(r"^  vm_id += +" + str(spec["id"]) + "$", body, re.M)):
                 continue
-            if ha:
+            if ha or boot:
                 part = body
             else:
                 blocks = re.findall(r"^  " + block + r" \{\n.*?^  \}", body, re.M | re.S)
                 check(len(blocks) <= 1, "Multiple disks or hardware blocks need a manual plan")
                 part = blocks[0] if blocks else ""
-            if part:
-                new, count = re.subn(r"^( +" + key + r" += +)(?:null|[0-9]+)$",
-                                     lambda m: m[1] + str(value), part, flags=re.M)
+            if part or boot:
+                pattern = r"^(  " + key + r" += +)(?:true|false)$" if boot else r"^( +" + key + r" += +)(?:null|[0-9]+)$"
+                new, count = re.subn(pattern, lambda m: m[1] + json.dumps(value), part, flags=re.M)
                 check(count == 1, "This field is not a single literal in Terraform")
                 updated = body.replace(part, new, 1)
             else:
@@ -100,7 +104,14 @@ def inspect_plan(plan, spec, address):
     before, after = change["before"], change["after"]
     field = spec["field"]
     expected = json.loads(json.dumps(before))
-    if field in FIELDS:
+    if field == "onboot":
+        key = BOOT[spec["kind"]]
+        check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
+              "The planned guest identity or placement differs")
+        check(type(before.get(key)) is bool and after.get(key) is bool(spec["value"])
+              and before[key] != after[key], "Expected one boot flag change")
+        setting = expected
+    elif field in FIELDS:
         block, key = FIELDS[field]
         check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
               "The planned guest identity or placement differs")
@@ -112,7 +123,7 @@ def inspect_plan(plan, spec, address):
     old = setting.get(key)
     if field == "disk":
         check(type(old) is int and old < spec["value"], "Disks can only grow")
-    setting[key] = spec["value"]
+    setting[key] = bool(spec["value"]) if field == "onboot" else spec["value"]
     check(expected == after, "The provider would change more than the requested field")
     return old
 
@@ -152,7 +163,12 @@ def verify_live(spec):
     policy = None
     if spec["field"] not in FIELDS:
         policy = next((r for r in api(cfg, "/cluster/ha/resources") if r["sid"] == identity(spec)), None)
-        check(policy and policy.get("digest"), "HA registration missing or stale")
+        if spec["field"] == "onboot":
+            check(policy is None and not guest.get("hastate"), "HA manages this guest. Boot flag changes are unavailable.")
+            check(conf.get("onboot", 0) in (0, 1) and conf.get("onboot", 0) != spec["value"],
+                  "Boot setting already matches or cannot be verified")
+        else:
+            check(policy and policy.get("digest"), "HA registration missing or stale")
     return [conf["digest"], guest["status"], policy]
 
 
@@ -207,6 +223,9 @@ def locked_edit(spec, directory, apply):
     events = [address, f"{spec['field']} · {old if old is not None else 'provider default'} → {spec['value']}"]
     if spec["field"] == "disk":
         events.append("Permanent disk growth in GiB. Guest partition and filesystem expansion may still be required.")
+    elif spec["field"] == "onboot":
+        events = [address, f"Start at boot · {old} → {bool(spec['value'])}",
+                  "This changes startup on future host boots. Disabling it can leave the guest offline after a restart."]
     elif spec["field"] in FIELDS:
         events.append("CPU or RAM changes can interrupt services. Memory values are in MiB.")
     else:

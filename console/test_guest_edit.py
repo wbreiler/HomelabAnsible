@@ -22,6 +22,43 @@ class GuestEdit(unittest.TestCase):
         self.entry = dict(address=self.address, mode="managed", change=self.change)
         self.plan = dict(resource_changes=[self.entry], applyable=True)
 
+    def test_boot(self):
+        spec = self.spec | dict(field="onboot", value=1)
+        validate_edit(spec)
+        for value in (True, "1", 2, -1):
+            with self.assertRaises(Refused):
+                validate_edit(spec | dict(value=value))
+        self.change.update(before=dict(self.before, start_on_boot=False),
+                           after=dict(self.before, start_on_boot=True))
+        self.assertIs(inspect_plan(self.plan, spec, self.address), False)
+        self.change["after"]["started"] = True
+        with self.assertRaises(Blocked):
+            inspect_plan(self.plan, spec, self.address)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, "TF", Path(tmp)):
+            path = Path(tmp) / "guests.local.tf"
+            source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  start_on_boot = false\n  started = false\n}\n'
+            path.write_text(source)
+            self.assertEqual(config_change(Path(tmp), spec)[2], source.replace("false", "true", 1))
+            self.assertEqual(path.read_text(), source)
+            path.write_text(source.replace("false", "var.boot", 1))
+            with self.assertRaises(Blocked):
+                config_change(Path(tmp), spec)
+            vm = "proxmox_virtual_environment_vm"
+            data = {"resource": {vm: {"demo": dict(vm_id=115, on_boot=True, started=True)}}}
+            (Path(tmp) / "application-demo.local.tf.json").write_text(json.dumps(data))
+            updated = config_change(Path(tmp), spec | dict(kind="qemu", value=0))[2]
+            data["resource"][vm]["demo"]["on_boot"] = False
+            self.assertEqual(json.loads(updated), data)
+            private = Path(tmp) / "artifacts/deploy/nash-cloud/private"
+            private.mkdir(parents=True)
+            (private / "cloud.json").write_text("{}")
+            config = dict(digest="abc", onboot=0)
+            with patch.object(module, "live_guest", return_value=dict(status="running")), patch.object(
+                    module, "api", side_effect=[config, [], config, [dict(sid="ct:115", state="ignored")]]):
+                module.verify_live(spec)
+                with self.assertRaises(Blocked):
+                    module.verify_live(spec)
+
     def test_validation(self):
         validate_edit(self.spec)
         for patch in [dict(value=False), dict(value=-1), dict(id=True), dict(path="/etc"),

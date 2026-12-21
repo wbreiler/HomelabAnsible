@@ -18,7 +18,8 @@ function summary(s, data) {
   if (s.workflow === "guest-copy")
     return [s.operation === "clone" ? "Full clone" : "Restore", s.name, "ID " + s.id, s.target, s.storage].join(" · ");
   if (s.workflow === "guest-edit")
-    return [s.name, "ID " + s.id, s.host, s.field + " → " + s.value, "Terraform controller"].join(" · ");
+    return [s.name, "ID " + s.id, s.host, s.field === "onboot" ?
+      "Start at boot → " + (s.value ? "Enabled" : "Disabled") : s.field + " → " + s.value, "Terraform controller"].join(" · ");
   if (s.workflow) return s.workflow + " · Controller · " + s.tool;
   return s.tool === "terraform"
     ? [

@@ -206,7 +206,13 @@ Verify a new restore point under **Backups**. Check offsite sync separately.
 Native links need a private route and a separate Proxmox login. They use the
 PVE 9 tab layout and never pass credentials.
 
-### Hardware and HA policy
+### Hardware, startup and HA policy
+
+Select **Start at boot** on a managed guest outside HA. The CLI equivalent
+is `console/nash edit VMID lxc HOST NAME onboot 1`. Use `0` to disable it
+or `qemu` for a VM. The controller requires one editable boolean declaration
+and checks HA membership again before applying the reviewed plan. A disabled
+guest can stay offline after a host reboot. Current power state stays unchanged.
 
 Open **Instances**, choose a guest and select **Edit hardware**, **Grow disk**
 or **HA policy**. Submit one field at a time. The Terraform page shows the

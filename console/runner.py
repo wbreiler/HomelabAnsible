@@ -86,7 +86,7 @@ def controller(action, body, last):
     return b'{"ok":true}'
 
 
-FIELDS = {"cores": (1, 64), "memory": (128, 524288), "disk": (1, 16384),
+FIELDS = {"onboot": (0, 1), "cores": (1, 64), "memory": (128, 524288), "disk": (1, 16384),
           "max_restart": (0, 10), "max_relocate": (0, 10)}
 
 

@@ -258,6 +258,7 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
       { label: "CPU cores", value: "cores", description: "Current vCPUs · " + item.vCPUs },
       { label: "Dedicated memory (MiB)", value: "memory", description: "Current allocation · " + item.Memory },
     ],
+    boot: [{ label: "Start at boot", value: "onboot" }],
     disk: [{ label: "New total size (GiB)", value: "disk",
       description: disk ? [disk.Device, disk.Storage, disk.Size].join(" · ") : item["Root disk"] }],
     ha: [
@@ -265,12 +266,14 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
       { label: "Maximum relocations", value: "max_relocate", description: "Current · " + (ha?.["Max relocations"] ?? "default") },
     ],
   };
-  const modes = { hardware: "Edit hardware", disk: "Grow disk", ha: "HA policy", clone: "Clone", restore: "Restore" };
+  const boot = item["Start at boot"];
+  const modes = { hardware: "Edit hardware", disk: "Grow disk",
+    ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = inventory.backups.filter(b => b.ID === item.ID && b.Format === (kind === "lxc" ? "pbs-ct" : "pbs-vm"))
     .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
   const edit = settings[mode];
   function reset(next) {
-    choose(next); setValue(""); setField(settings[next]?.[0] || null);
+    choose(next); setValue(next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
     setPoint(null); show(null); setStorage(null); fail("");
   }
   async function preview() {
@@ -302,7 +305,12 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
       </SpaceBetween>
       {mode && (
         <SpaceBetween size="s">
-          {edit ? mode === "ha" && !ha ? (
+          {mode === "boot" ? (
+            <Alert type="warning" header={value === "1" ? "Enable start at boot?" : "Disable start at boot?"}>
+              Currently {boot.toLowerCase()}. This affects future host restarts. Disabling it can leave this guest offline.
+              The controller must find one editable Terraform declaration and verify the guest is outside HA.
+            </Alert>
+          ) : edit ? mode === "ha" && !ha ? (
             <Alert>This guest has no HA registration. Check High availability before adding it to Terraform.</Alert>
           ) : (
             <>

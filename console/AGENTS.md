@@ -39,6 +39,8 @@ Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.
 Keep one Instances page for VMs and LXCs. Preserve old Containers links. Derive the power request type from the selected guest.
+Allow onboot edits only for managed non-HA guests with one literal Terraform
+boot flag. Reject even ignored HA registrations and changes to running state.
 Keep web recovery checks read-only. Only the Mac controller may execute
 approved edits and isolated copy jobs. Require the private approval gate or
 explicit operator opt-in and a separate approval for every plan. Preserve the
