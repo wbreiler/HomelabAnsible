@@ -6,6 +6,10 @@ one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 For interactive consoles require exact Origin, Pocket ID owner, running state,
 MANAGED_GUESTS, live identity and VM.Console. Use the guest VNC proxy only.
+Bind detached console links to a unique VMID, type, name and host. Require
+a new acknowledgment for access services in each tab. Never copy session
+data, authorization or connection secrets into the link. Test navigation
+and disconnection with simulated guests.
 Never expose PVE tickets or API tokens. Mock all console connections to PVE.
 Test keyboard and pointer blocking in View only, full-screen exit, shortcut
 modifier release and reconnect with a simulated RFB endpoint. Never capture

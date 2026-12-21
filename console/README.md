@@ -277,9 +277,15 @@ paths, credentials and disk contents. It cannot prove a snapshot will restore.
 ## Interactive guest console
 
 1. Select a running, managed guest in **Instances**.
-2. Choose **Open console**. Check the name, VMID and host.
+2. Choose **Open console** or **Console in new tab**. Check the name, VMID and host.
 3. Choose **Connect console**. Click inside the display to send keyboard input.
 4. Sign out of any guest shell you opened. Choose **Disconnect**.
+
+A separate tab keeps the console open while you use the dashboard.
+It checks the guest ID, type, host and name again. Access services require
+a fresh acknowledgment. Opening a link never connects automatically.
+After a migration or rename, open a new link from **Instances**.
+**Instance details** leaves the separate viewer and closes its connection.
 
 Select **View only** before connecting or during a session to block keyboard
 and pointer input in this viewer. This is a local control and leaves guest

@@ -295,6 +295,20 @@ meter::-webkit-meter-optimum-value {
 }
 .task-output code { font: inherit; }
 
+.console-tab {
+  box-sizing: border-box;
+  background: var(--paper);
+  height: 100dvh;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.console-tab .guest-viewer,
+.console-tab .guest-screen {
+  flex: 1;
+  min-height: 0;
+}
 .guest-viewer {
   display: flex;
   flex-direction: column;

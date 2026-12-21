@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -31,6 +31,15 @@ const source = {
 };
 const rows = inventory(source);
 const vm = { ID: 4, Name: "machine", Host: "node" };
+const consoleVM = { ...vm, Type: "VM", State: "running" };
+const link = consoleLink(consoleVM);
+assert.equal(consoleTarget(link, [consoleVM], [4], []), consoleVM);
+for (const change of [{ State: "stopped" }, { Lock: "backup" }, { Host: "other" }, { ID: 5 }, { Name: "other" }, { Type: "LXC" }])
+  assert.equal(consoleTarget(link, [{ ...consoleVM, ...change }], [4], []), null);
+assert.equal(consoleTarget(link, [consoleVM, { ...consoleVM, Host: "old" }], [4], []), null);
+assert.equal(consoleTarget(link, [consoleVM], [], []), null);
+assert.equal(consoleTarget(link, [consoleVM], [4], [4]), null);
+assert.equal(consoleTarget(link + "?ack=yes", [consoleVM], [4], []), null);
 const bootInventory = inventory({ ...source,
   volumes: [
     { vmid: 4, node: "node", device: "ide2", role: "CD-ROM", iso: "local:iso/install.iso" },

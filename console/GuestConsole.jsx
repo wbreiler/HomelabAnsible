@@ -1,10 +1,33 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, ButtonDropdown, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
+import { Alert, Button, ButtonDropdown, Checkbox, Header, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
 import { keyMenu, sendConsoleKey } from "./consoleKeys";
-import { guestKinds } from "./data";
+import { consoleLink, guestKinds } from "./data";
 
-export default function GuestConsole({ item, accessConfirmation }) {
-  const [state, change] = useState("closed");
+export function AccessWarning({ item, acknowledged, acknowledge, busy }) {
+  return <Alert type="warning" header="This service provides dashboard access">
+    <SpaceBetween size="xs">
+      Interrupting {item.Name} can disconnect you or prevent sign-in. You may need direct Proxmox access to restart it.
+      <Checkbox checked={acknowledged} disabled={busy} onChange={({ detail }) => acknowledge(detail.checked)}>
+        I understand I could lose access to Nash Cloud.
+      </Checkbox>
+    </SpaceBetween>
+  </Alert>;
+}
+
+export function ConsoleTab({ item }) {
+  const [acknowledged, acknowledge] = useState(false);
+  return <main className="console-tab">
+    <Header actions={<Button href={"#instances/" + item.ID}>Instance details</Button>}>
+      {item.Name} · {item.Type} {item.ID} · {item.Host}
+    </Header>
+    {item.Access && <AccessWarning item={item} acknowledged={acknowledged} acknowledge={acknowledge} />}
+    {(!item.Access || acknowledged) &&
+      <GuestConsole standalone item={item} accessConfirmation={item.Access ? item.Name : undefined} />}
+  </main>;
+}
+
+export default function GuestConsole({ item, accessConfirmation, standalone = false }) {
+  const [state, change] = useState(standalone ? "review" : "closed");
   const [viewOnly, setViewOnly] = useState(false);
   const [fit, setFit] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
@@ -83,7 +106,10 @@ export default function GuestConsole({ item, accessConfirmation }) {
     setViewOnly(detail.checked);
   }}>View only</Toggle>;
 
-  if (state === "closed") return <Button onClick={() => change("review")}>Open console</Button>;
+  if (state === "closed") return <SpaceBetween direction="horizontal" size="xs">
+    <Button onClick={() => change("review")}>Open console</Button>
+    {!standalone && <Button href={consoleLink(item)} target="_blank" rel="noopener noreferrer">Console in new tab</Button>}
+  </SpaceBetween>;
   if (state === "review" || state === "ended") return (
     <Alert type={state === "ended" ? "error" : "warning"} header={state === "ended" ?
       "Console closed. Check the guest state and sign in again if your session expired." :

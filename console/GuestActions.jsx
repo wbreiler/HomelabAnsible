@@ -1,6 +1,6 @@
 import PendingChanges from "./PendingChanges";
 import TaskLog from "./TaskLog";
-import GuestConsole from "./GuestConsole";
+import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
@@ -203,14 +203,7 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
         {result.text} {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}
-      {item.Access && managed && <Alert type="warning" header="This service provides dashboard access">
-        <SpaceBetween size="xs">
-          Interrupting {item.Name} can disconnect you or prevent sign-in. You may need direct Proxmox access to restart it.
-          <Checkbox checked={acknowledged} disabled={busy} onChange={({ detail }) => acknowledge(detail.checked)}>
-            I understand I could lose access to Nash Cloud.
-          </Checkbox>
-        </SpaceBetween>
-      </Alert>}
+      {item.Access && managed && <AccessWarning item={item} acknowledged={acknowledged} acknowledge={acknowledge} busy={busy} />}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>
       ) : managed === false ? (

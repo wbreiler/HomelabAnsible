@@ -5,6 +5,7 @@ import HighAvailability from "./HighAvailability";
 import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
+import { ConsoleTab } from "./GuestConsole";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import GuestUsage from "./GuestUsage";
@@ -39,7 +40,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { consoleTarget, haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -816,10 +817,13 @@ function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  const consoleGuest = route === "console" && rows && !state.error &&
+    consoleTarget(hash, rows.instances, d.managed, d.protected);
+  const title = route === "console" ? (consoleGuest ? consoleGuest.Name + " · " : "") + "Console" : labels[id];
   useEffect(() => {
-    document.title = labels[id] + " – Nash Cloud";
+    document.title = title + " – Nash Cloud";
     window.scrollTo(0, 0);
-  }, [id]);
+  }, [title]);
   useEffect(() => {
     localStorage.theme = dark ? "dark" : "light";
     applyMode(dark ? Mode.Dark : Mode.Light);
@@ -854,6 +858,13 @@ function App() {
   useEffect(() => {
     load();
   }, []);
+  if (route === "console") {
+    if (state.loading) return <Spinner />;
+    return consoleGuest ? <ConsoleTab key={hash} item={consoleGuest} /> :
+      <Alert type="warning" header="Console unavailable" action={<Button href="#instances">Instances</Button>}>
+        Select a running, unlocked managed guest. Reopen the console from Instances if the guest moved or changed.
+      </Alert>;
+  }
   const options = Object.entries(labels).map(([value, label]) => ({
     value,
     label,

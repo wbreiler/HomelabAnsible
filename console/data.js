@@ -1,4 +1,16 @@
 export const guestKinds = { VM: "qemu", LXC: "lxc" };
+export function consoleLink(item) {
+  return "#console/" + [item.ID, guestKinds[item.Type], item.Host, item.Name].map(encodeURIComponent).join("/");
+}
+
+export function consoleTarget(hash, instances, managed, protectedIds) {
+  const id = hash.split("/")[1];
+  const matches = instances.filter(item => String(item.ID) === id);
+  const guest = matches[0];
+  return matches.length === 1 && consoleLink(guest) === hash && guest.State === "running" && !guest.Lock &&
+    managed?.includes(guest.ID) && protectedIds && !protectedIds.includes(guest.ID) ? guest : null;
+}
+
 export function instanceLink(hash) {
   return hash.replace(/^#containers(?=\/|$)/, "#instances");
 }
