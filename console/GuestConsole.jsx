@@ -47,7 +47,7 @@ function ConsoleKeyboard({ active }) {
 
 const defaultDisplay = { qualityLevel: 6, compressionLevel: 2, showDotCursor: false };
 
-function DisplaySettings({ display, update }) {
+function DisplaySettings({ display, update, pan }) {
   return <div className="console-display" role="group" aria-label="Console display settings">
     <FormField label={"Image quality · " + display.qualityLevel} description="Higher values request a sharper image.">
       <Slider min={0} max={9} step={1} value={display.qualityLevel} ariaLabel="Image quality"
@@ -61,6 +61,7 @@ function DisplaySettings({ display, update }) {
       <Toggle checked={display.showDotCursor} onChange={e => update({ showDotCursor: e.detail.checked })}>
         Show dot when cursor is hidden
       </Toggle>
+      {pan && <Button onClick={pan}>Pan display</Button>}
       <Button onClick={() => update(defaultDisplay)}>Reset display settings</Button>
     </SpaceBetween>
   </div>;
@@ -146,6 +147,47 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
   }
 
   const connected = state === "connected";
+  const panning = connected && !fit && viewOnly;
+  useEffect(() => {
+    if (!panning) return;
+    // noVNC 1.7 scrolls the canvas parent. Keep its offset when returning to guest input.
+    const viewport = screen.current.querySelector("canvas")?.parentElement;
+    if (!viewport) return;
+    viewport.tabIndex = 0;
+    viewport.setAttribute("aria-label", "Pan console with arrow keys");
+    let drag;
+    function start(event) {
+      if (event.pointerType === "touch" || event.button !== 0 || !event.isPrimary ||
+          event.offsetX >= viewport.clientWidth || event.offsetY >= viewport.clientHeight) return;
+      viewport.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, x: event.clientX + viewport.scrollLeft, y: event.clientY + viewport.scrollTop };
+    }
+    function move(event) {
+      if (drag?.id === event.pointerId && viewport.hasPointerCapture(event.pointerId)) {
+        viewport.scrollTo(drag.x - event.clientX, drag.y - event.clientY);
+      }
+    }
+    viewport.addEventListener("pointerdown", start);
+    viewport.addEventListener("pointermove", move);
+    return () => {
+      if (drag && viewport.hasPointerCapture(drag.id)) viewport.releasePointerCapture(drag.id);
+      viewport.removeEventListener("pointerdown", start);
+      viewport.removeEventListener("pointermove", move);
+      viewport.removeAttribute("tabindex");
+      viewport.removeAttribute("aria-label");
+    };
+  }, [panning]);
+
+  function panDisplay() {
+    const rfb = active.current?.rfb;
+    if (!rfb) return;
+    rfb.viewOnly = true;
+    rfb.scaleViewport = false;
+    showSettings(false);
+    setViewOnly(true);
+    setFit(false);
+  }
+
   const inputToggle = <Toggle checked={viewOnly} disabled={state === "connecting"} onChange={({ detail }) => {
     const rfb = active.current?.rfb;
     if (rfb) rfb.viewOnly = detail.checked;
@@ -197,7 +239,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
       <Button onClick={() => close()}>Disconnect</Button>
     </SpaceBetween>
     {displayError && <Alert type="warning">Full screen is unavailable. Use the embedded viewer.</Alert>}
-    {settings && connected && <DisplaySettings display={display} update={values => {
+    {settings && connected && <DisplaySettings display={display} pan={panning ? null : panDisplay} update={values => {
       if (!active.current?.rfb) return;
       Object.assign(active.current.rfb, values);
       setDisplay({ ...display, ...values });
@@ -205,6 +247,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
     {keyboard && connected && !viewOnly && <div role="group" aria-label="On-screen keyboard" className="console-keyboard">
       <ConsoleKeyboard active={active} />
     </div>}
-    <div ref={screen} role="region" aria-label="Guest console" className="guest-screen" />
+    {panning && <div role="status">Drag, scroll or use arrow keys inside the display. Turn off View only to control the guest.</div>}
+    <div ref={screen} role="region" aria-label="Guest console" className={panning ? "guest-screen console-pan" : "guest-screen"} />
   </div>;
 }

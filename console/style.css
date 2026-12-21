@@ -360,3 +360,18 @@ meter::-webkit-meter-optimum-value {
 .guest-viewer:fullscreen .guest-screen {
   flex: 1;
 }
+.console-pan canvas {
+  pointer-events: none;
+}
+.console-pan > div {
+  cursor: grab;
+  overscroll-behavior: contain;
+  user-select: none;
+}
+.console-pan > div:active {
+  cursor: grabbing;
+}
+.console-pan > div:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
+}

@@ -581,6 +581,12 @@ Select **View only** before connecting or during a session to block keyboard
 and pointer input in this viewer. This is a local control and leaves guest
 permissions unchanged. Turn off **Fit to window** for native pixels and
 scrollbars. **Full screen** keeps the controls and disconnect button visible.
+Choose **Display settings → Pan display** for a large desktop on a small
+screen. This turns on **View only** and turns off **Fit to window**.
+Drag, swipe or scroll to move around. Focus the display to use arrow keys.
+Turn off **View only** to interact at the same position. Turn on **Fit to
+window** to see the entire screen. These controls do not resize the guest.
+
 Choose **Display settings** to adjust image quality and compression from
 0 to 9 or show a dot when the remote cursor is hidden. The server can ignore
 encoding requests. Higher compression can use more CPU. Reset restores

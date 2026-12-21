@@ -20,6 +20,10 @@ modifier release and reconnect with a simulated RFB endpoint. Never capture
 console contents or forward shortcuts while input is disabled.
 Keep noVNC quality, compression and fallback cursor preferences in memory.
 Test encoding requests against a simulated RFB peer. Do not resize guests.
+Pan only at native scale with View only enabled. Verify the noVNC canvas
+scroll container after upgrades. Test drag, touch, wheel and keyboard scroll
+against simulated VM and LXC peers. Assert zero guest input during panning
+and preserve scroll position when returning to interactive mode.
 Keep on-screen modifiers local until a supported key is selected. Release
 them in reverse order even on errors. Clear selections on hide, View only
 and disconnect. Do not buffer text or copy from the clipboard.
