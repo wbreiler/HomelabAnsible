@@ -498,10 +498,13 @@ def inspect_resource(kind, resource, view):
                            more=any(len(batch) > 50 for batch in records))
         if view == "history":
             period = request.args.get("period", "hour")
-            if period not in ("hour", "day", "week", "month", "year"):
+            statistic = request.args.get("cf", "AVERAGE")
+            if statistic not in ("AVERAGE", "MAX") or period not in ("hour", "day", "week", "month", "year"):
                 abort(400)
-            fields[view] = ("rrddata?timeframe=" + period,
-                            "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait")
+            fields[view] = (f"rrddata?timeframe={period}&cf={statistic}",
+                            "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait "
+                            "disk maxdisk memhost arcsize loadavg rootused roottotal swapused swaptotal "
+                            "pressurecpusome pressurecpufull pressureiosome pressureiofull pressurememorysome pressurememoryfull")
         if guest and view == "settings":
             return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])

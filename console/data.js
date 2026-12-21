@@ -276,3 +276,14 @@ export function nativeLinks(host, item) {
   }
   return links;
 }
+
+export function performanceValue(p, key) {
+  if (key === "cpu" || key === "iowait") return p[key] == null ? null : p[key] * 100;
+  const usage = {
+    memory: [p.mem ?? p.memused, p.maxmem ?? p.memtotal],
+    diskUsage: [p.disk, p.maxdisk], root: [p.rootused, p.roottotal], swap: [p.swapused, p.swaptotal],
+  }[key];
+  if (!usage) return p[key]; // Pressure samples already use percent.
+  const [used, total] = usage;
+  return used != null && total > 0 ? used / total * 100 : null;
+}

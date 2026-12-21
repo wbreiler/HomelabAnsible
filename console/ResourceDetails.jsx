@@ -3,7 +3,7 @@ import {
   Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import TaskLog from "./TaskLog";
-import { date, gib } from "./data";
+import { date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -19,27 +19,28 @@ const guestViews = {
 };
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const periods = options({ hour: "Last hour", day: "Last day", week: "Last week", month: "Last month", year: "Last year" });
-const metrics = options({ cpu: "CPU", memory: "Memory", network: "Network", disk: "Disk I/O", iowait: "I/O wait" });
+const aggregates = options({ AVERAGE: "Average", MAX: "Maximum" });
+const metrics = { cpu: "CPU", memory: "Memory", network: "Network",
+  pressurecpu: "CPU pressure", pressurememory: "Memory pressure", pressureio: "I/O pressure" };
 
-function Performance({ data, guest, period }) {
-  const [metric, select] = useState(metrics[0]);
-  const rate = ["network", "disk"].includes(metric.value);
-  const keys = metric.value === "network" ? ["netin", "netout"] :
-    metric.value === "disk" ? ["diskread", "diskwrite"] : [metric.value];
-  const format = y => rate ? y.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " B/s" : y.toFixed(2) + "%";
-  const series = keys.map(key => ({
-    title: key, type: "line", valueFormatter: format,
+function Performance({ data, metric: { value: metric, label }, period }) {
+  const pressure = metric.startsWith("pressure");
+  const rate = ["network", "disk"].includes(metric);
+  const lines = pressure ? { Some: metric + "some", Full: metric + "full" } :
+    metric === "network" ? { Received: "netin", Sent: "netout" } :
+    metric === "disk" ? { Read: "diskread", Written: "diskwrite" } : { [label]: metric };
+  const format = y => rate ? y.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " B/s" :
+    ["arcsize", "memhost"].includes(metric) ? gib(y) : y.toFixed(2) + (metric === "loadavg" ? "" : "%");
+  const series = Object.entries(lines).map(([title, key]) => ({
+    title, type: "line", valueFormatter: format,
     data: data.flatMap(p => {
-      const total = p.maxmem ?? p.memtotal;
-      const used = p.mem ?? p.memused;
-      const n = key !== "memory" ? p[key] : total && used != null ? used / total : null;
-      return Number.isFinite(n) ? [{ x: new Date(p.time * 1000), y: rate ? n : n * 100 }] : [];
+      const y = performanceValue(p, key);
+      return Number.isFinite(y) ? [{ x: new Date(p.time * 1000), y }] : [];
     }),
   })).filter(s => s.data.length);
   return <SpaceBetween size="s">
-    <Select ariaLabel="Metric" options={metrics.filter(m => m.value !== (guest ? "iowait" : "disk"))}
-      selectedOption={metric} onChange={e => select(e.detail.selectedOption)} />
-    {series.length ? <LineChart series={series} ariaLabel={metric.label} height={190} xScaleType="time"
+    {pressure && "Some measures time when at least one task was stalled. Full measures time when all active tasks were stalled."}
+    {series.length ? <LineChart series={series} ariaLabel={label + " history"} height={190} xScaleType="time"
       hideFilter yTickFormatter={format} xTickFormatter={x => period === "hour" || period === "day"
         ? x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : x.toLocaleDateString()}
       i18nStrings={{ legendAriaLabel: "Metrics", detailPopoverDismissAriaLabel: "Dismiss",
@@ -104,6 +105,11 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
     ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
   const [view, select] = useState(views[0]);
   const [page, turn] = useState(0);
+  const choices = options({ ...metrics, ...(guest ? { disk: "Disk I/O",
+    ...(item.Type === "LXC" ? { diskUsage: "Root disk usage" } : { memhost: "Host memory used" }) } :
+    { iowait: "I/O wait", loadavg: "Load average", root: "Root disk usage", swap: "Swap usage", arcsize: "ZFS ARC" }) });
+  const [metric, plot] = useState(choices[0]);
+  const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
   const [open, expand] = useState(!!cluster);
   const [version, refresh] = useState(0);
@@ -111,7 +117,7 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const url = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value : tasks ? "?page=" + page : "");
+    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -142,12 +148,16 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
           onChange={e => { turn(0); select(e.detail.selectedOption); }} />}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
+        {history && <Select ariaLabel="Sample statistic" options={aggregates} selectedOption={aggregate}
+          onChange={e => summarize(e.detail.selectedOption)} />}
+        {history && <Select ariaLabel="Metric" options={choices} selectedOption={metric}
+          onChange={e => plot(e.detail.selectedOption)} />}
         <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
       </SpaceBetween>
       {result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
-        history ? <Performance guest={guest} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
+        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
       {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
       {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -86,3 +86,11 @@ for (const guest of rows.instances) {
 const hostLinks = nativeLinks("192.0.2.4", { Host: "node" });
 assert.equal(new URL(hostLinks[0].href).hash.split(":")[4], "=jsconsole");
 assert.equal(new URL(hostLinks.find(l => l.label === "HA rules").href).hash.split(":")[10], "=ha-rules");
+
+assert.equal(performanceValue({ pressureiosome: 2.7 }, "pressureiosome"), 2.7);
+assert.equal(performanceValue({ cpu: .32 }, "cpu"), 32);
+assert.equal(performanceValue({ cpu: null }, "cpu"), null);
+assert.equal(performanceValue({ mem: 0, maxmem: 512 }, "memory"), 0);
+assert.equal(performanceValue({ swapused: 0, swaptotal: 0 }, "swap"), null);
+assert.equal(performanceValue({ disk: 1, maxdisk: 4 }, "diskUsage"), 25);
+assert.equal(performanceValue({ loadavg: 3.5 }, "loadavg"), 3.5);

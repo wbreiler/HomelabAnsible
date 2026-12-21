@@ -8,7 +8,11 @@ Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://clo
 
 Open **Instances** or **Hosts**, select a resource and expand **Monitoring and configuration**.
 Runtime updates every five seconds. Performance refreshes each minute.
-Choose an interval from one hour to one year. Missing samples do not count as zero.
+Choose **Average** or **Maximum** for periods from one hour to one year.
+CPU, memory and I/O pressure show the percentage of time tasks stalled.
+Hosts also report load, root disk usage, swap and ZFS ARC. Containers report
+root disk usage. For VMs, use **Host memory used** for host allocations and
+**Guest filesystems** for current in-guest usage. Missing samples do not count as zero.
 Use **Refresh** in the panel to retry a failed read.
 
 | Area | Available here | Remaining native workflows include |

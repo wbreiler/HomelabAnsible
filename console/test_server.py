@@ -87,7 +87,13 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
             {"Line": 1, "Event": "104 rule"}, {"Line": 2, "Event": "[sensitive line hidden]"}]
     api.return_value = [dict(time=1, cpu=0.5, token="secret")]
     assert client.get("/inspect/host/src/history?period=day", **opts).json == [dict(time=1, cpu=0.5)]
-    api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day")
+    api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day&cf=AVERAGE")
+    api.return_value = [dict(time=2, pressurecpusome=3, maxdisk=4096, token="secret")]
+    assert client.get("/inspect/guest/104/history?cf=MAX", **opts).json == [dict(time=2, pressurecpusome=3, maxdisk=4096)]
+    api.assert_called_with(server.cfg, "/nodes/src/qemu/104/rrddata?timeframe=hour&cf=MAX")
+    api.reset_mock()
+    assert client.get("/inspect/guest/104/history?cf=MAX%26other", **opts).status_code == 400
+    api.assert_not_called()
     api.return_value = [dict(guest=104, id="104-0"), dict(guest=105, id="105-0")]
     assert client.get("/inspect/guest/104/replication", **opts).json == [dict(id="104-0")]
     assert client.get("/inspect/guest/104/tasks?page=-1", **opts).status_code == 400

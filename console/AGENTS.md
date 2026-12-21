@@ -29,6 +29,8 @@ Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
 and available capacity before submitting. Never create a snapshot for testing.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
 Use the settings allowlist for snapshot comparisons and omit raw disk paths.
+Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
+samples are percentages. Leave missing samples and zero capacities blank.
 Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
 from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion
