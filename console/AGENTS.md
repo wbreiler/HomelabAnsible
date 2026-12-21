@@ -6,6 +6,8 @@ one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 For interactive consoles require exact Origin, Pocket ID owner, running state,
 MANAGED_GUESTS, live identity and VM.Console. Use the guest VNC proxy only.
+Keep disruptive controls separate from routine actions. Preserve their
+individual reviews. Log line highlights must never decide task status.
 Share action eligibility between the instance menu and guest panel. Bind
 review shortcuts to a unique ID, type, name and host. Only preselect the
 action. Never submit from navigation, skip access acknowledgment or carry

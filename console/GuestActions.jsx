@@ -19,6 +19,13 @@ const labels = {
   stop: "Force stop", "delete-snapshot": "Delete snapshot",
 };
 
+function ActionRow({ title, children, caution = false }) {
+  return <div role="group" aria-label={title} className={"action-row" + (caution ? " caution" : "")}>
+    <strong>{title}</strong>
+    <div>{children}</div>
+  </div>;
+}
+
 const taskKey = item => ["nash-task", item.ID, item.Type, item.Name].join("-");
 
 function canReview(item, inventory, managed, protectedIds) {
@@ -363,14 +370,18 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
           {item.Migration && <StatusIndicator type="info">{item.Migration}.</StatusIndicator>}
           {item.Snapshots === "Unavailable" &&
             <StatusIndicator type="info">Local snapshots are unavailable. Use Back up now for a PBS restore point.</StatusIndicator>}
-          <SpaceBetween direction="horizontal" size="xs">
-            {actions.map(a => (
-              <Button key={a} disabled={gated || !!task || disabled(a)}
-                onClick={() => begin(a)}>
-                {labels[a]}
-              </Button>
-            ))}
-          </SpaceBetween>
+          {[
+            ["Power", [...power, ...vmActions.filter(a => a !== "reset")]],
+            ["Placement", ["migrate"]],
+            ["Protection", ["snapshot", "backup"]],
+            ["Disruptive actions", ["stop", "reset", "delete-snapshot"], true],
+          ].map(([title, keys, caution]) => {
+            const available = keys.filter(a => actions.includes(a));
+            return available.length > 0 && <ActionRow key={title} title={title} caution={caution}>
+              {available.map(a => <Button key={a} variant="inline-link" disabled={gated || !!task || disabled(a)}
+                onClick={() => begin(a)}>{labels[a]}</Button>)}
+            </ActionRow>;
+          })}
         </SpaceBetween>
       )}
       {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
@@ -708,11 +719,15 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   }
   return (
     <SpaceBetween size="s">
-      <SpaceBetween direction="horizontal" size="xs">
-        {Object.entries(modes).map(([id, label]) =>
-          <Button key={id} disabled={busy} variant={mode === id ? "primary" : "normal"}
-            onClick={() => reset(id)}>{label}</Button>)}
-      </SpaceBetween>
+      {[
+        ["Configuration", ["hardware", "tags", "disk"]],
+        ["Startup and HA", ["order", "boot", "ha"]],
+        ["Copies", ["clone", "restore"]],
+      ].map(([title, keys]) => <ActionRow key={title} title={title}>
+        {keys.filter(id => modes[id]).map(id =>
+          <Button key={id} disabled={busy} variant={mode === id ? "primary" : "inline-link"}
+            onClick={() => reset(id)}>{modes[id]}</Button>)}
+      </ActionRow>)}
       {!mode && <Components item={item} volumes={inventory.volumes} modes={modes} edit={reset} />}
       {!mode && <RecoveryHistory {...history} remove={remove} restore={b => {
         reset("restore"); setPoint(encodeURIComponent(b.Volume));

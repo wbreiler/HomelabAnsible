@@ -6,8 +6,8 @@ export function instanceColumns(width, grouped) {
     ...(space >= 320 ? ["State"] : []),
     ...(space >= 540 ? ["Host"] : []),
     ...(space >= 650 ? ["CPU"] : []),
-    ...(space >= 810 ? ["Memory used"] : []),
+    ...(space >= 850 ? ["Memory used"] : []),
     ...(space >= 950 ? ["Tags"] : []),
-    ...(space >= 1100 ? ["vCPUs", "Root disk"] : []),
+    ...(space >= 1200 ? ["vCPUs", "Root disk"] : []),
   ];
 }

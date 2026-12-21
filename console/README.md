@@ -561,6 +561,11 @@ completion times or account for failed tasks. Refresh after a migration.
 
 ## Find instances
 
+In the overview, select **+ more** to filter by another tag on the guest.
+The guest dialog groups controls by purpose. Force stop, hard reset and
+snapshot deletion appear under **Disruptive actions** when available.
+Each action still opens its own review.
+
 The overview adapts to the available space. The guest name, type, VMID,
 host and state stay visible. Choose **Show all columns** for timestamps,
 boot policy and other fields, or to sort by a field outside the overview.
@@ -805,6 +810,10 @@ to follow the tail. Clear the filter to see all recent lines.
 The viewer reports the Proxmox task exit result separately from the end
 of the log. A successful task does not establish guest health or placement.
 **Pause** stops fetching output. It does not suspend the task.
+
+The output viewer highlights warning, error and OK prefixes. Use the
+separate Proxmox exit result to determine whether the task succeeded.
+Download controls are below the output.
 
 **Download all lines** saves a completed task as numbered UTF-8 text.
 **Download snapshot** saves through the last line the viewer had received

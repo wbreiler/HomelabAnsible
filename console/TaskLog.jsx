@@ -80,7 +80,10 @@ function LogHistory({ taskRef, page, pages, turn, query }) {
 function LogLines({ lines, query, empty }) {
   const matches = query ? lines.filter(l => l.text.toLowerCase().includes(query.toLowerCase())) : lines;
   if (!matches.length) return query ? "No matching lines in this view." : empty;
-  return matches.map(line => <div key={line.n}><span>{line.n}</span><code>{line.text}</code></div>);
+  return matches.map(line => {
+    const level = /^(?:TASK )?(ERROR|WARN(?:ING|INGS)?|OK)\b/i.exec(line.text.trimStart())?.[1].toUpperCase();
+    return <div key={line.n} data-level={level}><span>{line.n}</span><code>{line.text}</code></div>;
+  });
 }
 
 export default function TaskLog({ task, rows, onTransfer, backups }) {
@@ -179,10 +182,6 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
       {error ? error + " Retrying in 5 seconds." : done ? "End of log" : paused ? "Paused" : "Live · every 2 seconds"}
       {" · "}{page ? "Browsing earlier output" : lines.length === 2000 ? "Last 2,000 lines" : lines.length + " lines"}
     </StatusIndicator>
-    <SpaceBetween direction="horizontal" size="s" alignItems="center">
-      <DownloadLog taskRef={task.ref} count={cursor.current} done={done} />
-      <span>Includes all lines received so far, regardless of search. Logs can contain private details.</span>
-    </SpaceBetween>
     <TextFilter filteringText={query} filteringAriaLabel="Filter task output"
       filteringPlaceholder={page ? "Filter this page" : "Filter recent output"} onChange={e => filter(e.detail.filteringText)} />
     {page ? <LogHistory taskRef={task.ref} page={page} pages={pages} turn={turn} query={query} /> :
@@ -190,5 +189,9 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 10; }}>
         <LogLines lines={lines} query={query} empty={done ? "No output recorded." : "Waiting for task output…"} />
       </div>}
+    <SpaceBetween direction="horizontal" size="s" alignItems="center">
+      <DownloadLog taskRef={task.ref} count={cursor.current} done={done} />
+      <span>Includes all received lines, even when filtered. Check for private details before sharing.</span>
+    </SpaceBetween>
   </SpaceBetween>;
 }

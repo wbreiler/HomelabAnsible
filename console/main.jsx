@@ -33,6 +33,7 @@ import {
   Table,
   TextFilter,
   Pagination,
+  Popover,
   StatusIndicator,
   Alert,
   Spinner,
@@ -48,7 +49,15 @@ import {
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
 import { consoleTarget, haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { applyTheme } from "@cloudscape-design/components/theming";
 import "./style.css";
+
+applyTheme({ theme: { tokens: {
+  fontSizeBodyM: "16px", lineHeightBodyM: "24px",
+  fontSizeBodyS: "14px", lineHeightBodyS: "20px",
+  fontSizeFormLabel: "16px", lineHeightFormLabel: "24px",
+  colorTextBodySecondary: { light: "#354963", dark: "#d1dce8" },
+} } });
 
 const notes = {
   instances: "Select a VM or LXC for details.",
@@ -447,6 +456,22 @@ function BackupSelection({ jobs, item, all, byGuest, managedIds }) {
   </SpaceBetween>;
 }
 
+function GuestTags({ guest, params, overview, reset }) {
+  const tags = instanceTags(guest);
+  function link(tag) {
+    const next = new URLSearchParams(params);
+    next.set("Tag", tag);
+    return <Link key={tag} href={"#instances?" + next} onFollow={reset}>{tag}</Link>;
+  }
+  return <SpaceBetween direction="horizontal" size="xs">
+    {(overview ? tags.slice(0, 1) : tags).map(link)}
+    {overview && tags.length > 1 && <Popover header={"Tags on " + guest.Name} dismissAriaLabel="Close tags"
+      renderWithPortal content={<SpaceBetween size="xs">{tags.slice(1).map(link)}</SpaceBetween>}>
+      +{tags.length - 1} more
+    </Popover>}
+  </SpaceBetween>;
+}
+
 function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
@@ -596,6 +621,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
         columnDefinitions={shown.map((key, i) => ({
           id: key,
           header: overview && key === "Memory used" ? "RAM used / total" : key,
+          minWidth: overview && key === "Name" && width >= 810 ? 240 : undefined,
           sortingField: key,
           cell: (x) =>
             x.members && group ? (i === 0 ? <strong>{x.Name} ({x.members.length})</strong> : null) :
@@ -616,11 +642,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                 {x[key] || "Unknown"}
               </Link>
             ) : id === "instances" && key === "Tags" && x.Tags ? (
-              <SpaceBetween direction="horizontal" size="xs">{instanceTags(x).map(tag => {
-                const next = new URLSearchParams(params);
-                next.set("Tag", tag);
-                return <Link key={tag} href={"#instances?" + next} onFollow={() => setPage(1)}>{tag}</Link>;
-              })}</SpaceBetween>
+              <GuestTags guest={x} params={params} overview={overview} reset={() => setPage(1)} />
             ) : id === "replication" && key === "Result" ? (
               <StatusIndicator type={({ "Last sync succeeded": "success", Disabled: "stopped", Running: "in-progress", Failed: "error" })[x.Result] || "warning"}>{x.Result}</StatusIndicator>
             ) : id === "ha" && key === "Result" ? (
@@ -685,7 +707,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
       {detail != null && (
         <Modal
           visible
-          size={instances ? "x-large" : "large"}
+          size={instances || taskPage ? "x-large" : "large"}
           header={item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable")}
           onDismiss={() => go(archive ? "activity/archive" + archive : checks || id + scope)}
           closeAriaLabel="Close details"
