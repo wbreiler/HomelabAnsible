@@ -684,6 +684,26 @@ export function guestOptions(rows) {
   }).sort((a, b) => a.Option.localeCompare(b.Option));
 }
 
+export function migrationTotals(routes) {
+  if (!routes.length || routes.some(r => r.result !== "Passed" || !r.capacity?.length)) return null;
+  const totals = new Map();
+  for (const { target, capacity, guest } of routes) {
+    if (guest.State === "running" && !capacity.some(c => !c.devices && c.resource === "RAM")) return null;
+    for (const c of capacity) {
+      if (c.shared) continue;
+      if (!Number.isFinite(c.required) || c.required < 0 || !Number.isFinite(c.free) || c.free < 0) return null;
+      const key = JSON.stringify([target, !!c.devices, c.resource]);
+      const row = totals.get(key) || { target, resource: c.devices ? "Storage · " + c.resource : "RAM",
+        required: 0, free: c.free, guests: [] };
+      row.required += c.required;
+      row.free = Math.min(row.free, c.free);
+      row.guests.push(guest.ID);
+      totals.set(key, row);
+    }
+  }
+  return [...totals.values()].sort((a, b) => a.target.localeCompare(b.target) || a.resource.localeCompare(b.resource));
+}
+
 export function clusterMembers({ status, members }) {
   const nodes = status?.filter(r => r.type === "node") || [];
   const same = (a, b) => a.name === b.name && a.nodeid != null && String(a.nodeid) === String(b.nodeid);

@@ -550,3 +550,15 @@ const diskMove = migrationChunk({}, transferLines("create full clone of drive ef
 assert.equal(diskMove.phase, "Updating disk configuration");
 assert.deepEqual(diskMove.disks, {});
 assert.equal(migrationChunk(diskMove, transferLines("transferred 2.0 MiB of 4.0 MiB (50.00%)")).disks.efidisk0.percent, 50);
+
+import { migrationTotals } from "./data.js";
+const routeSample = (ID, target, free) => ({ guest: { ID, State: "running" }, result: "Passed", target,
+  capacity: [{ resource: "RAM", required: 3, free }, { resource: "RAM", devices: ["rootfs"], required: 5, free: 30 },
+    { resource: "shared", devices: ["mp1"], shared: true, required: null }] });
+const moves = [routeSample(1, "a", 10), routeSample(2, "a", 5), routeSample(3, "b", 12)];
+assert.deepEqual(migrationTotals(moves).map(r => [r.target, r.resource, r.required, r.free]), [
+  ["a", "RAM", 6, 5], ["a", "Storage · RAM", 10, 30], ["b", "RAM", 3, 12], ["b", "Storage · RAM", 5, 30],
+]);
+assert.equal(migrationTotals([...moves, { result: "Blocked" }]), null);
+assert.equal(migrationTotals([routeSample(4, "a", null)]), null);
+assert.equal(migrationTotals([{ ...moves[0], capacity: [] }]), null);

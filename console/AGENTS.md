@@ -201,6 +201,9 @@ Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
 Use the same live capacity reads for migration checks and individual reviews.
 Keep free-space samples outside the approval plan. Recheck every limit during
 confirmation. Never count shared volumes toward local disk requirements.
+Keep selected routes visible in the counts after filtering. Require all
+selected routes to pass before summing capacity. Use minimum free space
+per destination and resource. Never submit a batch from the check page.
 Keep migration checks read-only. Use the same live review for each managed
 guest and known peer without issuing approval tokens or queuing tasks.
 Treat stale inventory and unavailable checks separately from refusals.

@@ -477,6 +477,13 @@ storage name or device ID.
 
 Open **Compute → Migration checks** or start from a host to check migration
 readiness. Choose a source host or all hosts and click **Check routes**.
+Select routes to check only those guests. The header checkbox selects
+visible eligible routes. Filtering keeps earlier selections. **Clear selection**
+returns to all eligible routes. Each check replaces previous results.
+After every selected route passes, the table sums RAM and local storage
+by destination. It uses the lowest free reading for each resource and does
+not credit outgoing guests. A shortfall can appear even when each guest
+fits individually. Select only one destination per guest.
 The table covers each non-template instance and peer, including excluded
 guests. Filter by name, mode or reason. Expand a passing result to see
 the impact. Running containers restart and lose their connections.

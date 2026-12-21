@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
-import { gib, guestKinds } from "./data";
+import { gib, guestKinds, migrationTotals } from "./data";
 
 export function DestinationCapacity({ rows }) {
   if (!rows?.length) return null;
@@ -17,9 +17,39 @@ export function DestinationCapacity({ rows }) {
   </SpaceBetween>;
 }
 
+function SelectedMoves({ routes, hidden, clear, running }) {
+  const totals = migrationTotals(routes);
+  const conflict = new Set(routes.map(r => r.guest.ID)).size !== routes.length;
+  const short = totals?.some(r => r.required > r.free);
+  return <SpaceBetween size="s">
+    <Header variant="h3" actions={<Button disabled={running} onClick={clear}>Clear selection</Button>}>
+      Selected routes ({routes.length})
+    </Header>
+    <div>{routes.filter(r => r.guest.Type === "LXC" && r.guest.State === "running").length} running containers would restart · {" "}
+      {routes.filter(r => r.guest.Access).length} access services · {hidden} hidden by filter</div>
+    {conflict ? <Alert type="warning">Select only one destination per guest.</Alert> :
+      !totals ? <Alert>Combined capacity requires a passing check for every selected route.</Alert> :
+      <>
+        {short && <Alert type="warning">The selected guests exceed available capacity together. Review the shortfall before moving guests.</Alert>}
+        {totals.length ? <Table variant="embedded" wrapLines items={totals} columnDefinitions={[
+          { id: "target", header: "Destination", cell: r => r.target },
+          { id: "resource", header: "Resource", cell: r => r.resource },
+          { id: "guests", header: "Guest IDs", cell: r => r.guests.join(", ") },
+          { id: "required", header: "Combined requirement", cell: r => gib(r.required) },
+          { id: "free", header: "Lowest free", cell: r => gib(r.free) },
+          { id: "balance", header: "After moves", cell: r => r.required > r.free ?
+            <StatusIndicator type="error">{gib(r.required - r.free)} short</StatusIndicator> :
+            gib(r.free - r.required) + " remaining" },
+        ]} /> : "No running memory or local disk allocation in these checks."}
+        <div>Estimates use the lowest free reading for each destination resource. Shared disks and space freed by outgoing guests are excluded. Nothing is reserved.</div>
+      </>}
+  </SpaceBetween>;
+}
+
 export default function MigrationChecks({ pairs, hosts, source }) {
   const [results, setResults] = useState({});
   const [running, setRunning] = useState(false);
+  const [selection, select] = useState([]);
   const [filter, setFilter] = useState("");
   const current = useRef(null);
   useEffect(() => () => current.current?.abort(), []);
@@ -27,10 +57,15 @@ export default function MigrationChecks({ pairs, hosts, source }) {
   const scope = options.find(o => o.value === (source || ""));
   const rows = pairs.filter(p => !source || p.guest.Host === source).map(({ guest, target, eligible }) => {
     const key = guest.ID + "/" + target;
-    return { guest, target, key, eligible, result: eligible ? (running ? "Checking" : "Unchecked") : "Excluded", ...results[key] };
+    const checking = running && (!selection.length || selection.includes(key));
+    return { guest, target, key, eligible, result: !eligible ? "Excluded" : checking ? "Checking" : "Unchecked", ...results[key] };
   });
   const eligible = rows.filter(r => r.eligible);
-  const count = result => rows.filter(r => r.result === result).length;
+  const visible = rows.filter(r => [r.guest.Name, r.guest.ID, r.guest.Type, r.guest.Host, r.target, r.mode, r.result,
+        r.guest.Access, ...(r.notes || []), ...(r.capacity || []).flatMap(c => [c.resource, ...(c.devices || [])])].join(" ").toLowerCase().includes(filter.toLowerCase()));
+  const selected = eligible.filter(r => selection.includes(r.key));
+  const planned = selected.length ? selected : eligible;
+  const count = result => planned.filter(r => r.result === result).length;
 
   async function check() {
     const controller = new AbortController();
@@ -38,7 +73,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
     const { signal } = controller;
     setResults({});
     setRunning(true);
-    const queue = [...eligible];
+    const queue = [...planned];
     async function worker() {
       while (queue.length && !signal.aborted) {
         const { guest, target, key } = queue.shift();
@@ -67,17 +102,25 @@ export default function MigrationChecks({ pairs, hosts, source }) {
       <Select ariaLabel="Source host" selectedOption={scope || null} placeholder="Choose a source host" options={options}
         onChange={e => { location.hash = "migrations/" + e.detail.selectedOption.value; }} />
       {running ? <Button onClick={() => { current.current.abort(); setRunning(false); }}>Stop checking</Button> :
-        <Button variant="primary" onClick={check} disabled={!eligible.length}>Check {eligible.length} route{eligible.length === 1 ? "" : "s"}</Button>}
+        <Button variant="primary" onClick={check} disabled={!eligible.length}>Check {planned.length} {selected.length ? "selected " : ""}route{planned.length === 1 ? "" : "s"}</Button>}
     </SpaceBetween>
     <Alert type="info">Read-only checks use live Proxmox data. Running containers restart during a move.
       Access services can disconnect you. Each move requires a new individual review and confirmation.</Alert>
-    <div role="status">{Object.keys(results).length} of {eligible.length} checked · {count("Passed")} passed · {count("Blocked")} blocked · {count("Unavailable")} unavailable · {count("Excluded")} excluded</div>
-    <Table wrapLines trackBy="key" header={<Header variant="h2">Migration readiness</Header>}
+    <div role="status">{planned.filter(r => results[r.key]).length} of {planned.length} {selected.length ? "selected " : ""}checked · {count("Passed")} passed · {count("Blocked")} blocked · {count("Unavailable")} unavailable · {rows.length - eligible.length} excluded from management</div>
+    {!!selected.length && <SelectedMoves routes={selected} running={running} clear={() => select([])}
+      hidden={selected.filter(r => !visible.includes(r)).length} />}
+    <Table wrapLines trackBy="key" selectionType="multi" selectedItems={selected}
+      isItemDisabled={r => !r.eligible || running}
+      ariaLabels={{ selectionGroupLabel: "Migration routes", allItemsSelectionLabel: () => "Select visible routes",
+        itemSelectionLabel: (_, r) => "Select " + r.guest.Name + " to " + r.target }}
+      onSelectionChange={({ detail }) => select([...new Set([
+        ...selected.filter(r => !visible.includes(r)), ...detail.selectedItems,
+      ].map(r => r.key))])}
+      header={<Header variant="h2">Migration readiness</Header>}
       filter={<TextFilter filteringAriaLabel="Filter migration checks" filteringText={filter}
-        filteringPlaceholder="Find a guest, host, result or reason" onChange={e => setFilter(e.detail.filteringText)} />}
+        filteringPlaceholder="Find a guest, host, disk, result or reason" onChange={e => setFilter(e.detail.filteringText)} />}
       empty={rows.length ? "No matching routes" : "No destinations found. Refresh host inventory."}
-      items={rows.filter(r => [r.guest.Name, r.guest.ID, r.guest.Type, r.guest.Host, r.target, r.mode, r.result,
-        r.guest.Access, ...(r.notes || []), ...(r.capacity || []).flatMap(c => [c.resource, ...(c.devices || [])])].join(" ").toLowerCase().includes(filter.toLowerCase()))}
+      items={visible}
       columnDefinitions={[
         { id: "guest", header: "Instance", cell: ({ guest }) => <><Link href={"#instances/" + guest.ID}>{guest.Name}</Link>
           <div>{guest.Type} {guest.ID} · {guest.State}</div>
