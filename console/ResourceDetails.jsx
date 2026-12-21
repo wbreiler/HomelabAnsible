@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
+import FirewallLog from "./FirewallLog";
 import TaskLog from "./TaskLog";
 import { snapshotTree, date, gib, performanceValue } from "./data";
 
@@ -155,6 +156,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
   const [open, expand] = useState(initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
+  const firewall = view.value === "firewall-log";
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const [setName, chooseSet] = useState("");
@@ -166,7 +168,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
-    if (!open) return;
+    if (!open || firewall) return;
     const controller = new AbortController();
     let timer;
     async function load() {
@@ -188,7 +190,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
     update(null);
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [open, url, version]);
+  }, [open, url, version, firewall]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
@@ -200,11 +202,11 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
           onChange={e => summarize(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Metric" options={choices} selectedOption={metric}
           onChange={e => plot(e.detail.selectedOption)} />}
-        <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
+        {!firewall && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
-      {result?.url !== url ? <Spinner /> : result.error ?
+      {firewall ? (open && <FirewallLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
@@ -213,7 +215,6 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
-      {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}
       {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
       {guest && view.value === "network" && "Guest configuration and pending changes. VM ipconfig entries are cloud-init settings. Use Live addresses for guest-reported values."}
       {view.value === "hardware" && (item.Type === "VM" ?

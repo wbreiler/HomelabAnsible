@@ -156,9 +156,26 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.return_value = [dict(n=1, t="104 rule"), dict(n=2, t="104 token=hidden"), dict(n=3, t="1040 unrelated")]
     assert client.get("/inspect/guest/104/firewall-log", **opts).status_code == 404
     with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
-            server.state["data"]["guests"][0], name="vm"):
+            server.state["data"]["guests"][0], name="vm"), patch.object(server, "live_guest") as identity:
+        url = "/inspect/guest/104/firewall-log?end="
+        api.return_value = (api.return_value, 3)
         assert client.get("/inspect/guest/104/firewall-log", **opts).json == [
             {"Line": 1, "Event": "104 rule"}, {"Line": 2, "Event": "[sensitive line hidden]"}]
+        api.side_effect = [([], 401), ([dict(n=i, t="104 event") for i in range(202, 402)], 401)]
+        page = client.get(url + "latest", **opts).json
+        assert page["start"] == 201 and page["end"] == 401 and page["rows"][0]["Line"] == 202
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/firewall/log?start=201&limit=200", with_total=True)
+        api.side_effect = None
+        api.return_value = ([dict(n=1, t="104 first")], 401)
+        assert client.get(url + "1", **opts).json["end"] == 1
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/firewall/log?start=0&limit=1", with_total=True)
+        api.return_value = ([dict(n=1, t="no content")], 1)
+        assert client.get(url + "latest", **opts).json == dict(rows=[], total=0, start=0, end=0)
+        assert client.get(url + "201", **opts).status_code == 409
+        for value in ("-1", "0", "1/2", "1000000000"):
+            assert client.get(url + value, **opts).status_code == 400
+        identity.side_effect = ValueError("guest moved")
+        assert client.get(url + "latest", **opts).status_code == 502
     api.return_value = [dict(time=1, cpu=0.5, token="secret")]
     assert client.get("/inspect/host/src/history?period=day", **opts).json == [dict(time=1, cpu=0.5)]
     api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day&cf=AVERAGE")

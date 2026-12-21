@@ -37,6 +37,9 @@ dump. Hide login fields, SSH keys and custom snippets. Classify raw LXC mounts
 and peripheral options on the server without forwarding their values.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
 and available capacity before submitting. Never create a snapshot for testing.
+Check live managed guest identity for each firewall log page. Use PVE's
+total to read the latest 200 events. Preserve the exact VMID prefix check
+and sensitive-line filter. Stop polling on pause, collapse or navigation.
 Resolve named IP sets and firewall groups against their own live scope.
 Keep comments and digests out of responses. Separate explicit flags from defaults.
 Keep reported addresses separate from configured values. Resolve bridge and

@@ -84,8 +84,14 @@ Replication and HA pages show policy. Check completed tasks before relying on re
 Select **Monitoring and configuration → Disks and mount points** for current
 and pending attachments. Host paths and disk identifiers are hidden.
 **Permissions** lists direct assignments and propagating parent rules.
-It does not calculate effective user access. The guest firewall log shows
-up to 200 current-host entries. Empty logs can mean logging is off.
+It does not calculate effective user access.
+
+Open **Firewall log** on a managed guest to follow the latest 200 entries
+from its current host. The log refreshes every five seconds, newest first.
+**Pause** holds the visible page. Search filters only that page.
+**Older** and **Newer** browse fixed line ranges. **Latest events** resumes
+live updates. Busy intervals and rotation can cause gaps. Empty logs can
+mean logging is off. Close the panel to stop polling.
 
 In **Instances → Monitoring and configuration → Firewall overview**, compare
 datacenter policy, guest settings and current or pending adapter flags.

@@ -596,6 +596,38 @@ def comparable(options):
     return values
 
 
+def firewall_page(row, base):
+    if not managed(cfg, row):
+        abort(404)
+    end = request.args.get("end", "latest")
+    if end != "latest" and not re.fullmatch(r"[1-9][0-9]{0,8}", end):
+        abort(400)
+    live_guest(cfg, dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"]))
+
+    def read(start, limit):
+        return api(cfg, f"{base}/firewall/log?start={start}&limit={limit}", with_total=True)
+
+    if end == "latest":
+        lines, total = read(0, 200)
+        start = max(0, total - 200)
+        if start:
+            lines, total = read(start, 200)
+    else:
+        start = max(0, int(end) - 200)
+        lines, total = read(start, int(end) - start)
+    # PVE inserts a synthetic row when the log is empty.
+    if len(lines) == 1 and lines[0]["t"] == "no content":
+        lines, total = [], 0
+    if (end != "latest" and int(end) > total) or start > total:
+        return jsonify(error="The log changed or rotated. Return to the latest events."), 409
+    prefix = str(row["vmid"]) + " "
+    events = [{"Line": line["n"], "Event": line["t"][:1024] if not private_line.search(line["t"])
+               else "[sensitive line hidden]"} for line in lines if line["t"].startswith(prefix)]
+    if "end" not in request.args:
+        return jsonify(events)
+    return jsonify(rows=events, start=start, end=start + len(lines), total=total)
+
+
 @app.get("/inspect/<kind>/<resource>/<view>")
 def inspect_resource(kind, resource, view):
     inventory = state.get("data", {})
@@ -734,11 +766,7 @@ def inspect_resource(kind, resource, view):
                              "Changed" if saved[k] != current[k] else "Unchanged"}
                             for k in sorted(saved.keys() | current.keys(), key=lambda k: (saved.get(k) == current.get(k), k))])
         if guest and view == "firewall-log":
-            if not managed(cfg, row):
-                abort(404)
-            lines = api(cfg, base + "/firewall/log?limit=200")
-            return jsonify([{"Line": line["n"], "Event": line["t"][:1024] if not private_line.search(line["t"])
-                             else "[sensitive line hidden]"} for line in lines if line["t"].startswith(resource + " ")])
+            return firewall_page(row, base)
         if view not in fields:
             abort(404)
         path, keys = fields[view]

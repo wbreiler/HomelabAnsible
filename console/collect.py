@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 
 
-def api(cfg, path, method="GET", data=None):
+def api(cfg, path, method="GET", data=None, *, with_total=False):
     for host in cfg["PVE_HOSTS"]:
         try:
             response = requests.request(
@@ -17,7 +17,8 @@ def api(cfg, path, method="GET", data=None):
                 headers={"Authorization": "PVEAPIToken=" + cfg["PVE_TOKEN"]},
                 verify=cfg["CA"], data=data, allow_redirects=False, timeout=(3, 25))
             response.raise_for_status()
-            return response.json()["data"]
+            payload = response.json()
+            return (payload["data"], int(payload["total"])) if with_total else payload["data"]
         except requests.RequestException:
             # Never retry a write that might have reached the first node.
             if method != "GET" or host == cfg["PVE_HOSTS"][-1]:
