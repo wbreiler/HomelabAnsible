@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -30,6 +30,20 @@ const source = {
   ]),
 };
 const rows = inventory(source);
+const vm = { ID: 4, Name: "machine", Host: "node" };
+const bootInventory = inventory({ ...source,
+  volumes: [
+    { vmid: 4, node: "node", device: "ide2", role: "CD-ROM", iso: "local:iso/install.iso" },
+    { vmid: 4, node: "node", device: "scsi0", storage: "pool", size: "64G" },
+  ],
+  networks: [{ vmid: 4, node: "node", interface: "net0", bridge: "vmbr0", tag: "40", link_down: "1" }],
+});
+assert.equal(bootSource(bootInventory, vm, "ide2"), "CD-ROM · local:iso/install.iso");
+assert.equal(bootSource(bootInventory, vm, "scsi0"), "Disk · pool · 64G");
+assert.equal(bootSource(bootInventory, vm, "net0"), "Network · vmbr0 · VLAN 40 · Disconnected");
+assert.equal(bootSource(bootInventory, { ...vm, Host: "other" }, "net0"), "Details unavailable");
+bootInventory.bridges.push(bootInventory.bridges[0]);
+assert.equal(bootSource(bootInventory, vm, "net0"), "Details unavailable");
 assert.deepEqual(
   Object.keys(rows).sort(),
   Object.keys(labels)

@@ -119,6 +119,8 @@ Check staged lifecycle overrides too. Preserve template ignores, retired guest
 filters, replacement triggers and prevent_destroy. Refuse a tag plan when
 the indexed resource has another instance. Keep module runtime_tags outside
 installer inputs and preserve all other private variable entries.
+Match boot sources by VMID, name, host and device. Display only unique
+matches from the sanitized inventory. Submit only device IDs.
 Allow reviewed VM boot_order permutations only. Require matching live,
 declared and planned prior order, attached devices and no pending boot or
 device changes. Preserve every device and reject changes outside boot_order.

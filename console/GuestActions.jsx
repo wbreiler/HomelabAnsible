@@ -6,7 +6,7 @@ import {
   Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { bootSource, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -442,6 +442,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
               columnDefinitions={[
                 { id: "position", header: "Priority", cell: device => value.indexOf(device) + 1 },
                 { id: "device", header: "Device", cell: device => device },
+                { id: "source", header: "Boot source", cell: device => bootSource(inventory, item, device) },
                 { id: "move", header: "Move", cell: device => <SpaceBetween direction="horizontal" size="xs">
                   {[-1, 1].map(step => {
                     const i = value.indexOf(device), j = i + step;

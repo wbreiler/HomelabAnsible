@@ -467,7 +467,8 @@ and tag before approving. The same Mac controller and approval steps below apply
 ### Hardware, startup and HA policy
 
 Choose **Edit boot order** on a managed VM with two or more explicit boot
-devices. Move devices up or down and queue a preview. The CLI equivalent is
+devices. Check the disk, mounted ISO or network details next to each device ID.
+Move devices up or down and queue a preview. The CLI equivalent is
 `console/nash edit VMID qemu HOST NAME boot_order scsi0,net0` with your exact
 device list in the desired order. The Mac controller checks eligibility during
 preview. It accepts a literal Terraform list or an installed PXE or ISO VM

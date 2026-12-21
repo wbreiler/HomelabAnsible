@@ -68,6 +68,19 @@ export function usesImage(drive, image) {
     (image.Host === "Shared" || image.Host === drive.Host);
 }
 
+export function bootSource(inventory, guest, device) {
+  const network = device.startsWith("net");
+  const matches = (network ? inventory.bridges : inventory.volumes).filter(row =>
+    row.ID === guest.ID && row.Guest === guest.Name && row.Host === guest.Host &&
+    (network ? row.Interface : row.Device) === device);
+  if (matches.length !== 1) return "Details unavailable";
+  const row = matches[0];
+  return (network
+    ? ["Network", row.Bridge, row.VLAN === "Untagged" ? row.VLAN : "VLAN " + row.VLAN, row.Link]
+    : [row.Role === "Attached" ? "Disk" : row.Role, row.ISO || row.Storage, row.Size]
+  ).filter(Boolean).join(" · ");
+}
+
 export function poolContents(pool, inventory) {
   const inPool = x => x.Storage === pool.Pool && (pool.Host === "Shared" || pool.Host === x.Host);
   return [
