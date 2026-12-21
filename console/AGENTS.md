@@ -293,6 +293,13 @@ members and cycles. Exclude free-form options, scripts and comments.
 Request every PCI class so bridge functions are visible. Scope IOMMU groups
 to one host, preserve group zero and never treat a missing group as zero.
 Keep PCI inventory read-only and independent of migration authorization.
+Recheck a unique PCI address on its inventory host before reading mediated
+device types. Require the displayed IDs to match and preserve zero counts.
+Use native check-node reads for PCI, USB and directory mappings. Compare
+the full visible ID set and configuration digest per host. Expose only
+mapping IDs, explicit flags and classified results. Never forward paths,
+digests, descriptions, serial numbers or raw messages. A missing report
+does not mean a missing mapping. Never grant Sys.Modify for USB inventory.
 For SMART, bind opaque selections to the host, current device path and
 hardware identity. Never accept a caller-provided device path. Resolve
 ZFS pool names from the live host list. Keep serial numbers, WWNs, by-id

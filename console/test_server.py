@@ -60,6 +60,34 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/host/src/pci", **opts).json == [{"id": "0000:11:00.1", "iommugroup": 0}]
     api.assert_called_once_with(server.cfg, "/nodes/src/hardware/pci?pci-class-blacklist=")
     api.reset_mock()
+    mdev = "/inspect/host/src/mdev?address="
+    for invalid in ("../bad", "mapping", "0000:11:00.8", "0000:11:00.1&address=0000:11:00.2"):
+        assert client.get(mdev + invalid, **opts).status_code == 400
+    api.assert_not_called()
+    pci = dict(id="0000:11:00.1", vendor="0x1234", serial="private")
+    api.side_effect = [[], [pci, pci], [pci], [dict(type="profile", available=0, description="private")]]
+    for _ in range(2):
+        assert client.get(mdev + pci["id"], **opts).status_code == 409
+    assert client.get(mdev + pci["id"], **opts).json == dict(device=dict(id=pci["id"], vendor=pci["vendor"]),
+                                                            types=[dict(type="profile", available=0)])
+    api.assert_called_with(server.cfg, "/nodes/src/hardware/pci/0000:11:00.1/mdev")
+    entry = dict(id="device", digest="private", map=["path=/private"], description="private")
+    for view, path, key in [("pci", "pci", "checks"), ("usb", "usb", "errors"), ("directories", "dir", "checks")]:
+        for issues, result in [([], "No issues reported"), (None, "Unknown"),
+                ([dict(severity="warning", message="No mapping for node src.")], "Not mapped"),
+                ([dict(severity="error", message="private")], "Error"),
+                ([dict(severity="warning", message="private")], "Warning")]:
+            api.side_effect = [[entry], [dict(entry, **{key: issues})]]
+            response = client.get("/cluster/" + view + "?checks=1", **opts).json
+            assert response == dict(mappings=[dict(id="device")], unavailable=[],
+                                    checks=[dict(id="device", host="src", result=result)])
+            api.assert_called_with(server.cfg, "/cluster/mapping/" + path + "?check-node=src")
+    with patch.dict(server.state["data"], nodes=[dict(node="src"), dict(node="other")]):
+        api.side_effect = [[entry], [dict(entry, checks=[])], [dict(entry, digest="changed")]]
+        report = client.get("/cluster/pci?checks=1", **opts).json
+        assert report["unavailable"] == ["other"] and len(report["checks"]) == 1
+    api.side_effect = None
+    api.reset_mock()
     runtime = "/inspect/guest/104/runtime"
     with patch.dict(server.state["data"]["guests"][0], name="demo"):
         api.return_value = dict(name="demo", vmid=104, status="running", cpu=0.05, mem=4, memhost=8, pid=123,

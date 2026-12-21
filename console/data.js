@@ -66,7 +66,7 @@ export const clusterPages = {
   schedules: "Upcoming jobs", quorum: "Cluster status", options: "Datacenter options", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
   macros: "Firewall macros", aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
-  pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions",
+  pci: "PCI mappings", usb: "USB mappings", directories: "Directory mappings", permissions: "Permissions",
   users: "Users", usergroups: "User groups", tokens: "API tokens", roles: "Roles", domains: "Realms",
   targets: "Notification targets", matchers: "Notification matchers",
 };

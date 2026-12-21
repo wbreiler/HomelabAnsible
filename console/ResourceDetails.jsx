@@ -4,7 +4,7 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
 import ActivityArchive from "./ActivityArchive";
 import EventLog from "./EventLog";
@@ -394,14 +394,77 @@ function UpcomingJobs({ report }) {
   </SpaceBetween>;
 }
 
+function MappingChecks({ report, hosts, pci }) {
+  const [query, filter] = useState("");
+  const { mappings, checks, unavailable } = report;
+  const flag = v => v === 1 || v === true ? "Yes" : v === 0 || v === false ? "No" : "—";
+  return <SpaceBetween size="s">
+    {!!unavailable.length && <Alert type="warning">Checks unavailable or configuration changed on {unavailable.join(", ")}. Refresh to retry.</Alert>}
+    <Table variant="embedded" wrapLines items={mappings.filter(m => m.id.toLowerCase().includes(query.toLowerCase()))}
+      empty={mappings.length ? "No matching IDs" : "No mappings visible to Nash Cloud."}
+      filter={<TextFilter filteringAriaLabel="Filter mappings" filteringPlaceholder="Find a mapping ID"
+        filteringText={query} onChange={e => filter(e.detail.filteringText)} />}
+      columnDefinitions={[
+        { id: "mapping", header: "Mapping ID", cell: r => r.id },
+        ...(pci ? [{ id: "mdev", header: "Mediated devices", cell: r => flag(r.mdev) },
+          { id: "live", header: "Live migration flag", cell: r => flag(r["live-migration-capable"]) }] : []),
+        ...hosts.map(({ Host }) => ({ id: "host-" + Host, header: Host, cell: r => {
+          const status = checks.find(c => c.host === Host && c.id === r.id)?.result || "Unavailable";
+          return <StatusIndicator type={({ "No issues reported": "success", Error: "error", "Not mapped": "info" })[status] || "warning"}>
+            {status}
+          </StatusIndicator>;
+        } })),
+      ]} />
+    Proxmox checks each host separately. These checks do not confirm device availability or authorize migration.
+    Paths and detailed host errors stay in Proxmox.
+  </SpaceBetween>;
+}
+
+function MediatedDevices({ device }) {
+  const [types, show] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read() {
+      try {
+        const response = await fetch("/inspect/host/" + encodeURIComponent(device.Host) +
+          "/mdev?address=" + encodeURIComponent(device.Address), { signal });
+        if (response.status === 401) return location.assign("/");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        const [current] = pciRows([[device.Host, [data.device]]]);
+        if (device.ID === "—" || current.Address !== device.Address || current.ID !== device.ID ||
+            current.Subsystem !== device.Subsystem || !Array.isArray(data.types)) throw Error();
+        if (!signal.aborted) show(data.types);
+      } catch {
+        if (!signal.aborted) show(false);
+      }
+    }
+    read();
+    return () => controller.abort();
+  }, [device]);
+  return <SpaceBetween size="xs">
+    <strong>Mediated device types · {device.Host} · {device.Address}</strong>
+    {types === null ? <Spinner /> : !types ? <Alert type="warning">Device changed or unavailable. Refresh the PCI inventory.</Alert> :
+      !types.length ? "No mediated device types reported." :
+      <Table variant="embedded" wrapLines items={types} columnDefinitions={[
+        { id: "type", header: "Profile", cell: r => r.type },
+        { id: "name", header: "Name", cell: r => r.name || "—" },
+        { id: "count", header: "Available instances", cell: r => r.available ?? "—" },
+      ]} />}
+  </SpaceBetween>;
+}
+
 function PciDevices({ rows }) {
   const [group, select] = useState(null);
+  const [device, inspect] = useState(null);
   const visible = group ? rows.filter(r => r.Host === group.Host && r.IOMMU === group.IOMMU) : rows;
   return <SpaceBetween size="s">
-    <div>{visible.length} PCI functions · Select an IOMMU group to inspect its members on that host.
+    <div>{visible.length} PCI functions · Select an address to see mediated device profiles or an IOMMU group to inspect its members on that host.
       Matching IDs across hosts do not establish passthrough or migration compatibility.</div>
-    {group && <Button onClick={() => select(null)}>Show all devices</Button>}
-    {!!visible.length && <Records key={group ? "group" : "all"} rows={visible} pageSize={12} onGroup={select} />}
+    {device && <MediatedDevices key={device.Host + "/" + device.Address} device={device} />}
+    {group && <Button onClick={() => { inspect(null); select(null); }}>Show all devices</Button>}
+    {!!visible.length && <Records key={group ? "group" : "all"} rows={visible} pageSize={12} onDevice={inspect} onGroup={r => { inspect(null); select(r); }} />}
     <Link href="#pci">PCI mappings</Link>
   </SpaceBetween>;
 }
@@ -580,7 +643,7 @@ function HostNetwork({ rows, host, nodes, adapters, errors }) {
   </SpaceBetween>;
 }
 
-function Records({ rows, onTask, onSet, pageSize, inspect, onGroup }) {
+function Records({ rows, onDevice, onTask, onSet, pageSize, inspect, onGroup }) {
   const [page, turn] = useState(1);
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
@@ -604,6 +667,8 @@ function Records({ rows, onTask, onSet, pageSize, inspect, onGroup }) {
         onClick={() => onTask(row)}>{row.Task}</Button> :
       inspect && (key === "name" || (key === "devpath" && row.ref)) ?
       <Button variant="inline-link" onClick={() => inspect(row.ref || row.name)}>{row[key]}</Button> :
+      onDevice && key === "Address" && row.ID !== "—" ?
+      <Button variant="inline-link" ariaLabel={"Profiles for " + row.Address + " on " + row.Host} onClick={() => onDevice(row)}>{row.Address}</Button> :
       onGroup && key === "IOMMU" && row.IOMMU != null ?
       <Button variant="inline-link" ariaLabel={"Group " + row.IOMMU + " on " + row.Host} onClick={() => onGroup(row)}>{row.IOMMU}</Button> :
       key === "poolid" && row.poolid ?
@@ -749,6 +814,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const devices = !cluster && ["drives", "zfs"].includes(view.value);
   const [setName, chooseSet] = useState("");
   const sets = (cluster || view.value) === "ipsets";
+  const mappings = ["pci", "usb", "directories"].includes(cluster);
   const notifications = ["targets", "matchers"].includes(cluster);
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
@@ -756,7 +822,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
     "/" + view.value + (guest && ["processors", "disks", "network", "interfaces", "snapshots"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
-  const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
+  const url = mappings ? endpoint + "?checks=1" : devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
     if (!open || selfUpdating || ((io || quorum || runtime) && paused)) return;
     const controller = new AbortController();
@@ -852,6 +918,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         io ? <DeviceIO rows={result.rows} /> :
         cluster === "stores" ? <StoreReports stores={result.rows} nodes={nodes} pools={pools} /> :
         notifications ? <NotificationRoutes report={result.rows} byTarget={cluster === "targets"} /> :
+        mappings ? <MappingChecks report={result.rows} hosts={nodes} pci={cluster === "pci"} /> :
         cluster === "roles" ? <Roles roles={result.rows} /> :
         ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :

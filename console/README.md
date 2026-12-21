@@ -130,13 +130,32 @@ votes and links. Missing reports remain separate from offline nodes.
 HA scheduling, VMID and general settings. A dash means the API omitted
 the option. Use **Migration checks** to review a specific move.
 
-## Host packages and repositories
+## Resource mappings and PCI devices
+
+Under **Datacenter**, choose **PCI mappings**, **USB mappings** or
+**Directory mappings**. Filter by mapping ID to see the Proxmox check
+for each inventory host. **Not mapped** means Proxmox explicitly reported
+no assignment on that host. **Unknown** means no recognized check result.
+If a host could not be read or its mapping configuration changed during
+the checks, refresh to retry. Only mappings visible to the service identity
+are listed. Check detailed errors and paths in Proxmox.
+
+USB mappings do not list physical USB devices. The native USB inventory
+requires cluster-wide Sys.Modify. Do not grant that permission for this view.
 
 Open **Hosts → Monitoring and configuration → PCI devices** to search by
 address, class, model or vendor and device IDs. Compare hosts to see both
-inventories. Select a group number to show its members on that host, including
+inventories. Select an address to check the mediated device types
+and available instance counts for that function on that host. The panel
+rechecks the PCI address, vendor, device and subsystem IDs. An empty list
+means no profiles were reported. A zero count means Proxmox reported the
+profile with no available instances. This view never reserves a profile.
+
+Select a group number to show its members on that host, including
 bridges. Refresh reads hardware again. A matching device ID does not prove
 the device is available to a guest or that a migration is safe.
+
+## Host packages and repositories
 
 Open **Hosts → Monitoring and configuration → Runtime** and enable **Compare
 hosts** to see live CPU topology, load, memory, root disk, kernel and boot

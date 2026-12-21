@@ -525,6 +525,7 @@ CLUSTER_VIEWS = {
     "ipsets": ("cluster/firewall/ipset", "name"),
     "pci": ("cluster/mapping/pci", "id mdev live-migration-capable"),
     "usb": ("cluster/mapping/usb", "id"),
+    "directories": ("cluster/mapping/dir", "id"),
     "zones": ("cluster/sdn/zones", "zone type bridge mtu nodes ipam"),
     "vnets": ("cluster/sdn/vnets", "vnet zone tag vlanaware isolate-ports"),
     "roles": ("access/roles", "roleid privs special"),
@@ -692,6 +693,40 @@ def notification_routes():
     return jsonify(fields=fields, targets=targets, matchers=matchers)
 
 
+def mapping_checks(path, fields, entries):
+    by_id = {e["id"]: e for e in entries}
+    if len(by_id) != len(entries):
+        raise ValueError("Duplicate mapping")
+    hosts = [n["node"] for n in (state.get("data") or {}).get("nodes", [])]
+    if not hosts or len(set(hosts)) != len(hosts) or any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", h) for h in hosts):
+        raise ValueError("Invalid host inventory")
+    rows, unavailable = [], []
+    for host in hosts:
+        try:
+            data = api(cfg, "/" + path + "?" + urlencode({"check-node": host}))
+            checked = {e["id"]: e for e in data}
+            if len(checked) != len(data) or checked.keys() != by_id.keys() or any(
+                    not e.get("digest") or checked[key].get("digest") != e["digest"] for key, e in by_id.items()):
+                raise ValueError("Mapping inventory changed")
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+            unavailable.append(host)
+            continue
+        for key, entry in checked.items():
+            issues = entry.get("errors" if path.endswith("/usb") else "checks")
+            result = "Unknown"
+            if isinstance(issues, list) and all(isinstance(v, dict) and v.get("severity") in ("error", "warning") for v in issues):
+                if not issues:
+                    result = "No issues reported"
+                elif any(v["severity"] == "error" for v in issues):
+                    result = "Error"
+                elif len(issues) == 1 and issues[0].get("message") == f"No mapping for node {host}.":
+                    result = "Not mapped"
+                else:
+                    result = "Warning"
+            rows.append(dict(host=host, id=key, result=result))
+    return jsonify(mappings=[pick(e, fields) for e in entries], checks=rows, unavailable=unavailable)
+
+
 @app.get("/cluster/<view>")
 def cluster_view(view):
     try:
@@ -727,6 +762,8 @@ def cluster_view(view):
             abort(404)
         path, fields = CLUSTER_VIEWS[view]
         data = api(cfg, "/" + path)
+        if view in ("pci", "usb", "directories") and request.args.get("checks") == "1":
+            return mapping_checks(path, fields, data)
         return jsonify([pick(row, fields) for row in (data if isinstance(data, list) else [data])])
     except (requests.RequestException, TypeError, ValueError, KeyError):
         return jsonify(error="Cluster data unavailable."), 502
@@ -1278,6 +1315,17 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if kind == "host" and view == "mdev":
+            address = request.args.get("address", "")
+            if (set(request.args) != {"address"} or len(request.args.getlist("address")) != 1 or
+                    not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", address)):
+                abort(400)
+            devices = [r for r in api(cfg, base + "/" + fields["pci"][0]) if r["id"] == address]
+            if len(devices) != 1:
+                abort(409)
+            types = api(cfg, base + "/hardware/pci/" + address + "/mdev")
+            return jsonify(device=pick(devices[0], "id vendor device subsystem_vendor subsystem_device"),
+                           types=[pick(t, "type name available") for t in types])
         if guest and view == "retention":
             if set(request.args) != {"job"} or len(request.args.getlist("job")) != 1:
                 abort(400)
