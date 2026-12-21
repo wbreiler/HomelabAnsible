@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -20,7 +20,7 @@ const source = {
   ansible: [],
   images: [],
   backups: [
-    { vmid: 1, ctime: 100 },
+    { vmid: 1, format: "pbs-ct", ctime: 100 },
     { vmid: 3, ctime: 200, verification: "ok", protected: true },
   ],
   storage: ["a", "b"].flatMap((node) => [
@@ -94,3 +94,14 @@ assert.equal(performanceValue({ mem: 0, maxmem: 512 }, "memory"), 0);
 assert.equal(performanceValue({ swapused: 0, swaptotal: 0 }, "swap"), null);
 assert.equal(performanceValue({ disk: 1, maxdisk: 4 }, "diskUsage"), 25);
 assert.equal(performanceValue({ loadavg: 3.5 }, "loadavg"), 3.5);
+
+const archive = inventory({ ...source, backups: [
+  { vmid: 1, format: "pbs-vm", ctime: 10 },
+  { vmid: 4, format: "pbs-vm", ctime: 20 },
+  { vmid: 4, format: "pbs-ct", ctime: 30 },
+  { vmid: 1, format: "pbs-ct", ctime: 40 },
+] });
+assert.deepEqual(archive.backups.map(b => b.Guest), ["sample", "Guest 4", "machine", "Guest 1"]);
+for (const guest of archive.instances) {
+  assert.deepEqual(archive.backups.filter(b => matchesBackup(guest, b)).map(b => b.Guest), [guest.Name]);
+}

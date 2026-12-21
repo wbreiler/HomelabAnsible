@@ -247,6 +247,19 @@ does not change the guest.
    After an uncertain apply, inspect HCP and Proxmox before retrying. The
    job retains `original.tf.bak` and the approved declaration stays in place.
 
+### Recovery history
+
+Open **Instances → Recovery history** for local snapshots and paginated
+Mnemosyne backups. Select a snapshot name to compare settings. **Review
+deletion** preselects that snapshot and still requires review and typed
+confirmation. **Select for restore** opens the isolated restore form.
+
+Backups match by guest ID and type. Names reflect current inventory.
+An ID reused for the same type can still show a previous guest's backups.
+The controller checks the archived name before creating a copy. The global
+**Backups** list retains unmatched records. Missing verification results
+are unknown. Failed backups are unavailable for restore.
+
 ### Isolated clone and restore
 
 1. Open **Instances** and select **Clone** for a fresh full copy or **Restore**

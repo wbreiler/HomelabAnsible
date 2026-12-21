@@ -48,6 +48,10 @@ export const gib = (n) =>
       " GiB";
 export const pct = (n) => (n == null ? "—" : (100 * n).toFixed(1) + "%");
 export const date = (t) => (t ? new Date(t * 1000).toLocaleString() : "—");
+export function matchesBackup(guest, backup) {
+  return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
+}
+
 export function inventory(d) {
   const guests = d.guests.filter((x) => !x.template);
   const name = (id) => guests.find((g) => g.vmid == id)?.name || "Guest " + id;
@@ -175,7 +179,7 @@ export function inventory(d) {
     backups: d.backups
       .toSorted((a, b) => b.ctime - a.ctime)
       .map((x) => ({
-        Guest: name(x.vmid),
+        Guest: instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }))?.Name || "Guest " + x.vmid,
         ID: x.vmid,
         Created: date(x.ctime),
         Storage: x.storage,

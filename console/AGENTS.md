@@ -23,6 +23,8 @@ Never renew a privileged configuration digest automatically.
 Require a single-use review for VM pause and resume. Reject HA guests.
 Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
+Match backups to current guests by VMID and guest type. Keep unmatched records
+in the global list. History shortcuts must use existing review and approval flows.
 Expose only PBS verification state and protection flags for recovery status.
 Keep task identifiers, comments and owner details out of backup responses.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage

@@ -42,7 +42,7 @@ const notes = {
   storage:
     "Shared pools appear once. Capacity and status reflect the first reporting host.",
   backups:
-    "PBS reports the last verification result. No result means verification is unknown. Sizes are logical.",
+    "Names reflect current guests matched by ID and type. IDs may be reused. No result means verification is unknown. Sizes are logical.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
@@ -321,7 +321,7 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managedIds, management }) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
@@ -365,7 +365,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
   const item =
     detail != null ? rows.find((x) => String(token(id, x)) === detail) : null;
   const related = id === "instances"
-    ? ["activity", "volumes", "addresses", "snapshots", "backups"]
+    ? ["activity", "volumes", "addresses"]
     : id === "nodes"
       ? ["instances"]
       : [];
@@ -454,6 +454,7 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
                   managed={managedIds?.includes(item.ID)}
                   nodes={all.nodes}
                   inventory={all}
+                  errors={errors}
                   management={management}
                   refresh={refresh}
                 />
@@ -731,6 +732,7 @@ function App() {
                   key={id}
                   id={id}
                   rows={rows[id]}
+                  errors={d.errors}
                   detail={detail}
                   all={rows}
                   refresh={load}

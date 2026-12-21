@@ -2,9 +2,9 @@ import GuestConsole from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
-  Select, SpaceBetween, StatusIndicator,
+  Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { gib, guestKinds, nativeLinks } from "./data";
+import { gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -26,7 +26,7 @@ async function request(path, payload) {
   return data;
 }
 
-export default function GuestActions({ item, nodes, inventory, management, protectedIds, managed, refresh }) {
+export default function GuestActions({ item, nodes, inventory, errors = [], management, protectedIds, managed, refresh }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
@@ -38,7 +38,9 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
   const deleting = action === "delete-snapshot";
-  const snapshots = inventory.snapshots.filter(s => s.ID === item.ID && s.State === "available")
+  const local = inventory.snapshots.filter(s => s.ID === item.ID);
+  const backups = inventory.backups.filter(b => matchesBackup(item, b));
+  const snapshots = local.filter(s => s.State === "available")
     .map(s => ({ label: s.Snapshot, value: s.Snapshot, description: s.Created }));
   const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
@@ -90,6 +92,16 @@ export default function GuestActions({ item, nodes, inventory, management, prote
     poll();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [task]);
+
+  const canEdit = !gated && !protectedIds.includes(item.ID) && managed === true && !item.Lock && !action && !task;
+  const history = {
+    local, backups,
+    snapshotError: errors.includes(`/nodes/${item.Host}/${guestKinds[item.Type]}/${item.ID}/snapshot`),
+    backupError: errors.includes("PBS backup inventory"),
+  };
+  function begin(next, name = "") {
+    report(null); confirm(""); setSnapshot(name); includeMemory(false); choose(next);
+  }
 
   async function submit() {
     setBusy(true);
@@ -202,7 +214,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
               ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
               <Button key={a} disabled={gated || !!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
                 || (a === "snapshot" && item.Snapshots === "Unavailable")}
-                onClick={() => { report(null); confirm(""); setSnapshot(""); includeMemory(false); choose(a); }}>
+                onClick={() => begin(a)}>
                 {labels[a]}
               </Button>
             ))}
@@ -211,8 +223,9 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       )}
       {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
         <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
-      {!gated && !protectedIds.includes(item.ID) && managed !== false && !item.Lock && !action && !task &&
-        <GuestSettings item={item} inventory={inventory} accessConfirmation={accessConfirmation} />}
+      {canEdit ? <GuestSettings item={item} inventory={inventory} accessConfirmation={accessConfirmation}
+        history={history} remove={name => begin("delete-snapshot", name)} /> :
+        !action && <RecoveryHistory {...history} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
   );
@@ -239,12 +252,48 @@ export function NativeLinks({ management, item }) {
   );
 }
 
-function GuestSettings({ item, inventory, accessConfirmation }) {
+function RecoveryHistory({ local, backups, snapshotError, backupError, restore, remove }) {
+  const [page, turn] = useState(1);
+  const pages = Math.ceil(backups.length / 5);
+  const current = Math.min(page, pages || 1);
+  const columns = names => names.map(key => ({ id: key, header: key, cell: row => row[key] }));
+  return <ExpandableSection headerText="Recovery history">
+    <SpaceBetween size="m">
+      {snapshotError ? <Alert type="warning">Snapshot inventory unavailable. Refresh the inventory.</Alert> :
+        <Table variant="embedded" header={<strong>Local snapshots ({local.length})</strong>}
+          empty="No local snapshots" items={local} wrapLines columnDefinitions={[
+            { id: "snapshot", header: "Compare settings", cell: s => <Link
+              href={"#snapshots/" + encodeURIComponent(s.ID + "|" + s.Snapshot)}>{s.Snapshot}</Link> },
+            ...columns(["Created", "Contents", "State"]),
+            ...(remove ? [{ id: "delete", header: "Action", cell: s => <Button
+              disabled={s.State !== "available"} onClick={() => remove(s.Snapshot)}
+              ariaLabel={"Review deletion of " + s.Snapshot}>Review deletion</Button> }] : []),
+          ]} />}
+      {backupError ? <Alert type="warning">PBS inventory unavailable. Refresh the inventory.</Alert> :
+        <Table variant="embedded" header={<strong>Mnemosyne backups ({backups.length})</strong>}
+          empty="No matching backups" wrapLines items={backups.slice((current - 1) * 5, current * 5)}
+          pagination={pages > 1 && <Pagination currentPageIndex={current} pagesCount={pages}
+            ariaLabels={{ nextPageLabel: "Next backups", previousPageLabel: "Previous backups", pageLabel: n => "Page " + n }}
+            onChange={e => turn(e.detail.currentPageIndex)} />}
+          columnDefinitions={[
+            { id: "backup", header: "Created", cell: b => <Link
+              href={"#backups/" + encodeURIComponent(b.Volume)}>{b.Created}</Link> },
+            ...columns(["Size", "Verification", "Protected"]),
+            ...(restore ? [{ id: "restore", header: "Action", cell: b => <Button
+              disabled={b.Verification === "Failed"} onClick={() => restore(b)}
+              ariaLabel={"Select backup from " + b.Created}>Select for restore</Button> }] : []),
+          ]} />}
+      Matching uses guest ID and type. An older backup can belong to a previous guest. Restore creates an isolated copy after approval.
+    </SpaceBetween>
+  </ExpandableSection>;
+}
+
+function GuestSettings({ item, inventory, accessConfirmation, history, remove }) {
   const [mode, choose] = useState("");
   const [value, setValue] = useState("");
   const [field, setField] = useState(null);
   const [storage, setStorage] = useState(null);
-  const [point, setPoint] = useState(null);
+  const [selected, setPoint] = useState(null);
   const [target, setTarget] = useState({ label: item.Host, value: item.Host });
   const [report, show] = useState(null);
   const [error, fail] = useState("");
@@ -269,8 +318,9 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", disk: "Grow disk",
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
-  const points = inventory.backups.filter(b => b.ID === item.ID && b.Format === (kind === "lxc" ? "pbs-ct" : "pbs-vm"))
+  const points = history.backupError ? [] : history.backups.filter(b => b.Verification !== "Failed")
     .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
+  const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
   function reset(next) {
     choose(next); setValue(next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
@@ -303,6 +353,9 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
           <Button key={id} disabled={busy} variant={mode === id ? "primary" : "normal"}
             onClick={() => reset(id)}>{label}</Button>)}
       </SpaceBetween>
+      {!mode && <RecoveryHistory {...history} remove={remove} restore={b => {
+        reset("restore"); setPoint(b.Volume.split("/").at(-1));
+      }} />}
       {mode && (
         <SpaceBetween size="s">
           {mode === "boot" ? (
@@ -329,10 +382,11 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
           ) : (
             <>
               <Alert>The controller creates a new stopped guest only after approval. Automatic startup stays off and network adapters are disconnected. Existing guests cannot be overwritten.</Alert>
+              {mode === "restore" && !point && selected && <Alert type="warning">Backup unavailable. Choose another restore point.</Alert>}
               {mode === "restore" && <FormField label="Mnemosyne restore point">
                 <Select options={points} selectedOption={point} disabled={busy}
                   filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
-                  onChange={({ detail }) => { setPoint(detail.selectedOption); show(null); setStorage(null); fail(""); }} />
+                  onChange={({ detail }) => { setPoint(detail.selectedOption.value); show(null); setStorage(null); fail(""); }} />
               </FormField>}
               <FormField label="Destination host">
                 <Select selectedOption={target} disabled={busy}
@@ -356,7 +410,7 @@ function GuestSettings({ item, inventory, accessConfirmation }) {
           <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy} onClick={() => reset("")}>Close</Button>
             <Button variant="primary" loading={busy} onClick={preview}
-              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : report ? !storage : mode === "restore" && !point}>
+              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : (!!report && !storage) || (mode === "restore" && !point)}>
               {edit ? "Queue Terraform preview" : report ? "Queue copy for review" : "Check destination"}
             </Button>
           </SpaceBetween>
