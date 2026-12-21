@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from collect import api, live_guest, review
+from collect import api, copy_layout, copy_stores, live_guest, review, restore_record
 from controller import TF, digest, guests, run
 from guest_edit import Blocked, check, enabled
 from runner import validate_copy
@@ -75,27 +75,10 @@ def source_config(raw):
 
 
 def layout(conf, spec):
-    ct = spec["kind"] == "lxc"
-    check(conf.get("hostname" if ct else "name") == spec["name"], "Source name differs from backup")
-    if ct:
-        check(str(conf.get("unprivileged")) == "1", "Privileged containers require manual recovery")
-    total, nets = 0, []
-    for k, v in conf.items():
-        check(not re.fullmatch(r"(mp|dev|hostpci|usb|unused|parallel)\d+|args|hookscript|lxc.*|cicustom|template|vmstate", k),
-              "Host-specific devices, mounts or hooks require manual recovery")
-        if re.fullmatch(r"serial\d+", k):
-            check(v == "socket", "Physical serial port requires manual recovery")
-        if re.fullmatch(r"net\d+", k):
-            nets.append(k)
-        if re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|efidisk|tpmstate)\d+", k):
-            if "media=cdrom" in v and v.startswith("none,"):
-                continue
-            size = re.search(r"(?:^|,)size=(\d+)([KMGT]?)(?:,|$)", v)
-            check(size and ":" in v.split(",")[0] and "backup=0" not in v and "media=cdrom" not in v,
-                  "Excluded, mounted or unmeasured disks require manual recovery")
-            total += int(size[1]) * 1024 ** " KMGT".index(size[2])
-    check(total > 0, "No restorable disk found")
-    return total, sorted(nets)
+    try:
+        return copy_layout(conf, spec)
+    except ValueError as exc:
+        raise Blocked(str(exc)) from exc
 
 
 def volumes(cfg, spec):
@@ -106,9 +89,10 @@ def archive(cfg, spec, stamp):
     prefix = "ct" if spec["kind"] == "lxc" else "vm"
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp))
     volume = f"mnemosyne:backup/{prefix}/{spec['id']}/{when}"
-    item = next((v for v in volumes(cfg, spec) if v.get("volid") == volume and v.get("ctime") == stamp
-                 and v.get("subtype") == spec["kind"] and v.get("content") == "backup"), None)
-    check(item and (item.get("verification") or {}).get("state") != "failed", "Backup absent or failed verification")
+    try:
+        restore_record(volumes(cfg, spec), volume, stamp, spec["kind"])
+    except ValueError as exc:
+        raise Blocked(str(exc)) from exc
     raw = pve("get", f"/nodes/{spec['target']}/vzdump/extractconfig", volume=volume)
     return volume, source_config(raw), hashlib.sha256(raw.encode()).hexdigest()
 
@@ -134,10 +118,9 @@ def preview(cfg, spec):
         review(cfg, dict(spec, state=g["status"], action="backup"))
         data = conf
     size, nets = layout(data, spec)
-    content = "rootdir" if spec["kind"] == "lxc" else "images"
-    stores = api(cfg, f"/nodes/{target}/storage")
-    check(any(s["storage"] == spec["storage"] and s.get("active") and content in s.get("content", "").split(",")
-              and s.get("avail", 0) >= size for s in stores), "Insufficient space or incompatible storage")
+    stores = copy_stores(api(cfg, f"/nodes/{target}/storage"), spec["kind"])
+    check(any(s["name"] == spec["storage"] and s["free"] >= size for s in stores),
+          "Insufficient space or incompatible storage")
     return dict(spec=spec, newid=new, name=name, size=size, nets=nets, volume=volume, fingerprint=fingerprint,
                 digest=conf["digest"], status=g["status"])
 

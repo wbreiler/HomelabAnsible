@@ -277,7 +277,10 @@ disk growth or startup. Keep installed VM growth and startup outside installer
 inputs. Require a single in-place change and preserve the disk backup checks.
 Allow onboot edits only for managed non-HA guests with one literal Terraform
 boot flag. Reject even ignored HA registrations and changes to running state.
-Keep web recovery checks read-only. Only the Mac controller may execute
+Keep web recovery checks and copy-check read-only. Share clone layout,
+destination storage and unique PBS record checks with the controller.
+Accept an absent template flag or explicit zero. Reject other values.
+Never infer restore capacity from PBS logical size or current guest disks. Only the Mac controller may execute
 approved edits and isolated copy jobs. Require the private approval gate or
 explicit operator opt-in and a separate approval for every plan. Preserve the
 deployment lock, reserved VMIDs, no-overwrite checks, stopped state and disconnected

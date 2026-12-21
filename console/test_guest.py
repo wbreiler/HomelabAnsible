@@ -89,10 +89,26 @@ class GuestTest(unittest.TestCase):
         record = dict(subtype="lxc", ctime=100, content="backup", verification={"state": "ok"},
                       volid="mnemosyne:backup/ct/104/1970-01-01T00:01:40Z")
         self.routes["/nodes/b/storage/mnemosyne/content?vmid=104"] = [record]
-        cfg = dict(PROTECTED=[109])
-        self.assertEqual(recovery(cfg, dict(self.spec, action="clone"))["stores"][0]["name"], "local")
+        cfg = dict(PROTECTED=[109], MANAGED_GUESTS={"104": ["lxc", "demo"]})
+        self.conf.update(hostname="demo", unprivileged=1)
+        clone = dict(self.spec, action="clone")
+        result = recovery(cfg, clone)
+        self.assertEqual(result["required"], 4 << 30)
+        self.assertEqual(result["adapters"], ["net0"])
+        self.assertEqual(result["stores"], [dict(name="local", free=8 << 30, capacity="Fits")])
+        with patch.dict(self.routes["/nodes/b/storage"][0], avail=123):
+            self.assertEqual(recovery(cfg, clone)["stores"][0]["capacity"], "Insufficient")
+        with patch.dict(self.routes["/nodes/b/storage"][0], enabled=0), self.assertRaises(ValueError):
+            recovery(cfg, clone)
+        with patch.dict(self.conf, unprivileged=0), self.assertRaisesRegex(ValueError, "Privileged"):
+            recovery(cfg, clone)
+        with patch.dict(self.conf, mp0="/private"), self.assertRaisesRegex(ValueError, "Host-specific"):
+            recovery(cfg, clone)
         spec = dict(self.spec, action="restore", time=100)
         self.assertIn(record["volid"], recovery(cfg, spec)["notes"])
+        self.assertIsNone(recovery(cfg, spec)["required"])
+        with patch.dict(self.routes, {"/nodes/b/storage/mnemosyne/content?vmid=104": [record, record]}), self.assertRaises(ValueError):
+            recovery(cfg, spec)
         for change in [dict(subtype="qemu"), dict(ctime=99), dict(verification={"state":"failed"})]:
             with patch.dict(record, change), self.assertRaises(ValueError):
                 recovery(cfg, spec)

@@ -896,3 +896,10 @@ for (const change of [{ id: 111 }, { host: "dst" }, { kind: "qemu" }, { name: "o
 assert.equal(sequenceCheck(seqRow, "src", true, { ...seqReport, result: "Blocked" }).href, null);
 assert.equal(sequenceCheck({ ...seqRow, status: "stopped" }, "src", false).command,
   "console/nash guest-check 110 lxc src demo stopped start");
+
+import { copyCommand } from "./data.js";
+assert.equal(copyCommand(cliRoute.guest, "clone", "dst"), "console/nash copy-check clone 101 lxc one guest-1 dst");
+assert.equal(copyCommand(cliRoute.guest, "restore", "dst", 100, "pool"), "console/nash copy restore 101 lxc one guest-1 dst pool --time 100");
+assert.equal(copyCommand(cliRoute.guest, "restore", "dst"), null);
+assert.equal(copyCommand(cliRoute.guest, "clone", "dst;id"), null);
+assert.equal(copyCommand(cliRoute.guest, "clone", "dst", null, "x;id"), null);

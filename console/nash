@@ -204,15 +204,18 @@ def main():
     edit.add_argument("name")
     edit.add_argument("field", choices=["boot_order", "tag-add", "tag-remove", "onboot", "cores", "memory", "disk", "max_restart", "max_relocate"])
     edit.add_argument("value", help="Comma-separated boot devices, one user tag or a number. Use 1 or 0 for onboot.")
-    copy = commands.add_parser("copy", help="Review a stopped, isolated clone or restore")
-    copy.add_argument("operation", choices=["clone", "restore"])
-    copy.add_argument("id", type=int)
-    copy.add_argument("kind", choices=["lxc", "qemu"])
-    copy.add_argument("host")
-    copy.add_argument("name")
-    copy.add_argument("target")
-    copy.add_argument("storage")
-    copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
+    for name, help_text in (("copy", "Review a stopped, isolated clone or restore"),
+                            ("copy-check", "Check copy destinations without queuing a preview")):
+        copy = commands.add_parser(name, help=help_text)
+        copy.add_argument("operation", choices=["clone", "restore"])
+        copy.add_argument("id", type=int)
+        copy.add_argument("kind", choices=["lxc", "qemu"])
+        copy.add_argument("host")
+        copy.add_argument("name")
+        copy.add_argument("target")
+        if name == "copy":
+            copy.add_argument("storage")
+        copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
     guest = commands.add_parser("guest-check", help="Recheck one dashboard operation without submitting it")
     guest.add_argument("id", type=int)
     guest.add_argument("kind", choices=["lxc", "qemu"])
@@ -246,6 +249,27 @@ def main():
     retention.add_argument("name")
     retention.add_argument("job")
     args = parser.parse_args()
+    if args.command == "copy-check":
+        import requests
+        from collect import recovery
+        from guest_edit import dashboard_config
+        if args.operation == "clone" and args.time:
+            parser.error("Use --time only with restore.")
+        try:
+            report = recovery(dashboard_config(), dict(vars(args), action=args.operation))
+        except (OSError, KeyError, TypeError, ValueError, requests.RequestException) as exc:
+            parser.error(str(exc) if type(exc) is ValueError else "Cannot verify guest or destination.")
+        if args.json:
+            print(json.dumps(report))
+        else:
+            print("Read only. No copy queued.")
+            for note in report["notes"]:
+                print(note)
+            if report["required"]:
+                print("Required bytes", report["required"], "· Disconnected adapters", ", ".join(report["adapters"]) or "None")
+            for store in report["stores"]:
+                print(store["name"], store["free"], "bytes free", store["capacity"])
+        return int(all(s["capacity"] == "Insufficient" for s in report["stores"]))
     if args.command == "guest-check":
         return check_guest(args, parser)
     if args.command == "migration-check":

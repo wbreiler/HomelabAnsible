@@ -893,6 +893,15 @@ export function retentionCommand(guest, job) {
   return args && safeArgument(job) ? ["console/nash retention", ...args.slice(0, 4), job].join(" ") : null;
 }
 
+export function copyCommand(guest, mode, target, time, storage) {
+  const args = guestArguments(guest);
+  if (!args || !["clone", "restore"].includes(mode) || !safeArgument(target) ||
+      (storage !== undefined && !safeArgument(storage)) ||
+      (mode === "restore" && (!Number.isSafeInteger(time) || time <= 0))) return null;
+  return ["console/nash", storage ? "copy" : "copy-check", mode, ...args.slice(0, 4), target,
+    ...(storage ? [storage] : []), ...(mode === "restore" ? ["--time", time] : [])].join(" ");
+}
+
 export function bootCommand(guest, devices) {
   const args = guestArguments(guest);
   const prior = guest["Boot order"]?.split(" → ") || [];

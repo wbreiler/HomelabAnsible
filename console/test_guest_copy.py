@@ -27,6 +27,11 @@ class Recovery(unittest.TestCase):
             with self.assertRaises(Refused):
                 c.validate_copy(self.spec | change)
         self.assertEqual(c.layout(self.conf, self.spec), (8 << 30, ["net0"]))
+        for flag in (0, "0"):
+            self.assertEqual(c.layout(dict(self.conf, template=flag), self.spec), (8 << 30, ["net0"]))
+        for flag in (1, "1", None, "", "false", 0.0):
+            with self.assertRaises(c.Blocked):
+                c.layout(dict(self.conf, template=flag), self.spec)
         for change in [dict(mp0="/test"), dict(hookscript="local:x"), dict(unprivileged=0),
                        dict(hostname="reused"), dict(rootfs="local:disk,size=8G,backup=0")]:
             with self.assertRaises(c.Blocked):

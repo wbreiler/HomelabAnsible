@@ -1005,45 +1005,94 @@ def review(cfg, body, *, capacity=None):
     return path, args, options["digest"], notes
 
 
+def copy_layout(conf, spec):
+    def check(condition, reason):
+        if not condition:
+            raise ValueError(reason)
+
+    ct = spec["kind"] == "lxc"
+    check(conf.get("hostname" if ct else "name") == spec["name"], "Source name differs from backup")
+    if ct:
+        check(str(conf.get("unprivileged")) == "1", "Privileged containers require manual recovery")
+    check(str(conf.get("template", 0)) == "0", "Templates or unknown template flags require manual recovery")
+    total, nets = 0, []
+    for k, v in conf.items():
+        check(not re.fullmatch(r"(mp|dev|hostpci|usb|unused|parallel)\d+|args|hookscript|lxc.*|cicustom|vmstate", k),
+              "Custom LXC settings require manual recovery" if k.startswith("lxc") else
+              f"Host-specific device, mount or hook ({k}) requires manual recovery")
+        if re.fullmatch(r"serial\d+", k):
+            check(v == "socket", "Physical serial port requires manual recovery")
+        if re.fullmatch(r"net\d+", k):
+            nets.append(k)
+        if re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|efidisk|tpmstate)\d+", k):
+            if "media=cdrom" in v and v.startswith("none,"):
+                continue
+            size = re.search(r"(?:^|,)size=(\d+)([KMGT]?)(?:,|$)", v)
+            check(size and ":" in v.split(",")[0] and "backup=0" not in v and "media=cdrom" not in v,
+                  "Excluded, mounted or unmeasured disks require manual recovery")
+            total += int(size[1]) * 1024 ** " KMGT".index(size[2])
+    check(total > 0, "No restorable disk found")
+    return total, sorted(nets)
+
+
+def copy_stores(stores, kind):
+    content = "rootdir" if kind == "lxc" else "images"
+    return [dict(name=s["storage"], free=s["avail"]) for s in stores
+            if s.get("active") == 1 and s.get("enabled") == 1 and content in s.get("content", "").split(",")
+            and type(s.get("avail")) is int and s["avail"] > 0]
+
+
+def restore_record(backups, volume, stamp, kind):
+    matches = [b for b in backups if b.get("volid") == volume]
+    if len(matches) != 1 or matches[0].get("ctime") != stamp or matches[0].get("subtype") != kind or matches[0].get("content") != "backup":
+        raise ValueError("Cannot identify a unique restore point for this guest type.")
+    verified = (matches[0].get("verification") or {}).get("state")
+    if verified == "failed":
+        raise ValueError("PBS verification failed. Select another restore point.")
+    return verified
+
+
 def recovery(cfg, body):
-    """Read only. The controller resolves retained IDs and disk sizes during review."""
+    """Read only. Archived configurations stay on the controller."""
     guest = live_guest(cfg, body)
     node, kind, vmid = guest["node"], guest["type"], guest["vmid"]
     action, target = body.get("action"), body.get("target")
-    nodes = {x["node"] for x in api(cfg, "/cluster/resources?type=node") if x["status"] == "online"}
-    if not isinstance(target, str) or target not in nodes:
-        raise ValueError("Choose an online host.")
-    stores = api(cfg, f"/nodes/{target}/storage")
-    content = "rootdir" if kind == "lxc" else "images"
-    choices = [dict(name=s["storage"], free=s["avail"]) for s in stores
-               if s.get("active") and content in s.get("content", "").split(",") and s.get("avail", 0) > 0]
+    if not managed(cfg, guest) or guest["name"].startswith("nc-recovery-"):
+        raise ValueError("Source is outside the approved guest set.")
+    if "VM.Backup" not in api(cfg, "/access/permissions").get(f"/vms/{vmid}", {}):
+        raise ValueError("Missing guest backup permission.")
+    cluster = api(cfg, "/cluster/status")
+    if not any(x.get("quorate") for x in cluster) or not any(
+            x.get("type") == "node" and x.get("name") == target and x.get("online") for x in cluster):
+        raise ValueError("Target offline or no quorum.")
+    choices = copy_stores(api(cfg, f"/nodes/{target}/storage"), kind)
     if not choices:
         raise ValueError("No active destination storage for this guest type.")
-    notes = []
+    conf = api(cfg, f"/nodes/{node}/{kind}/{vmid}/config")
+    if conf.get("lock") or not conf.get("digest"):
+        raise ValueError("Guest is locked or unavailable.")
+    size = None
+    nets = None
     if action == "clone":
-        base = f"/nodes/{node}/{kind}/{vmid}"
-        conf = api(cfg, base + "/config")
-        if conf.get("lock"):
-            raise ValueError("The source is locked. Check its current task.")
-        notes.append("After approval, a new PBS backup supplies the full copy. The source may pause briefly.")
+        size, nets = copy_layout(conf, body)
+        _, _, digest, notes = review(cfg, dict(body, state=guest["status"], action="backup"))
+        if digest != conf["digest"]:
+            raise ValueError("Guest configuration changed. Check again.")
+        notes = ["A new PBS backup supplies the full copy after approval.", *notes]
     elif action == "restore":
         stamp = body.get("time")
         prefix = "ct" if kind == "lxc" else "vm"
-        if type(stamp) is not int or stamp < 1 or stamp > time.time() + 86400:
+        if type(stamp) is not int or not 0 < stamp <= time.time():
             raise ValueError("Choose a restore point.")
         date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp))
         volume = f"mnemosyne:backup/{prefix}/{vmid}/{date}"
         backups = api(cfg, f"/nodes/{target}/storage/mnemosyne/content?vmid={vmid}")
-        record = next((b for b in backups if b.get("volid") == volume and b.get("ctime") == stamp
-                       and b.get("subtype") == kind and b.get("content") == "backup"), None)
-        if not record:
-            raise ValueError("This restore point is no longer available for that guest type.")
-        verified = (record.get("verification") or {}).get("state")
-        if verified == "failed":
-            raise ValueError("PBS verification failed. Select another restore point.")
-        notes += [volume, "PBS verification passed." if verified == "ok" else "No successful verification reported.",
-                  "Check the original guest identity. Reused VMIDs may include older guests.",
-                  "The controller restores only to a new guest ID."]
+        verified = restore_record(backups, volume, stamp, kind)
+        notes = [volume, "PBS verification passed." if verified == "ok" else "No successful verification reported.",
+                 "Check the original guest identity. Reused VMIDs may include older guests.",
+                 "The controller checks archived disk sizes and network devices during review."]
     else:
         raise ValueError("Choose clone or restore.")
-    return dict(stores=choices, notes=notes)
+    for store in choices:
+        store["capacity"] = "Check during review" if size is None else "Insufficient" if store["free"] < size else "Fits"
+    return dict(stores=choices, notes=notes, required=size, adapters=nets)

@@ -1015,11 +1015,21 @@ are unknown. Failed backups are unavailable for restore.
 From the repository root use these command forms. Replace placeholders before use.
 
 ```sh
+console/nash copy-check clone VMID lxc HOST NAME TARGET
+console/nash copy-check restore VMID qemu HOST NAME TARGET --time PBS_EPOCH_SECONDS
 console/nash copy clone VMID lxc HOST NAME TARGET STORAGE
 console/nash copy restore VMID qemu HOST NAME TARGET STORAGE --time PBS_EPOCH_SECONDS
 console/nash status JOB_ID
 console/nash discard JOB_ID
 ```
+
+The first two commands perform the same read-only destination check as
+the dashboard. They do not allocate an ID, queue a job or reserve space.
+For clones, compare provisioned disk bytes with each active, enabled pool.
+Insufficient destinations are disabled. A nonzero exit means the check
+failed or no pool fits. For restores, the controller checks the archived
+layout during review. PBS logical size does not establish required capacity.
+Copy the exact check or preview command from the form. Queue a preview once.
 
 The controller runs a create-only Terraform provisioner and stores a local
 receipt in `terraform/proxmox/artifacts/nash/JOB_ID/recovery`. It does not

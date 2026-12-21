@@ -72,6 +72,18 @@ class Client(unittest.TestCase):
             client["main"]()
         self.assertEqual(review.call_count, 4)
 
+    @patch("subprocess.run")
+    @patch("collect.recovery")
+    @patch("guest_edit.dashboard_config", return_value={})
+    def test_copy_check(self, config, recovery, run):
+        recovery.return_value = dict(stores=[dict(capacity="Insufficient")])
+        argv = "nash --json copy-check restore 101 lxc one demo two --time 100".split()
+        with patch("sys.argv", argv), patch("builtins.print") as output:
+            self.assertEqual(client["main"](), 1)
+            self.assertEqual(json.loads(output.call_args.args[0]), recovery.return_value)
+        self.assertEqual(recovery.call_args.args[1]["time"], 100)
+        run.assert_not_called()
+
     @patch("collect.snapshot_impact")
     @patch("guest_edit.dashboard_config", return_value={})
     def test_snapshot_impact(self, config, check):

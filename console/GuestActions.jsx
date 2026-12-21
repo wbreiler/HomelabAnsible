@@ -7,7 +7,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { hardwareEdit, bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -433,7 +433,6 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   };
   const order = item["Boot order"];
   const change = hardware && rows && hardwareEdit(item, field.value, rows, value, inventory.volumes);
-  const command = mode === "order" ? bootCommand(item, value) : change?.command;
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
@@ -442,6 +441,9 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
     .map(b => ({ archive: b, label: b.Created, description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
   const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
+  const checkCommand = copyCommand(item, mode, target.value, point?.time);
+  const command = mode === "order" ? bootCommand(item, value) : edit ? change?.command :
+    report && storage && copyCommand(item, mode, target.value, point?.time, storage.value);
   const tags = (item.Tags || "").split(";").filter(Boolean);
   const editable = tags.filter(tag => !/^\d+(?:\.\d+)*$/.test(tag));
   const adding = field?.value === "tag-add";
@@ -469,6 +471,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
         } });
         location.hash = "terraform";
       } else {
+        setStorage(null);
         show(await request("/guest/recovery", {
           ...guest, action: mode, target: target.value, time: point ? point.time : undefined,
         }));
@@ -555,14 +558,20 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                   options={inventory.nodes.filter(n => n.State === "online").map(n => ({ label: n.Host, value: n.Host }))}
                   onChange={({ detail }) => { setTarget(detail.selectedOption); show(null); setStorage(null); fail(""); }} />
               </FormField>
+              {checkCommand && <FormField label="Check destination with CLI or Codex" description="Read only. No preview or copy is queued.">
+                <CopyToClipboard variant="inline" wrapText textToCopy={checkCommand} copyButtonAriaLabel="Copy destination check"
+                  copySuccessText="Command copied" copyErrorText="Copy manually" />
+              </FormField>}
               {report && <SpaceBetween size="s">
                 <Alert header="Isolated recovery">
                   <ul>{report.notes.map(note => <li key={note}>{note}</li>)}</ul>
                   The Mac controller checks reserved IDs and disk capacity. Review the final guest ID before approval.
                 </Alert>
+                {report.required != null && <div>Provisioned disks · {gib(report.required)} · Adapters to disconnect · {report.adapters.join(", ") || "None"}</div>}
+                {report.stores.every(s => s.capacity === "Insufficient") && <Alert type="warning">No storage has enough space. Choose another host.</Alert>}
                 <FormField label="Destination storage">
                   <Select selectedOption={storage} disabled={busy}
-                    options={report.stores.map(s => ({ label: s.name, value: s.name, description: gib(s.free) + " free" }))}
+                    options={report.stores.map(s => ({ label: s.name, value: s.name, description: gib(s.free) + " free · " + s.capacity, disabled: s.capacity === "Insufficient" }))}
                     placeholder="Choose storage" onChange={({ detail }) => setStorage(detail.selectedOption)} />
                 </FormField>
               </SpaceBetween>}
