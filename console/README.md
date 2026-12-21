@@ -283,6 +283,15 @@ Open a guest or job to filter disks and see exclusions. Disabled jobs appear in
 details only. Unknown membership and unavailable PBS inventory are separate.
 A verified archive can still omit mounts and does not prove a successful restore.
 
+Choose **Back up now → Review** on a managed instance to check device IDs
+against fresh Proxmox reports from enabled backup schedules. The review lists
+exclusions, attached devices missing from the reports and included devices.
+A missing report, inconsistent schedules or a guest without a matching job
+gets an explicit notice. The console checks the selection again on confirmation.
+If it changes, review the backup again. The manual backup still uses the
+guest configuration. Check task output for actual coverage and inspect PBS
+after completion. Schedule selection alone cannot verify an archive.
+
 Backup jobs show selection, exclusions, next run, compression and retention.
 Check completed tasks before relying on recovery.
 

@@ -48,6 +48,10 @@ Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
 Match backups to current guests by VMID and guest type. Keep unmatched records
 in the global list. Restore links only preselect a unique, exact volume.
+For manual backup review, read enabled job membership again at confirmation.
+Require exact guest type and VMID, unique device IDs and agreement across
+matching reports. Explain missing selections without claiming archive contents.
+Keep backup arguments fixed and never derive them from schedule information.
 Never substitute another backup when a link becomes stale. Global and guest
 history shortcuts must use existing review and approval flows.
 Expose only PBS verification state and protection flags for recovery status.

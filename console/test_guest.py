@@ -23,6 +23,7 @@ class GuestTest(unittest.TestCase):
             "/nodes/b/storage": [dict(storage="local", active=1, avail=8 << 30)],
             "/nodes/a/storage": [dict(storage="mnemosyne", type="pbs", active=1)],
             "/cluster/ha/resources": [dict(sid="ct:104", state="started")],
+            "/cluster/backup": [],
             "/cluster/ha/rules": [],
             "/cluster/replication": [dict(guest=104, id="104-0", disable=1)],
             "/nodes/a/lxc/104/feature?feature=snapshot": {"hasFeature": 1},
@@ -35,6 +36,36 @@ class GuestTest(unittest.TestCase):
 
     def plan(self, **changes):
         return review({"PROTECTED": [109]}, self.spec | changes)
+
+    def test_backup_selection(self):
+        self.conf.update(mp0="/private/path,mp=/data", mp1="local:data,mp=/other", unused0="local:old")
+        jobs = self.routes["/cluster/backup"]
+        jobs.extend([dict(id="disabled", enabled=0), dict(id="hourly", enabled=1)])
+        disks = [dict(id="104:rootfs", included=1), dict(id="104:mp0", included=0, reason="/private/path")]
+        guest = dict(id=104, type="lxc", children=disks)
+        self.routes["/cluster/backup/hourly/included_volumes"] = dict(children=[guest])
+        plan = self.plan(action="backup")
+        self.assertIn("Included by schedule · rootfs", plan[3])
+        self.assertIn("Excluded by schedule · mp0", plan[3])
+        self.assertIn("Missing from schedule report · mp1", plan[3])
+        self.assertNotIn("/private", str(plan))
+        self.assertNotIn("unused0", str(plan))
+        disks.reverse()
+        self.assertEqual(plan, self.plan(action="backup"))
+        disks[0]["included"] = 1
+        self.assertNotEqual(plan, self.plan(action="backup"))
+        jobs.append(dict(id="weekly", enabled=1))
+        self.routes["/cluster/backup/weekly/included_volumes"] = dict(children=[guest | dict(children=disks[1:])])
+        self.assertIn("disagree", str(self.plan(action="backup")[3]))
+        jobs.pop()
+        for changes in [dict(type="qemu"), dict(children=[]), dict(children=disks * 2),
+                        dict(children=[dict(id="104:mp9", included=1)])]:
+            self.routes["/cluster/backup/hourly/included_volumes"] = dict(children=[guest | changes])
+            self.assertIn("unavailable", str(self.plan(action="backup")[3]))
+        jobs[1]["id"] = "../bad"
+        self.assertIn("unavailable", str(self.plan(action="backup")[3]))
+        jobs.pop()
+        self.assertIn("No enabled schedule", str(self.plan(action="backup")[3]))
 
     def test_backup_prelaunch(self):
         self.live.update(type="qemu", status="prelaunch")

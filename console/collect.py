@@ -237,6 +237,50 @@ def backup_members(tree):
     return members
 
 
+def job_members(cfg, job):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", job["id"]):
+        raise ValueError("Invalid job ID")
+    return backup_members(api(cfg, "/cluster/backup/" + job["id"] + "/included_volumes"))
+
+
+def backup_selection(cfg, guest, options):
+    """Use native job reports as context, never as a manual backup manifest."""
+    devices = {"volumes": [], "networks": []}
+    config(guest, devices, options)
+    attached = {d["device"] for d in devices["volumes"]}
+    unknown = ["Scheduled disk selection unavailable. Check the backup log for actual device coverage."]
+    try:
+        reports = []
+        for job in api(cfg, "/cluster/backup"):
+            if job.get("enabled") != 1:
+                continue
+            matches = [m for m in job_members(cfg, job) if m["vmid"] == guest["vmid"]]
+            if not matches:
+                continue
+            if len(matches) != 1 or matches[0]["type"] != guest["type"]:
+                return unknown
+            disks = matches[0]["disks"]
+            if not disks or len({d["device"] for d in disks}) != len(disks):
+                return unknown
+            reports.append({d["device"]: d["included"] for d in disks})
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        return unknown
+    if not reports:
+        return ["No enabled schedule reported this guest. Check the backup log for actual device coverage."]
+    if any(report != reports[0] for report in reports):
+        return ["Enabled schedules disagree on disk selection. Check the backup log for actual device coverage."]
+    report = reports[0]
+    if report.keys() - attached:
+        return unknown
+    notes = []
+    for label, keys in [("Excluded by schedule", [k for k in report if not report[k]]),
+                        ("Missing from schedule report", attached - report.keys()),
+                        ("Included by schedule", [k for k in report if report[k]])]:
+        if keys:
+            notes.append(label + " · " + ", ".join(sorted(keys)))
+    return notes + ["Check this manual backup’s log for actual device coverage."]
+
+
 def boot_devices(config):
     boot = config.get("boot") or ""
     devices = boot[6:].split(";") if boot.startswith("order=") else []
@@ -375,9 +419,7 @@ def collect(cfg):
         data[page] = [pick(row, fields) for row in query("/cluster/" + path) or []]
     for job in data["jobs"]:
         try:
-            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", job["id"]):
-                raise ValueError("Invalid job ID")
-            job["members"] = backup_members(api(cfg, "/cluster/backup/" + job["id"] + "/included_volumes"))
+            job["members"] = job_members(cfg, job)
         except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
             errors.append("Backup membership for " + job.get("id", "unknown job"))
     try:
@@ -729,6 +771,7 @@ def review(cfg, body, *, capacity=None):
         args = {"vmid": vmid, "storage": "mnemosyne", "mode": "snapshot", "remove": 0}
         notes = ["One guest backup to Mnemosyne. Proxmox may pause the guest. Excluded disks and bind mounts stay excluded.",
                  "This is a local PBS backup. Offsite delivery is unverified."]
+        notes.extend(backup_selection(cfg, guest, options))
         if kind == "lxc" and not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
             notes.append("Storage lacks snapshot support. The backup may use a temporary copy and suspend the container.")
     return path, args, options["digest"], notes
