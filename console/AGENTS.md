@@ -53,6 +53,9 @@ Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current
 as a marker and never offer snapshot operations on it.
 Verify the storage and node pair from inventory before reading status or history.
+Use cluster resource pool IDs for guest grouping. Keep them separate from
+storage IDs. Match complete tags and count distinct guests across groups.
+Filters must not change guest identity or authorize guest actions.
 Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure

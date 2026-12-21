@@ -110,6 +110,7 @@ export function inventory(d) {
     ...(x.type === "qemu" && x.boot_order?.length > 1 && { "Boot order": x.boot_order.join(" → ") }),
     ...(x.onboot != null && { "Start at boot": x.onboot ? "Enabled" : "Disabled" }),
     Tags: x.tags,
+    ...(x.pool && { Pool: x.pool }),
   });
   const types = {};
   for (const g of guests) {
@@ -386,4 +387,35 @@ export function snapshotTree(rows) {
     group.sort((a, b) => (a.snaptime ?? Infinity) - (b.snaptime ?? Infinity));
   }
   return { roots, children };
+}
+
+export const instanceFields = ["Host", "Type", "State", "Pool", "Tag"];
+
+export function instanceTags(guest) {
+  return [...new Set((guest.Tags || "").split(";").filter(Boolean))];
+}
+
+function memberships(guest, field) {
+  if (field === "Tag") {
+    const tags = instanceTags(guest);
+    return tags.length ? tags : [""];
+  }
+  return [guest[field] ?? ""];
+}
+
+export function matchesInstance(guest, params) {
+  return instanceFields.every(field => !params.has(field) || memberships(guest, field).includes(params.get(field)));
+}
+
+export function instanceGroups(rows, field) {
+  const groups = new Map();
+  for (const guest of rows) {
+    for (const value of memberships(guest, field)) {
+      if (!groups.has(value)) groups.set(value, {
+        value, Name: value || (field === "Tag" ? "Untagged" : "No " + field.toLowerCase() + " reported"), members: [],
+      });
+      groups.get(value).members.push(guest);
+    }
+  }
+  return [...groups.values()].sort((a, b) => a.Name.localeCompare(b.Name, "en", { numeric: true }));
 }

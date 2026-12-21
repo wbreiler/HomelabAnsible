@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, ExpandableSection, LineChart, Link, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import FirewallLog from "./FirewallLog";
 import TaskLog from "./TaskLog";
@@ -93,7 +93,9 @@ function Records({ rows, onSet }) {
   return <Table variant="embedded" wrapLines items={matches} empty="No matches"
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
       onChange={e => filter(e.detail.filteringText)} />} columnDefinitions={keys.map(key => ({
-    id: key, header: key, cell: row => onSet && key === "name" ?
+    id: key, header: key, cell: row => key === "poolid" && row.poolid ?
+      <Link href={"#instances?Pool=" + encodeURIComponent(row.poolid)}>{row.poolid}</Link> :
+      onSet && key === "name" ?
       <Button variant="inline-link" onClick={() => onSet(row.name)}>{row.name}</Button> : display(key, row[key]),
   }))} />;
 }

@@ -187,7 +187,7 @@ def collect(cfg):
     for row in resources or []:
         kind = row["type"]
         if kind in ("lxc", "qemu"):
-            guest = pick(row, "name vmid node type status cpu maxcpu mem maxmem maxdisk uptime hastate template tags")
+            guest = pick(row, "name vmid node type status cpu maxcpu mem maxmem maxdisk uptime hastate template tags pool")
             data["guests"].append(guest)
         elif kind == "node":
             node = row["node"]

@@ -1,3 +1,4 @@
+import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
@@ -32,12 +33,12 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
   instances:
-    "Virtual machines (VMs) and LXC containers. Select a name for configuration and attached resources.",
+    "Select a VM or LXC for details. Tag groups can include the same instance more than once. The total counts each instance once.",
   types:
     "CPU and memory combinations currently assigned to guests. These are observed configurations.",
   volumes:
@@ -391,7 +392,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -425,7 +426,11 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
   const columns = [...new Set(rows.flatMap((x) => Object.keys(x)))];
+  const params = new URLSearchParams(scope);
+  const group = instanceFields.find(key => key === params.get("group"));
+  const [folds, fold] = useState({});
   const filtered = rows.filter((x) =>
+    (id !== "instances" || matchesInstance(x, params)) &&
     Object.values(x).join(" ").toLowerCase().includes(filter.toLowerCase()),
   );
   if (sort.sortingColumn) {
@@ -459,8 +464,11 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
       return sort.isDescending ? -score : score;
     });
   }
-  const pages = Math.ceil(filtered.length / 15),
+  const roots = group ? instanceGroups(filtered, group) : filtered;
+  const pages = Math.ceil(roots.length / 15),
     current = Math.min(page, pages || 1);
+  const visible = roots.slice((current - 1) * 15, current * 15);
+  const expanded = row => folds[JSON.stringify([group, row.value])] ?? group !== "Tag";
   const selected = detail != null ? configured.find(x => String(token(id, x)) === detail) : null;
   const [held, hold] = useState(null);
   useEffect(() => {
@@ -474,6 +482,9 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
       : [];
   return (
     <>
+      {id === "instances" && <InstanceFilters rows={rows} params={params} group={group} reset={clear => {
+        setPage(1); fold({}); if (clear) setFilter("");
+      }} />}
       {live && result && <Alert type={result.failed.length ? "warning" : "info"}>
         Read {result.total - result.failed.length} of {result.total} running guests with interface access.
         {result.failed.length > 0 && " Unavailable for " + result.failed.join(", ") + ". Refresh to retry."}
@@ -496,17 +507,33 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
           header: key,
           sortingField: key,
           cell: (x) =>
+            x.members && group ? (i === 0 ? <strong>{x.Name} ({x.members.length})</strong> : null) :
             i === 0 ? (
-              <Link href={live ? "#instances/" + x.ID : archive ? "#activity/archive/" + x.ref + archive : "#" + id + "/" + token(id, x)}>
+              <Link href={live ? "#instances/" + x.ID : archive ? "#activity/archive/" + x.ref + archive : "#" + id + "/" + token(id, x) + scope}>
                 {x[key] || "Unknown"}
               </Link>
+            ) : id === "instances" && key === "Tags" && x.Tags ? (
+              <SpaceBetween direction="horizontal" size="xs">{instanceTags(x).map(tag => {
+                const next = new URLSearchParams(params);
+                next.set("Tag", tag);
+                return <Link key={tag} href={"#instances?" + next} onFollow={() => setPage(1)}>{tag}</Link>;
+              })}</SpaceBetween>
             ) : key === "State" ? (
               <State value={x[key]} />
             ) : (
               (x[key] ?? "—")
             ),
         }))}
-        items={filtered.slice((current - 1) * 15, current * 15)}
+        items={visible}
+        ariaLabels={group ? { expandButtonLabel: r => "Expand " + r.Name, collapseButtonLabel: r => "Collapse " + r.Name } : undefined}
+        expandableRows={group ? {
+          getItemChildren: r => r.members || [],
+          isItemExpandable: r => !!r.members,
+          expandedItems: visible.filter(expanded),
+          onExpandableItemToggle: ({ detail }) => fold(old => ({
+            ...old, [JSON.stringify([group, detail.item.value])]: detail.expanded,
+          })),
+        } : undefined}
         sortingColumn={sort.sortingColumn}
         sortingDescending={sort.isDescending}
         onSortingChange={(e) => {
@@ -542,7 +569,7 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
           <Box textAlign="center" padding="l">
             {filter
               ? "No matches. Clear the filter to see all records."
-              : "No records returned."}
+              : id === "instances" && scope ? "No matching instances. Clear filters to see all instances." : "No records returned."}
           </Box>
         }
       />
@@ -551,7 +578,7 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
           visible
           size="large"
           header={item?.[columns[0]] || item?.Task || (id === "activity" ? "Looking up task" : "Resource unavailable")}
-          onDismiss={() => go(archive ? "activity/archive" + archive : id)}
+          onDismiss={() => go(archive ? "activity/archive" + archive : id + scope)}
           closeAriaLabel="Close details"
         >
           {item ? (
@@ -577,6 +604,7 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
+              {id === "nodes" && <Link href={"#instances?Host=" + encodeURIComponent(item.Host)}>View instances on this host</Link>}
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
@@ -640,7 +668,8 @@ function App() {
   const [hash, setHash] = useState(instanceLink(location.hash));
   const [search, setSearch] = useState("");
   const [dark, setDark] = useState(localStorage.theme === "dark");
-  const [route, detail] = hash.slice(1).split("/");
+  const path = hash.startsWith("#instances") ? hash.split("?")[0] : hash;
+  const [route, detail] = path.slice(1).split("/");
   const id = Object.hasOwn(labels, route) ? route : "home";
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
@@ -865,7 +894,8 @@ function App() {
                   key={id}
                   id={id}
                   rows={rows[id]}
-                  destination={id === "instances" && hash.split("/")[2] === "migrate" ? hash.split("/")[3] : null}
+                  scope={id === "instances" ? hash.slice(path.length) : ""}
+                  destination={id === "instances" && path.split("/")[2] === "migrate" ? path.split("/")[3] : null}
                   errors={d.errors}
                   reports={d.storage}
                   jobs={d.jobs}

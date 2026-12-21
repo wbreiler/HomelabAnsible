@@ -79,6 +79,19 @@ A verified archive can still omit mounts and does not prove a successful restore
 
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Find instances
+
+Under **Instances**, group VMs and containers by host, type, state,
+resource pool or tag. Expand a group to see its guests. An instance can
+appear under each of its tags. The total counts each matching guest once.
+Use the dropdowns together for exact matches. Use the search box for text.
+The URL preserves grouping and exact filters. Search text stays in the tab.
+
+Select a tag in the table to filter by that tag. Open **Hosts** and choose
+**View instances on this host** or select a pool in **Resource pools** to
+see its guests. Missing pool data means Proxmox reported no pool for that
+guest. Storage pools have a separate browser.
+
 ## Inspect guest changes
 
 Open **Compute → Pending changes** to check every VM and container in

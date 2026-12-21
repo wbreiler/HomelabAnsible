@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -182,3 +182,18 @@ assert.equal(snapshotTree([currentPoint]), null);
 assert.equal(snapshotTree([currentPoint, basePoint, basePoint]), null);
 assert.equal(snapshotTree([currentPoint, branch, { ...basePoint, parent: "fork" }]), null);
 assert.equal(snapshotTree([basePoint]), null);
+
+const grouped = inventory({ ...source, guests: [
+  { ...source.guests[0], node: "src", status: "running", pool: "games", tags: "app;app;db" },
+  { ...source.guests[1], node: "dst", status: "stopped", tags: "app2;db" },
+  { ...source.guests[0], vmid: 3, node: "src", tags: "" },
+] }).instances;
+assert.deepEqual(instanceGroups(grouped, "Tag").map(g => [g.Name, g.members.length]),
+  [["app", 1], ["app2", 1], ["db", 2], ["Untagged", 1]]);
+assert.deepEqual(instanceGroups(grouped, "Pool").map(g => g.members.length), [1, 2]);
+const matching = query => grouped.filter(g => matchesInstance(g, new URLSearchParams(query))).map(g => g.ID);
+assert.deepEqual(matching("Tag=app"), [1]);
+assert.deepEqual(matching("Type=LXC&Pool=games&State=running&Host=src&Tag=db"), [1]);
+assert.deepEqual(matching("Host=dst&Tag=app"), []);
+assert.deepEqual(matching("Tag="), [3]);
+assert.deepEqual(matching("Pool="), [4, 3]);
