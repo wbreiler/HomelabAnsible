@@ -25,7 +25,13 @@ class GuestTest(unittest.TestCase):
             "/cluster/ha/resources": [dict(sid="ct:104", state="started")],
             "/cluster/backup": [],
             "/cluster/ha/rules": [],
-            "/cluster/replication": [dict(guest=104, id="104-0", disable=1)],
+            "/cluster/ha/status/current": [
+                {"type": "lrm", "id": "lrm:b", "node": "b", "maintenance-requested": 0, "maintenance-request-queued": 0},
+                dict(type="service", id="service:ct:104", sid="ct:104", node="a", request_state="started",
+                     crm_state="started", failback=0)],
+            "/cluster/replication": [dict(guest=104, id="104-0", disable=1, source="a", target="b")],
+            "/nodes/a/replication": [dict(guest=104, id="104-0", vmtype="lxc", disable=1, source="a",
+                                          target="b", error="secret", fail_count=2, last_sync=0)],
             "/nodes/a/lxc/104/feature?feature=snapshot": {"hasFeature": 1},
             "/nodes/a/lxc/104/snapshot": [{"name": "old"}],
         }
@@ -181,6 +187,30 @@ class GuestTest(unittest.TestCase):
         self.live.update(status="stopped")
         self.check.update(running=0)
         self.assertEqual(self.plan(kind="qemu", state="stopped")[1], {"target": "b"})
+
+    def test_migration_placement(self):
+        manager, live = self.routes["/cluster/ha/status/current"]
+        for key in ("maintenance-requested", "maintenance-request-queued"):
+            for value in (1, None):
+                with patch.dict(manager, {key: value}), self.assertRaisesRegex(ValueError, "maintenance"):
+                    self.plan()
+        for change in [dict(node="b"), dict(sid="vm:104"), dict(crm_state="migrate"), dict(request_state="stopped")]:
+            with patch.dict(live, change), self.assertRaisesRegex(ValueError, "HA"):
+                self.plan()
+        self.routes["/cluster/ha/rules"] = [dict(type="node-affinity", resources="ct:101, ct:104",
+                                                  strict=1, nodes="a:0,b:10,old:5", comment="secret")]
+        notes = " ".join(self.plan()[3])
+        for text in ("Failback off", "a:0", "missing hosts · old", "a → b", "Previous error", "No successful sync"):
+            self.assertIn(text, notes)
+        self.assertNotIn("secret", notes)
+        replica = self.routes["/nodes/a/replication"][0]
+        with patch.dict(replica, pid=22), self.assertRaisesRegex(ValueError, "Replication is running"):
+            self.plan()
+        with patch.dict(replica, vmtype="qemu"):
+            self.assertIn("Cannot verify direction", str(self.plan()[3]))
+        with patch.dict(replica, last_sync=123, fail_count=0, error=None, disable=0), patch.dict(
+                self.routes["/cluster/replication"][0], disable=0):
+            self.assertIn("may reverse direction", str(self.plan()[3]))
 
     def test_pinned_container(self):
         cpu = dict(model="fixture", sockets=2, cores=4, cpus=8)

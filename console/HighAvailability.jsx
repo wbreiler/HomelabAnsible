@@ -34,11 +34,12 @@ export default function HighAvailability({ inventory, children, placement }) {
   }, [inventory, version]);
 
   const rows = sample.rows || haOverview(inventory).rows;
+  const maintenance = sample.maintenance?.filter(m => m.state !== "No request") || [];
   const matched = rows.filter(r => r.Result === "At target").length;
   const review = rows.filter(r => r.Attention || !["At target", "Ignored"].includes(r.Result));
   return <SpaceBetween size="s">
     <SpaceBetween direction="horizontal" size="s" alignItems="center">
-      <StatusIndicator type={!sample.rows ? "in-progress" : !sample.status || !sample.rules || sample.missing?.length || review.length ? "warning" : "success"}>
+      <StatusIndicator type={!sample.rows ? "in-progress" : !sample.status || !sample.rules || sample.missing?.length || maintenance.length || review.length ? "warning" : "success"}>
         {!sample.rows ? "Reading HA services" : !sample.status ? "HA status unavailable" :
           `${matched} of ${rows.length} at target · ${review.length} to review · Read at ${sample.time}`}
       </StatusIndicator>
@@ -51,10 +52,14 @@ export default function HighAvailability({ inventory, children, placement }) {
       Could not read {!sample.status && !sample.rules ? "HA status or rules" : !sample.status ? "HA status" : "HA rules"}.
       Retrying every five seconds. Refresh inventory if registration or placement changed.
     </Alert>}
+    {sample.status && !!maintenance.length && <Alert type="warning">
+      Check destination maintenance before moving guests · {maintenance.map(m => m.host + " (" + m.state + ")").join(", ")}
+    </Alert>}
     {!!sample.missing?.length && <Alert type="warning">
       Active rules reference hosts outside this inventory ({sample.missing.join(", ")}). Check HA rules before moving guests.
     </Alert>}
     {!placement && sample.status && <ExpandableSection headerText="Cluster manager, quorum and fencing">
+      <div>HA maintenance · {sample.maintenance.map(m => m.host + " (" + m.state + ")").join(", ")}</div>
       <Table variant="embedded" wrapLines items={sample.status.filter(r => r.type !== "service")}
         empty="No cluster manager information reported"
         columnDefinitions={["id", "node", "status"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" }))} />

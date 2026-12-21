@@ -299,6 +299,11 @@ networking. Never add destructive recovery, fallback IDs or automatic retries.
 Preserve the generic HCP guard and the dedicated worker's separate state.
 Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
 Use the same live capacity reads for migration checks and individual reviews.
+Require a unique destination HA manager with both maintenance flags clear.
+For active HA registrations match the exact service ID, source and stable
+requested and observed state. Block running replication for the guest.
+Match replication by job ID, type, guest, source, target and disabled state.
+Keep raw errors, timestamps, comments and process IDs out of migration plans.
 Read the destination network and storage again at confirmation. Require
 each adapter to match one active Linux bridge. Validate every tag and
 trunk ID against complete ranges. Flag upstream trunk checks separately.

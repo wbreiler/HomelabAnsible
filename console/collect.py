@@ -733,6 +733,73 @@ def migration_network(adapter, interfaces, target):
     return " · ".join(details)
 
 
+def migration_placement(cfg, guest, target, cluster):
+    vmid, source = guest["vmid"], guest["node"]
+    sid = ("vm:" if guest["type"] == "qemu" else "ct:") + str(vmid)
+    notes = []
+    status = api(cfg, "/cluster/ha/status/current")
+    managers = [r for r in status if r["type"] == "lrm" and r.get("node") == target]
+    if len(managers) != 1 or managers[0]["id"] != "lrm:" + target:
+        raise ValueError("Cannot verify the destination HA manager. Check High availability.")
+    for key in ("maintenance-requested", "maintenance-request-queued"):
+        if managers[0].get(key) != 0:
+            raise ValueError("Destination HA maintenance is requested, queued or unverified. Check High availability.")
+    resources = [r for r in api(cfg, "/cluster/ha/resources") if r["sid"] == sid]
+    services = [r for r in status if r["type"] == "service" and r.get("id") == "service:" + sid]
+    if len(resources) > 1 or len(services) > 1 or (services and not resources):
+        raise ValueError("HA registration is inconsistent. Refresh and check the service.")
+    if resources and resources[0]["state"] == "ignored":
+        notes.append("HA registration is ignored. Check the requested state before re-enabling HA.")
+    elif resources:
+        if len(services) != 1 or services[0].get("sid") != sid or services[0].get("node") != source:
+            raise ValueError("HA placement differs from the guest or is unavailable. Check High availability.")
+        live = services[0]
+        expected = "started" if guest["status"] == "running" else "stopped"
+        if any(v != expected for v in (live.get("request_state"), live.get("crm_state"), resources[0]["state"])):
+            raise ValueError("HA requested, observed and guest power states disagree. Wait for a stable service.")
+        def flag(key):
+            return {0: "off", 1: "on"}.get(live.get(key), "unknown")
+        notes.append(f"HA controls placement and may move this guest back. Failback {flag('failback')} · "
+                     f"automatic rebalancing {flag('auto-rebalance')}.")
+    hosts = {r["name"] for r in cluster if r["type"] == "node"}
+    for rule in api(cfg, "/cluster/ha/rules"):
+        if rule.get("disable") or sid not in re.split(r"[,;\s]+", rule.get("resources", "")):
+            continue
+        if rule["type"] == "node-affinity":
+            nodes = re.split(r"[,;\s]+", rule["nodes"])
+            listed = {n.split(":")[0] for n in nodes}
+            if rule.get("strict") and target not in listed:
+                raise ValueError("A strict HA rule excludes this destination.")
+            notes.append(("Strict" if rule.get("strict") else "Preferred") +
+                         " HA placement · " + ", ".join(nodes) + ".")
+            if listed - hosts:
+                notes.append("HA rule references missing hosts · " + ", ".join(sorted(listed - hosts)) + ".")
+    jobs = [j for j in api(cfg, "/cluster/replication") if str(j["guest"]) == str(vmid)]
+    if jobs:
+        reports = api(cfg, f"/nodes/{source}/replication")
+        if any(str(r.get("guest")) == str(vmid) and r.get("vmtype") == guest["type"] and r.get("pid")
+               for r in reports):
+            raise ValueError("Replication is running. Wait for the sync to finish and review again.")
+        for job in jobs:
+            matches = [r for r in reports if r["id"] == job["id"] and str(r["guest"]) == str(vmid)
+                       and r.get("vmtype") == guest["type"] and r.get("source") == source == job.get("source")
+                       and r.get("target") == job.get("target") and bool(r.get("disable")) == bool(job.get("disable"))]
+            prefix = f"Replication {job['id']}"
+            if len(matches) != 1:
+                state = "disabled" if job.get("disable") else "enabled"
+                notes.append(f"{prefix} · {state} · Cannot verify direction or sync status. Check replication before moving.")
+                continue
+            live = matches[0]
+            direction = f"{source} → {job['target']}"
+            effect = ("disabled and may still block migration" if job.get("disable") else
+                      "may reverse direction" if job["target"] == target else "check placement after migration")
+            sync = "Previous error reported" if live.get("error") or live.get("fail_count") else "No reported error"
+            if not live.get("last_sync"):
+                sync += " · No successful sync reported"
+            notes.append(f"{prefix} · {direction} · {effect}. {sync}.")
+    return notes
+
+
 def migration(cfg, guest, options, base, target, capacity=None):
     if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
         raise ValueError("Choose a different destination host.")
@@ -851,20 +918,7 @@ def migration(cfg, guest, options, base, target, capacity=None):
         notes.append("Local disks use the same storage names on the target. Replicated disks may resync.")
     else:
         notes.append("Guest disks use shared storage.")
-    sid = ("vm:" if vm else "ct:") + str(guest["vmid"])
-    for resource in api(cfg, "/cluster/ha/resources"):
-        if resource["sid"] == sid and resource["state"] != "ignored":
-            notes.append("HA controls placement and may move this guest back.")
-    for rule in api(cfg, "/cluster/ha/rules"):
-        if rule.get("disable") or sid not in rule.get("resources", "").split(","):
-            continue
-        if rule["type"] == "node-affinity" and rule.get("strict"):
-            if target not in [v.split(":")[0] for v in rule["nodes"].split(",")]:
-                raise ValueError("A strict HA rule excludes this destination.")
-    for job in api(cfg, "/cluster/replication"):
-        if str(job["guest"]) == str(guest["vmid"]):
-            notes.append(f"Replication {job['id']} is disabled and may still block migration." if job.get("disable")
-                         else f"Replication {job['id']} may reverse direction after migration.")
+    notes.extend(migration_placement(cfg, guest, target, status))
     notes.append("Verify final placement and review Terraform drift before the next apply.")
     return args, notes
 

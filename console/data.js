@@ -708,6 +708,13 @@ export function haResource(guest) {
 }
 
 export function haOverview(inventory, status, rules) {
+  const maintenance = inventory.nodes.map(({ Host }) => {
+    const reports = status?.filter(r => r.type === "lrm" && r.id === "lrm:" + Host && r.node === Host);
+    const manager = reports?.length === 1 ? reports[0] : null;
+    const requested = manager?.["maintenance-requested"], queued = manager?.["maintenance-request-queued"];
+    return { host: Host, state: requested === 1 ? "Requested" : queued === 1 ? "Queued" :
+      requested === 0 && queued === 0 ? "No request" : "Unverified" };
+  });
   const services = new Map();
   for (const row of status || []) {
     if (row.type !== "service") continue;
@@ -767,13 +774,15 @@ export function haOverview(inventory, status, rules) {
       Guest: guest?.Name || resource, Resource: resource, Result: state,
       Host: live?.node, Requested: target, Observed: observed,
       Attention: [...warnings].join(" · "), "Service state": live?.state, "Inventory target": config?.Target, "Inventory host": guest?.Host,
+      Failback: live?.failback === 1 ? "Enabled" : live?.failback === 0 ? "Disabled" : "Unknown",
+      "Automatic rebalancing": live?.["auto-rebalance"] === 1 ? "Enabled" : live?.["auto-rebalance"] === 0 ? "Disabled" : "Unknown",
       "Max restarts": live?.max_restart ?? config?.["Max restarts"],
       "Max relocations": live?.max_relocate ?? config?.["Max relocations"],
       Group: config?.Group, Rules: matches ? matches.join(" / ") || "None" : "Unavailable",
       Status: live?.status,
     };
   });
-  return { rows, placements, missing: [...missing] };
+  return { rows, placements, maintenance, missing: [...missing] };
 }
 
 export function concurrentBackups(attempt, tasks) {

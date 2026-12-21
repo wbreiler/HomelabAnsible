@@ -221,6 +221,10 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert report["warnings"] == ["Guest selection unknown for daily."]
     assert [j["guests"] for j in report["jobs"]] == [None, [104]] and "hidden" not in str(report)
     api.reset_mock(side_effect=True)
+    api.side_effect = [[{"id": "lrm:src", "maintenance-requested": 0, "maintenance-request-queued": 1,
+                         "comment": "hidden", "digest": "private"}]]
+    assert client.get("/cluster/hastatus", **opts).json == [
+        {"id": "lrm:src", "maintenance-requested": 0, "maintenance-request-queued": 1}]
     api.side_effect = [[dict(macro="DNS", descr="Domain Name System", comment="hidden", digest="private")]]
     assert client.get("/cluster/macros", **opts).json == [dict(macro="DNS", descr="Domain Name System")]
     api.assert_called_with(server.cfg, "/cluster/firewall/macros")

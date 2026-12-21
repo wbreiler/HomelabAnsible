@@ -408,6 +408,14 @@ const haLive = [
   { type: "service", id: "service:ct:7", node: "a" },
   { type: "master", node: "a" },
 ];
+const localManager = { type: "lrm", id: "lrm:a", node: "a", "maintenance-requested": 0, "maintenance-request-queued": 0 };
+const maintenanceState = (...reports) => haOverview(haInventory, reports).maintenance[0].state;
+assert.equal(maintenanceState(localManager), "No request");
+assert.equal(maintenanceState({ ...localManager, "maintenance-request-queued": 1 }), "Queued");
+assert.equal(maintenanceState({ ...localManager, "maintenance-requested": 1 }), "Requested");
+assert.equal(maintenanceState(localManager, localManager), "Unverified");
+assert.equal(maintenanceState({ ...localManager, node: "b" }), "Unverified");
+assert.equal(haOverview(haInventory, [{ ...haLive[0], failback: 0 }]).rows[0].Failback, "Disabled");
 const haReport = haOverview(haInventory, haLive, [
   { rule: "specific", resources: "ct:10", nodes: "other" },
   { rule: "valid", resources: "ct:1,vm:4", nodes: "a:100,b:15", strict: 1, type: "node-affinity" },

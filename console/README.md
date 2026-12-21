@@ -430,7 +430,10 @@ Open **Operations → High availability** to compare the requested state of
 each service with the cluster manager's reported state. The console reads
 status and placement rules every five seconds. **Refresh** updates the
 guest and HA configuration inventory. **Recheck HA** repeats the live reads.
-Expand **Cluster manager, quorum and fencing** for host and watchdog status.
+Expand **Cluster manager, quorum and fencing** for watchdog status and HA
+maintenance requests per host. Requested, queued and unverified destinations
+raise a warning. Service details show failback and automatic rebalancing
+when reported.
 
 **At target** means the reported and requested states agree on started or
 stopped. It does not verify the application. **Needs review** also includes
@@ -784,6 +787,15 @@ Migration checks quorum, the native destination list, strict affinity,
 RAM and local disk sizes. Each destination storage must be active and
 enabled. It must support `images` for VMs or `rootdir` for containers.
 Resolve pending network adapter and disk changes before moving a guest.
+
+The dashboard and CLI check destination HA maintenance requests and compare
+the registered service with its observed host and power state. Wait for
+placement to stabilize before retrying. Reviews show node priorities, stale
+host references, failback and automatic rebalancing. For replication, check
+the direction and prior error indicators. Disabled jobs may retain old
+errors. A reported running sync blocks the move until it finishes. The
+review repeats these reads on confirmation and never modifies HA or
+replication settings.
 
 The review checks each active destination Linux bridge by name. For tagged
 adapters it checks VLAN awareness and every configured tag and trunk ID
