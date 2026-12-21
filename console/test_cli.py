@@ -72,6 +72,20 @@ class Client(unittest.TestCase):
             client["main"]()
         self.assertEqual(review.call_count, 4)
 
+    @patch("collect.snapshot_impact")
+    @patch("guest_edit.dashboard_config", return_value={})
+    def test_snapshot_impact(self, config, check):
+        check.return_value = dict(status="running", ha=None, locked=False, memory=False, newer=0,
+                                  verified=None, pending=1, disks=[])
+        argv = "nash snapshot-impact 101 lxc one demo base 100".split()
+        with patch("sys.argv", argv), patch("builtins.print") as out:
+            client["main"]()
+        self.assertEqual(check.call_args.args[2:], ("base", 100))
+        out.assert_any_call("Newer Mnemosyne backups", 0, "· Latest verified", "None reported")
+        with patch("sys.argv", argv + ["--apply"]), patch("sys.stderr"), self.assertRaises(SystemExit):
+            client["main"]()
+        check.assert_called_once()
+
     @patch("collect.retention_preview")
     @patch("guest_edit.dashboard_config", return_value={})
     def test_retention(self, config, preview):

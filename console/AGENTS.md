@@ -137,6 +137,11 @@ snapshot comparisons. Require unique names on the same guest and host.
 Match both selected creation times to inventory and the live snapshot
 configurations. Reject busy, duplicate, stale and cross-guest selections.
 Never silently substitute current settings for a missing second snapshot.
+Use snapshot_impact for read-only recovery checks from both interfaces.
+Match managed identity and live snapshot time before comparing attachments.
+Exclude optical and unused devices. Never infer disk coverage from a volume
+ID. Link only a unique verified newer backup with matching type, VMID and
+timestamp. Do not expose raw paths, lock values or pending setting values.
 Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current
 as a marker and never offer snapshot operations on it.

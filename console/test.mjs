@@ -848,3 +848,16 @@ assert.equal(runtimeSummary(livePoint)["CPU pressure (some / full)"], "1.20% / 0
 assert.equal(runtimeSummary({ ...livePoint, ballooninfo: { total_mem: 1024, free_mem: 0 } })["Memory source"], "Guest balloon driver");
 assert.equal(runtimeSummary({ ...livePoint, type: "lxc", maxswap: 0 })["Swap used"], "No swap");
 assert.equal(runtimeSummary({ ...livePoint, status: "stopped" })["Memory used"], undefined);
+
+import { snapshotImpact } from "./data.js";
+const impactPoint = { name: "base", vmid: 101, node: "one", created: 10 };
+const impactReport = { id: 101, host: "one", kind: "lxc", name: "guest-1", snapshot: "base", created: 10, verified: 20 };
+const impactBackup = { ID: 101, Format: "pbs-ct", Storage: "pool", Volume: "pool/ct/101/20", Verification: "Verified" };
+const impactCheck = (report, backups) => snapshotImpact(cliRoute.guest, impactPoint, report, backups);
+assert.deepEqual(impactCheck(impactReport, [impactBackup]), {
+  archive: "#backups/pool%2Fct%2F101%2F20", command: "console/nash snapshot-impact 101 lxc one guest-1 base 10" });
+for (const patch of [{ id: 104 }, { host: "two" }, { name: "new" }, { created: 12 }, { snapshot: "other" }, { kind: "qemu" }])
+  assert.equal(impactCheck({ ...impactReport, ...patch }, []), null);
+for (const points of [[], [impactBackup, impactBackup], [{ ...impactBackup, Format: "pbs-vm" }],
+                      [{ ...impactBackup, Verification: "Failed" }], [{ ...impactBackup, Volume: "pool/ct/101/21" }]])
+  assert.equal(impactCheck(impactReport, points).archive, null);

@@ -874,6 +874,20 @@ function guestArguments(g) {
   return [g.ID, guestKinds[g.Type], g.Host, g.Name, g.State];
 }
 
+export function snapshotImpact(guest, point, report, backups) {
+  if (!guest || !point || report?.id !== guest.ID || report.kind !== guestKinds[guest.Type] ||
+      report.name !== guest.Name || report.host !== guest.Host || point.node !== guest.Host || point.vmid !== guest.ID ||
+      report.snapshot !== point.name || report.created !== point.created || point.state ||
+      !Number.isSafeInteger(point.created) || point.created <= 0) return null;
+  const args = guestArguments(guest);
+  const matches = backups.filter(b => matchesBackup(guest, b) && report.verified > point.created &&
+    b.Verification === "Verified" && b.Volume === [b.Storage, b.Format.slice(4), guest.ID, report.verified].join("/"));
+  return {
+    command: args && safeArgument(point.name) ? ["console/nash snapshot-impact", ...args.slice(0, 4), point.name, point.created].join(" ") : null,
+    archive: matches.length === 1 ? "#backups/" + encodeURIComponent(matches[0].Volume) : null,
+  };
+}
+
 export function retentionCommand(guest, job) {
   const args = guestArguments(guest);
   return args && safeArgument(job) ? ["console/nash retention", ...args.slice(0, 4), job].join(" ") : null;

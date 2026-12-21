@@ -19,6 +19,7 @@ client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
 assert client.get("/inspect/guest/104/retention?job=night", **opts).status_code == 401
 assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
+assert client.get("/inspect/guest/104/snapshot-impact", **opts).status_code == 401
 assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code == 401
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
@@ -354,6 +355,16 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
             dict(vmid=105, node="src", name="foreign", created=2),
             dict(vmid=104, node="src", name="busy", created=3, state="delete")]):
         url = "/inspect/guest/104/compare?created=1&snapshot="
+        impact = url.replace("compare", "snapshot-impact") + "old"
+        assert client.get(impact, **opts).status_code == 404
+        with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "demo"]}, PROTECTED=[]), patch.dict(
+                server.state["data"]["guests"][0], name="demo"), patch.object(server, "snapshot_impact") as check:
+            assert client.get(impact + "&against=new&at=2", **opts).status_code == 400
+            assert client.get(impact.replace("created=1", "created=2"), **opts).status_code == 409
+            check.assert_not_called()
+            check.return_value = dict(pending=0)
+            assert client.get(impact, **opts).json == {"pending": 0}
+            check.assert_called_once_with(server.cfg, dict(id=104, host="src", name="demo", kind="qemu"), "old", 1)
         assert client.get(url + "other", **opts).status_code == 404
         assert client.get(url + "../", **opts).status_code == 404
         api.side_effect = [dict(snaptime=1, cores=1, cipassword="secret", mp0="/private,ro=1"),

@@ -244,6 +244,68 @@ def job_members(cfg, job):
     return backup_members(api(cfg, "/cluster/backup/" + job["id"] + "/included_volumes"))
 
 
+def snapshot_impact(cfg, spec, name, created):
+    """Read the selected snapshot and the current guest without invoking rollback."""
+    if not user_snapshot(name) or type(created) is not int or created <= 0:
+        raise ValueError("Invalid snapshot")
+    guest = live_guest(cfg, spec)
+    if not managed(cfg, guest):
+        raise ValueError("Unmanaged guest")
+    vmid, kind, host = guest["vmid"], guest["type"], guest["node"]
+    base = f"/nodes/{host}/{kind}/{vmid}"
+    points = api(cfg, base + "/snapshot")
+    selected = [s for s in points if s["name"] == name]
+    if len(selected) != 1 or selected[0].get("snaptime") != created or selected[0].get("snapstate"):
+        raise ValueError("Snapshot changed")
+    saved = api(cfg, base + "/snapshot/" + name + "/config")
+    if saved.get("snaptime") != created or saved.get("snapstate"):
+        raise ValueError("Snapshot configuration changed")
+    current = api(cfg, base + "/config?current=1")
+    pending = api(cfg, base + "/pending")
+
+    def attachments(options):
+        data = dict(volumes=[], networks=[])
+        config(guest, data, options, inventory=True)
+        return {d["device"]: d for d in data["volumes"] if not d.get("role")}
+
+    def label(disk):
+        if not disk:
+            return "Absent"
+        return disk.get("volume") or disk["storage"] + " (identity hidden)"
+
+    before, after = attachments(current), attachments(saved)
+    disks = []
+    for device in sorted(before.keys() | after.keys()):
+        old, new = before.get(device), after.get(device)
+        if not old or not new:
+            change = "Snapshot only" if new else "Current only"
+        elif not old.get("volume") or not new.get("volume"):
+            change = "Identity unavailable"
+        else:
+            change = "Same volume ID" if old["volume"] == new["volume"] else "Different volume ID"
+        disks.append(dict(device=device, current=label(old), snapshot=label(new), change=change))
+    newer = []
+    prefix = "vm" if kind == "qemu" else "ct"
+    for b in api(cfg, f"/nodes/{host}/storage/mnemosyne/content?content=backup&vmid={vmid}"):
+        if b["subtype"] != kind:
+            continue
+        stamp = b["ctime"]
+        if type(stamp) is not int or not 0 < stamp <= time.time() + 86400:
+            raise ValueError("Invalid backup time")
+        date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp))
+        if b["volid"] != f"mnemosyne:backup/{prefix}/{vmid}/{date}":
+            raise ValueError("Backup group changed")
+        if stamp > created:
+            newer.append((stamp, (b.get("verification") or {}).get("state") == "ok"))
+    if len({t for t, _ in newer}) != len(newer):
+        raise ValueError("Ambiguous backup")
+    return dict(id=vmid, kind=kind, host=host, name=guest["name"], snapshot=name, created=created,
+                status=guest["status"], locked=bool(current.get("lock")), ha=guest.get("hastate"),
+                memory=bool(selected[0].get("vmstate")), disks=disks, newer=len(newer),
+                verified=max((t for t, ok in newer if ok), default=None),
+                pending=sum(1 for r in pending if r.get("delete") or r.get("pending") is not None))
+
+
 def retention_preview(cfg, spec, job_id):
     guest = live_guest(cfg, spec)
     vmid, kind, node = guest["vmid"], guest["type"], guest["node"]

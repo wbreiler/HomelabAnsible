@@ -924,9 +924,23 @@ You can also start under **Storage → Snapshots**. The comparison checks
 creation times against Proxmox. Refresh inventory and select again if a name
 was reused. Comparisons exclude guest files, pending changes, raw device
 paths and settings outside the display allowlist. No comparison initiates a rollback.
-Use **Search records** for a
-flat list. Refresh inventory if a new snapshot has no comparison yet.
+Use **Search records** for a flat list. Refresh inventory if a new snapshot has no comparison yet.
 Incomplete parent data shows a warning and the flat list.
+
+For a managed guest, compare a snapshot with **Current settings** and
+choose **Review recovery impact**. This read-only view lists disk references
+from the current guest and the snapshot. It shows pending settings, guest
+state, locks, HA, saved RAM and the number of newer Mnemosyne backups.
+A matching volume ID cannot show changes to files or prove disk coverage.
+Check external mounts separately. A rollback could discard newer writes.
+
+The link to the latest newer verified backup requires one exact inventory
+match. Guest IDs can be reused. Check the backup before relying on it.
+Use **Refresh** to repeat the reads. The equivalent controller command is
+`console/nash snapshot-impact VMID KIND HOST NAME SNAPSHOT CREATED`.
+Copy it from the review for the exact creation time in epoch seconds.
+Use `--json` before the command name for scripts. Neither interface can
+initiate a rollback.
 
 Open **Instances → Recovery history** for local snapshots and paginated
 Mnemosyne backups. Select a snapshot name to compare settings. **Review

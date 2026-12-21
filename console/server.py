@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -1224,7 +1224,7 @@ def inspect_resource(kind, resource, view):
         if guest and view == "settings":
             return jsonify([setting_row(r) for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])
-        if guest and view in ("compare", "snapshot-disks"):
+        if guest and view in ("compare", "snapshot-disks", "snapshot-impact"):
             args = request.args
             pair = view == "compare" and "against" in args
             fields = {"snapshot", "created"} | ({"against", "at"} if pair else set())
@@ -1255,6 +1255,11 @@ def inspect_resource(kind, resource, view):
                 return comparable(config)
 
             left = resolve(args["snapshot"], args["created"])
+            if view == "snapshot-impact":
+                if not managed(cfg, row):
+                    abort(404)
+                spec = dict(id=row["vmid"], host=row["node"], name=row["name"], kind=row["type"])
+                return jsonify(snapshot_impact(cfg, spec, left["name"], left["created"]))
             right = resolve(args["against"], args["at"]) if pair else None
             saved = read(left)
             if view == "snapshot-disks":

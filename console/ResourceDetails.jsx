@@ -3,12 +3,12 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -544,6 +544,37 @@ function Records({ rows, onSet, pageSize, inspect, onGroup }) {
   }))} />;
 }
 
+function RecoveryImpact({ guest, source, report, backups }) {
+  const details = snapshotImpact(guest, source, report, backups);
+  if (!details) return <Alert type="warning">The guest or snapshot changed. Refresh inventory and select it again.</Alert>;
+  return <SpaceBetween size="s">
+    <Header variant="h3">{guest.Name} ({guest.ID}) · Current state → {source.name} · {date(source.created)}</Header>
+    <Alert type="warning" header="Read-only review">
+      Returning to a snapshot can discard newer writes, even when volume IDs match.
+      {report.status === "running" && " The guest is running. Plan for downtime."}
+      {report.memory && " This snapshot also contains saved memory and device state."}
+      {report.ha && " Check HA placement and the requested state before recovery."}
+      {report.locked && " The guest is locked."}
+    </Alert>
+    <div>Guest state · {report.status} · Pending settings · {report.pending} · Newer Mnemosyne backups · {report.newer}</div>
+    {report.verified ? <div>Latest verified backup after the snapshot · {details.archive ?
+      <Link href={details.archive}>{date(report.verified)}</Link> : date(report.verified)}</div> :
+      <Alert type="warning">No newer backup with a successful verification was reported.</Alert>}
+    <div>Backup matching uses guest ID and type. Verification does not establish that a restore will succeed.</div>
+    <Table variant="embedded" wrapLines header={<strong>Disk attachments</strong>} items={report.disks}
+      empty="No comparable disk attachments reported."
+      columnDefinitions={[
+        { id: "device", header: "Device", cell: r => r.device },
+        { id: "current", header: "Current", cell: r => r.current },
+        { id: "snapshot", header: "Snapshot", cell: r => r.snapshot },
+        { id: "change", header: "Comparison", cell: r => r.change },
+      ]} />
+    <div>Attachment references cannot establish snapshot coverage. Check bind mounts and external storage separately.</div>
+    {details.command && <CopyToClipboard variant="inline" wrapText textToCopy={details.command}
+      copyButtonAriaLabel="Copy recovery check" copySuccessText="Command copied" copyErrorText="Select and copy the command manually" />}
+  </SpaceBetween>;
+}
+
 function SnapshotDiff({ rows, source, peer, changed }) {
   const changes = rows.filter(r => r.Change !== "Unchanged");
   const target = peer ? peer.name + " · " + date(peer.created) : "Current settings";
@@ -556,7 +587,8 @@ function SnapshotDiff({ rows, source, peer, changed }) {
   </SpaceBetween>;
 }
 
-function SnapshotTree({ rows, id, inventory }) {
+function SnapshotTree({ rows, guest, managed, inventory, backups }) {
+  const id = guest.ID;
   const [expanded, expand] = useState(rows);
   const [name, select] = useState(null);
   const selected = inventory.find(s => s.vmid === id && s.name === name);
@@ -591,11 +623,11 @@ function SnapshotTree({ rows, id, inventory }) {
         } },
       ]} />}
     {selected && <ResourceDetails key={selected.name} item={{ ID: id, Snapshot: selected.name, Host: selected.node }}
-      snapshots={inventory} initiallyOpen />}
+      snapshots={inventory} instance={guest} managed={managed} backups={backups} initiallyOpen />}
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ nodes = [], pools = [], adapters = [], errors = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
+export default function ResourceDetails({ nodes = [], pools = [], adapters = [], errors = [], item = {}, instance, cluster, managed, pool, backups = [], snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const [peer, compare] = useState(null);
   const [changed, differences] = useState(false);
@@ -622,6 +654,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const [open, expand] = useState(startup || initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
+  const impact = snapshot && view.value === "snapshot-impact";
   const io = view.value === "io";
   const runtime = guest && !cluster && !pool && view.value === "runtime";
   const quorum = cluster === "quorum";
@@ -639,7 +672,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + (quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
-      "&created=" + source?.created + (peer ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
+      "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
@@ -674,7 +707,9 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
           onChange={e => { turn(0); pause(false); inspect(""); chooseSet(""); select(e.detail.selectedOption); }} />}
-        {snapshot && <>
+        {snapshot && managed && source && !peer && <Button onClick={() =>
+          select(impact ? views[0] : { value: "snapshot-impact" })}>{impact ? "Compare settings" : "Review recovery impact"}</Button>}
+        {snapshot && !impact && <>
           <Select ariaLabel="Compare snapshot with" filteringType="auto"
             selectedOption={peer || { label: "Current settings", value: "" }}
             options={[{ label: "Current settings", value: "" }, ...points.filter(s => s.name !== snapshot)
@@ -699,7 +734,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {liveHosts ? (open && <LiveHosts key={view.value} view={view.value} host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
-        <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        <Alert type="error">{result.message || (impact ? "Recovery review unavailable. Refresh inventory and check the guest, snapshot and Mnemosyne." : snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         pool && view.value === "backups" ? <SpaceBetween size="s">
           <div>{result.rows.length} backups visible through {pool.Host} on {pool.Pool}. Permissions can limit this list.
             A dash means no verification result was reported.</div>
@@ -718,6 +753,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         view.value === "repositories" ? <Repositories report={result.rows} /> :
         ["updates", "versions"].includes(view.value) ? <Packages key={url} rows={result.rows} versions={view.value === "versions"} /> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
+        impact ? <RecoveryImpact guest={instance} source={source} report={result.rows} backups={backups} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
@@ -731,11 +767,11 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
           <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",
             guest: guest ? item.ID : undefined, rules: result.rows }]} /> :
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
-        view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
+        view.value === "snapshots" ? <SnapshotTree rows={result.rows} guest={item} managed={managed} backups={backups} inventory={snapshots} /> :
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance choices={choices} plot={plot} metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
       {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
-      {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
+      {snapshot && !impact && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
       {view.value === "effective" && "Proxmox grants these privileges to the dashboard token at this path. Propagation controls inheritance by children. Guest safeguards and approvals still apply."}
@@ -747,6 +783,6 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;
-  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? (initiallyOpen ? snapshot + " compared with " + (peer?.name || "current settings") : peer ? "Compare with " + peer.name : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
+  return cluster || pool ? content : <ExpandableSection headerText={impact ? "Recovery impact · " + snapshot : snapshot ? (initiallyOpen ? snapshot + " compared with " + (peer?.name || "current settings") : peer ? "Compare with " + peer.name : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
 }

@@ -232,6 +232,13 @@ def main():
     disk.add_argument("name")
     disk.add_argument("device")
     disk.add_argument("target")
+    impact = commands.add_parser("snapshot-impact", help="Compare recovery risks without rolling back a guest")
+    impact.add_argument("id", type=int)
+    impact.add_argument("kind", choices=["lxc", "qemu"])
+    impact.add_argument("host")
+    impact.add_argument("name")
+    impact.add_argument("snapshot")
+    impact.add_argument("created", type=int, help="Exact snapshot timestamp in epoch seconds")
     retention = commands.add_parser("retention", help="Preview the schedule retention policy without deleting backups")
     retention.add_argument("id", type=int)
     retention.add_argument("kind", choices=["lxc", "qemu"])
@@ -243,6 +250,27 @@ def main():
         return check_guest(args, parser)
     if args.command == "migration-check":
         return check_routes(args, parser)
+    if args.command == "snapshot-impact":
+        import requests
+        from collect import snapshot_impact
+        from guest_edit import dashboard_config
+        try:
+            report = snapshot_impact(dashboard_config(), vars(args), args.snapshot, args.created)
+        except (OSError, ValueError, KeyError, TypeError, requests.RequestException):
+            parser.error("Cannot verify recovery details. Refresh inventory and check the guest, snapshot and PBS.")
+        if args.json:
+            print(json.dumps(report))
+        else:
+            print("Read only. No rollback. Disk contents can differ even when volume IDs match.")
+            def utc(stamp):
+                return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp)) if stamp else "None reported"
+            print(args.name, args.id, args.host, "→", args.snapshot, utc(args.created))
+            print(report["status"], "· HA", report["ha"] or "not reported", "· Locked", report["locked"],
+                  "· Pending settings", report["pending"], "· Saved RAM", report["memory"])
+            print("Newer Mnemosyne backups", report["newer"], "· Latest verified", utc(report["verified"]))
+            for d in report["disks"]:
+                print(d["device"], d["current"], "→", d["snapshot"], "·", d["change"])
+        return
     if args.command == "retention":
         import requests
         from collect import retention_preview

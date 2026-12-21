@@ -1,10 +1,41 @@
 import unittest
 from unittest.mock import patch
 
-from collect import retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
+from collect import snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
+    @patch("collect.api")
+    def test_snapshot_impact(self, api):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
+        guest = dict(vmid=101, node="one", type="lxc", name="demo", status="running", hastate="started")
+        spec = dict(id=101, host="one", name="demo", kind="lxc")
+        point = dict(name="old", snaptime=99)
+        old = dict(snaptime=99, rootfs="fast:subvol-101-disk-0,size=8G", mp0="/private,mp=/private",
+                   unused0="secret:old", mp1="fast:subvol-101-disk-1", cipassword="secret")
+        live = dict(rootfs="fast:subvol-101-disk-2", mp0="/private,mp=/private", mp2="fast:subvol-101-disk-3")
+        pending = [dict(pending=0), dict(delete=1), dict(value="secret")]
+        backup = dict(subtype="lxc", volid="mnemosyne:backup/ct/101/1970-01-01T00:01:40Z",
+                      ctime=100, verification=dict(state="ok"), notes="secret")
+        api.side_effect = [[guest], [point], old, live, pending, [backup, dict(subtype="qemu")]]
+        report = snapshot_impact(cfg, spec, "old", 99)
+        self.assertEqual((report["pending"], report["newer"], report["verified"]), (2, 1, 100))
+        self.assertEqual({r["device"]: r["change"] for r in report["disks"]}, {
+            "rootfs": "Different volume ID", "mp0": "Identity unavailable", "mp1": "Snapshot only", "mp2": "Current only"})
+        self.assertNotIn("secret", str(report))
+        self.assertNotIn("/private", str(report))
+        self.assertTrue(all(len(c.args) == 2 and not c.kwargs for c in api.call_args_list))
+        for points in ([], [point, point], [dict(point, snaptime=100)], [dict(point, snapstate="delete")]):
+            api.side_effect = [[guest], points]
+            with self.assertRaises(ValueError):
+                snapshot_impact(cfg, spec, "old", 99)
+        for backups in ([backup, backup], [dict(backup, volid="other")]):
+            api.side_effect = [[guest], [point], old, live, [], backups]
+            with self.assertRaises(ValueError):
+                snapshot_impact(cfg, spec, "old", 99)
+        api.side_effect = [[guest], [point], old, live, [], [dict(backup, verification={"state": "failed"})]]
+        self.assertIsNone(snapshot_impact(cfg, spec, "old", 99)["verified"])
+
     @patch("collect.api")
     def test_retention_preview(self, api):
         cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
