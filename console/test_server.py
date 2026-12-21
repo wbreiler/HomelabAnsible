@@ -54,6 +54,22 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         api.return_value = [dict(time=1, total=100, used=30, mem=5, token="hidden")]
         assert client.get(url + "history?node=src&period=day&cf=MAX", **opts).json == [dict(time=1, total=100, used=30)]
         api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/rrddata?timeframe=day&cf=MAX")
+        assert client.get(url + "templates?node=src", **opts).status_code == 404
+        server.state["data"]["storage"][0]["content"] = "iso,vztmpl"
+        assert client.get(url + "templates?node=dst", **opts).status_code == 404
+        assert client.get(url + "templates?node=src&node=dst", **opts).status_code == 404
+        catalog = [dict(type="lxc", template="test.tar.zst", location="private", maintainer="hidden")]
+        files = [dict(content="vztmpl", volid="local-zfs:vztmpl/test.tar.zst", private="hidden")]
+        api.side_effect = [catalog, files]
+        assert client.get(url + "templates?node=src", **opts).json == dict(
+            catalog=[dict(template="test.tar.zst")], stored=[dict(volid="local-zfs:vztmpl/test.tar.zst")])
+        assert [c.args[1] for c in api.call_args_list[-2:]] == [
+            "/nodes/src/aplinfo", "/nodes/src/storage/local-zfs/content?content=vztmpl"]
+        api.side_effect = [server.requests.RequestException(), files,
+                           catalog, [dict(content="vztmpl", volid="other:vztmpl/test.tar.zst")]]
+        assert client.get(url + "templates?node=src", **opts).json["catalog"] is None
+        assert client.get(url + "templates?node=src", **opts).json["stored"] is None
+        api.side_effect = None
     api.reset_mock()
     with patch.object(server, "startup_overview", return_value={"guests": []}) as overview:
         assert client.get("/inspect/host/dst/startup", **opts).status_code == 404

@@ -750,7 +750,7 @@ def inspect_resource(kind, resource, view):
             abort(404)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
     elif kind == "storage":
-        if view not in ("runtime", "history", "permissions", "effective") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
+        if view not in ("runtime", "history", "permissions", "effective", "templates") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
             abort(404)
         node = request.args.get("node")
         row = next((r for r in inventory.get("storage", []) if r["storage"] == resource and r["node"] == node), None)
@@ -791,6 +791,26 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if kind == "storage" and view == "templates":
+            if "vztmpl" not in row.get("content", "").split(",") or len(request.args.getlist("node")) != 1:
+                abort(404)
+            result = {}
+            for key, path in (("catalog", f"/nodes/{node}/aplinfo"), ("stored", base + "/content?content=vztmpl")):
+                try:
+                    records = api(cfg, path)
+                    if key == "catalog":
+                        result[key] = [pick(r, "template package version os architecture section headline")
+                                       for r in records if r["type"] == "lxc"]
+                    else:
+                        result[key] = [pick(r, "volid size ctime") for r in records if r["content"] == "vztmpl"]
+                    for r in result[key]:
+                        name = r["template"] if key == "catalog" else r["volid"].removeprefix(resource + ":vztmpl/")
+                        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_~-]{0,254}", name) or (
+                                key == "stored" and r["volid"] != resource + ":vztmpl/" + name):
+                            raise ValueError("Invalid template")
+                except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+                    result[key] = None
+            return jsonify(result)
         if kind == "host" and view == "startup":
             return jsonify(startup_overview(cfg, row["node"]))
         if guest and view == "io":

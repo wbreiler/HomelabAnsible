@@ -76,6 +76,15 @@ capacity and availability. **Capacity history** shows utilization, used
 space and capacity for the selected host and interval. A zero capacity
 has no utilization percentage.
 
+Open **Compute → LXC templates** or select **Browse LXC templates** on a
+compatible storage pool. Choose a pool and reporting host. **Stored** means
+the exact template filename appears in the host catalog and on that pool.
+**Stored only** includes older versions and custom files. **Catalog only**
+means the selected storage did not list the file. Refresh reads both reports.
+These checks do not download files or verify their contents.
+Follow a stored file to **Images**. The runner default links to the existing
+LXC creation form. Check its host, media and slot before requesting a plan.
+
 **Attachments and media** searches configured guest volumes, visible ISOs
 and container templates. Local pools use the selected host only. Shared
 pools include attachments from every host. Open an ISO in **Images** to see

@@ -30,6 +30,7 @@ export const sections = {
     migrations: "Migration checks",
     pending: "Pending changes",
     images: "Images",
+    templates: "LXC templates",
     types: "Instance types",
   },
   Storage: {
@@ -118,6 +119,26 @@ export function activityRows(records) {
       Started: date(x.starttime),
       Ended: date(x.endtime),
     }, { ref: { value: x.ref }, start: { value: x.starttime } }));
+}
+
+export function templateRows(pool, catalog, stored) {
+  const rows = new Map();
+  function add(name, field, value) {
+    if (!rows.has(name)) rows.set(name, { name });
+    const row = rows.get(name);
+    if (row[field]) row.ambiguous = true;
+    row[field] = value;
+  }
+  for (const entry of catalog || []) add(entry.template, "entry", entry);
+  const prefix = pool + ":vztmpl/";
+  for (const file of stored || []) {
+    if (file.volid.startsWith(prefix)) add(file.volid.slice(prefix.length), "file", file);
+  }
+  return Array.from(rows.values(), row => ({ ...row,
+    status: row.ambiguous ? "Duplicate records" : row.file ?
+      (row.entry ? "Stored" : catalog ? "Stored only" : "Catalog unknown") :
+      stored ? "Catalog only" : "Storage unknown",
+  })).sort((a, b) => Number(!!b.file) - Number(!!a.file) || a.name.localeCompare(b.name));
 }
 
 export function inventory(d) {
@@ -267,6 +288,8 @@ export function inventory(d) {
       ...t,
       Members: t.Members.join(", "),
     })),
+    templates: d.storage.filter(r => r.content?.split(",").includes("vztmpl"))
+      .sort((a, b) => Number(!!b.shared) - Number(!!a.shared) || a.storage.localeCompare(b.storage) || a.node.localeCompare(b.node)),
     images: [
       ...d.images.map(stored),
       ...d.guests

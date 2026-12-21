@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -29,6 +29,13 @@ const source = {
     { node, storage: "shared", shared: 1 },
   ]),
 };
+const catalog = [{ template: "a.tar.zst" }, { template: "b.tar.zst" }];
+const files = ["a", "c"].map(name => ({ volid: "local:vztmpl/" + name + ".tar.zst" }));
+assert.deepEqual(templateRows("local", catalog, files).map(r => r.status), ["Stored", "Stored only", "Catalog only"]);
+assert.equal(templateRows("local", null, files)[0].status, "Catalog unknown");
+assert.equal(templateRows("local", catalog, null)[0].status, "Storage unknown");
+assert.equal(templateRows("local", catalog, files.concat(files))[0].status, "Duplicate records");
+assert.equal(templateRows("other", catalog, files)[0].status, "Catalog only");
 const rows = inventory(source);
 const vm = { ID: 4, Name: "machine", Host: "node" };
 const consoleVM = { ...vm, Type: "VM", State: "running" };

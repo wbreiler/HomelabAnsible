@@ -1,3 +1,4 @@
+import Templates from "./Templates";
 import FirewallRules from "./FirewallRules";
 import EventLog from "./EventLog";
 import Replication from "./Replication";
@@ -77,6 +78,7 @@ const notes = {
     "Tracked Proxmox configuration files. Private deployment files and state are excluded.",
   ansible:
     "Tracked top-level YAML files and playbooks. Private inventories and variables are excluded.",
+  templates: "Compare the selected host’s catalog with template files on storage. Launch uses the existing runner settings.",
   images:
     "ISO files, container images and guest templates available through the cluster.",
   snapshots: "Named snapshots recorded in guest configurations.",
@@ -398,6 +400,7 @@ function PoolDetails({ item, reports, all }) {
   return <SpaceBetween size="m">
     <Select ariaLabel="Reporting host" selectedOption={host} options={hosts}
       onChange={e => choose(e.detail.selectedOption.value)} />
+    {item.Content?.split(",").includes("vztmpl") && <Link href={"#templates/" + encodeURIComponent(item.Pool + "|" + host.value)}>Browse LXC templates</Link>}
     <ResourceDetails pool={{ Pool: item.Pool, Host: host.value }} />
     {item.Content?.split(",").includes("backup") && <Link href="#backups">Browse the PBS backup inventory</Link>}
     <Table variant="embedded" wrapLines items={rows.slice((current - 1) * 10, current * 10)}
@@ -953,6 +956,7 @@ function App() {
               description={jobId ? "Follow a single automation job. Only the current review can be approved." : launchKind ? "Review a new guest plan on the dedicated runner. Creating a plan does not start a guest." : archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
+                  {id === "images" && <Button href="#templates">LXC templates</Button>}
                   {id === "instances" && <>
                     <Button href="#terraform/vm">Create VM</Button>
                     <Button href="#terraform/lxc">Create LXC</Button>
@@ -1000,6 +1004,8 @@ function App() {
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && !launchKind && !jobId && id !== "automation" && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
+              ) : id === "templates" ? (
+                <Templates key={[detail, d.timestamp].join("/")} pools={rows.templates} detail={detail} images={rows.images} />
               ) : id === "usage" ? (
                 <GuestUsage key={detail || ""} instances={rows.usage} hosts={rows.nodes} host={detail} />
               ) : id === "pending" ? (

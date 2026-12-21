@@ -97,6 +97,10 @@ Filters must not change guest identity or authorize guest actions.
 Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Link ISO drives only by exact volume ID and matching host or shared storage.
+Resolve LXC catalogs through a host and pool that advertise vztmpl. Keep
+catalog and storage failures distinct. Match exact volume IDs and never
+forward source URLs. Launch links require a unique file and matching
+runner placement. Keep the runner in control of media selection.
 Never expose host paths or raw disk specifications. Keep unused disks and
 optical drives out of migration, memory snapshot and disk growth calculations.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
