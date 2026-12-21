@@ -77,7 +77,7 @@ export default function GuestPanel(props) {
   </SpaceBetween>;
 }
 
-function GuestActions({ item, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, result, report, log, setLog }) {
+function GuestActions({ item, archives, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, result, report, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
@@ -158,7 +158,7 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
 
   const canEdit = !gated && !protectedIds.includes(item.ID) && managed === true && !item.Lock && !action && !task;
   const history = {
-    id: item.ID, local, backups,
+    id: item.ID, local, backups, archives,
     snapshotError: errors.includes(`/nodes/${item.Host}/${guestKinds[item.Type]}/${item.ID}/snapshot`),
     backupError: errors.includes("PBS backup inventory"),
   };
@@ -311,6 +311,29 @@ export function NativeLinks({ management, item }) {
   );
 }
 
+export function ArchiveContents({ item, backups }) {
+  const matches = backups.filter(b => b.volid === item.Volume);
+  const files = matches.length === 1 && matches[0].files;
+  if (!files?.length || item["Recovery checks"] === "Unavailable")
+    return <Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert>;
+  const review = item["Recovery checks"];
+  return <SpaceBetween size="s">
+    {review !== "—" && <Alert type="warning" header="Recovery checks">
+      <ul>{review.split(" • ").map(note => <li key={note}>{note}</li>)}</ul>
+    </Alert>}
+    {item.Payload.startsWith("No ") && <Alert type="warning" header={item.Payload}>
+      Check the source before relying on this backup. PBS can verify metadata without the guest data.
+    </Alert>}
+    <Table variant="embedded" header={<strong>Archive contents ({files.length})</strong>}
+    items={files} wrapLines columnDefinitions={[
+      { id: "part", header: "Component", cell: f => f.part },
+      { id: "size", header: "Reported size", cell: f => f.size == null ? "Unknown" : f.size.toLocaleString() + " bytes" },
+      { id: "mode", header: "PBS encryption", cell: f =>
+        ({ encrypt: "Encrypted", "sign-only": "Signed only", none: "None" })[f.mode] || "Unknown" },
+    ]} footer="PBS lists archive components. A filesystem archive does not identify individual mounts. Device IDs can be reused. Matching IDs do not prove disk identity or restore success." />
+  </SpaceBetween>;
+}
+
 function RecoveryHistory({ id, local, backups, snapshotError, backupError, restore, remove }) {
   const [page, turn] = useState(1);
   const pages = Math.ceil(backups.length / 5);
@@ -383,7 +406,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = history.backupError ? [] : history.backups.filter(b => b.Recovery === "Check destination")
-    .map(b => ({ label: b.Created, description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
+    .map(b => ({ archive: b, label: b.Created, description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
   const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
   const tags = (item.Tags || "").split(";").filter(Boolean);
@@ -485,6 +508,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                   filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
                   onChange={({ detail }) => { setPoint(detail.selectedOption.value); show(null); setStorage(null); fail(""); }} />
               </FormField>}
+              {mode === "restore" && point && <ArchiveContents item={point.archive} backups={history.archives} />}
               <FormField label="Destination host">
                 <Select selectedOption={target} disabled={busy}
                   options={inventory.nodes.filter(n => n.State === "online").map(n => ({ label: n.Host, value: n.Host }))}

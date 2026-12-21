@@ -73,6 +73,35 @@ export function backupMember(job, guest) {
   return job.members?.find(m => m.vmid === guest.ID && m.type === guestKinds[guest.Type]);
 }
 
+export function archiveReview(item, files, inventory, errors = []) {
+  const vm = item.Format === "pbs-vm";
+  const parts = files.map(f => f.part);
+  const notes = [];
+  if (!parts.includes(vm ? "VM configuration" : "Container configuration"))
+    notes.push("Guest configuration is not listed.");
+  if (!vm && parts.includes("Filesystem payload") && !parts.includes("Filesystem metadata"))
+    notes.push("Filesystem payload is listed without its metadata.");
+  if (parts.includes("Other file")) notes.push("Some archive components could not be identified.");
+  const guests = inventory.instances.filter(g => matchesBackup(g, item));
+  const guest = guests[0];
+  if (guests.length !== 1 || errors.includes(`/nodes/${guest.Host}/${guestKinds[guest.Type]}/${guest.ID}/config`))
+    return [...notes, "No reliable current device list for comparison."];
+  const devices = inventory.volumes.filter(v => v.ID === guest.ID && v.Host === guest.Host &&
+    ["Attached", "Bind mount"].includes(v.Role)).map(v => v.Device);
+  if (!devices.length) return [...notes, "Current device list unavailable."];
+  if (vm) {
+    const saved = parts.filter(p => /^(?:scsi|sata|virtio|ide|efidisk|tpmstate)\d+$/.test(p));
+    const missing = devices.filter(d => !saved.includes(d));
+    const extra = saved.filter(d => !devices.includes(d));
+    if (missing.length) notes.push("Current devices absent from the archive list · " + missing.join(", "));
+    if (extra.length) notes.push("Archived devices absent from current attachments · " + extra.join(", "));
+  } else {
+    const mounts = devices.filter(d => /^mp\d+$/.test(d));
+    if (mounts.length) notes.push("Check these current mounts separately · " + mounts.join(", "));
+  }
+  return notes;
+}
+
 export function matchesBackup(guest, backup) {
   return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
 }
@@ -246,10 +275,14 @@ export function inventory(d) {
         x.files.some(f => payload.test(f.part)) ? (vm ? "Disk image" : "Filesystem") :
         x.files.some(f => f.part === "Other file") ? "Unknown" :
         vm ? "No disk image listed" : "No filesystem listed";
+      const invalid = !x.storage || expected !== x.volid || duplicates.has([x.format, x.vmid, x.ctime].join("/")) ||
+        !Number.isSafeInteger(x.ctime) || x.ctime < 1;
+      const checks = unavailable || invalid || !x.files?.length ? "Unavailable" :
+        archiveReview({ ID: x.vmid, Format: x.format }, x.files, { instances, volumes }, d.errors).join(" • ");
       const Recovery = unavailable ? "Inventory unavailable" :
         !guest ? "No matching instance" :
         !d.managed?.includes(guest.ID) || d.protected?.includes(guest.ID) ? "Outside management" :
-        !x.storage || expected !== x.volid || duplicates.has([x.format, x.vmid, x.ctime].join("/")) || !Number.isSafeInteger(x.ctime) || x.ctime < 1 ?
+        invalid ?
           "Invalid backup identity" :
         x.verification === "failed" ? "Verification failed" : guest.Lock ? "Instance locked" : "Check destination";
       return {
@@ -258,6 +291,7 @@ export function inventory(d) {
         Created: date(x.ctime),
         Recovery,
         Payload,
+        "Recovery checks": checks || "—",
         Storage: x.storage,
         Size: gib(x.size),
         Format: x.format,

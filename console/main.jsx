@@ -8,7 +8,7 @@ import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import { ConsoleTab } from "./GuestConsole";
-import GuestPanel, { NativeLinks } from "./GuestActions";
+import GuestPanel, { ArchiveContents, NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import GuestUsage from "./GuestUsage";
 import BridgeChecks from "./BridgeChecks";
@@ -370,25 +370,6 @@ function StorageLinks({ id, item, all, errors }) {
   </SpaceBetween>;
 }
 
-function ArchiveContents({ item, backups }) {
-  const matches = backups.filter(b => b.volid === item.Volume);
-  const files = matches.length === 1 && matches[0].files;
-  if (!files?.length || ["Inventory unavailable", "Invalid backup identity"].includes(item.Recovery))
-    return <Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert>;
-  return <SpaceBetween size="s">
-    {item.Payload.startsWith("No ") && <Alert type="warning" header={item.Payload}>
-      Check the source before relying on this backup. PBS can verify metadata without the guest data.
-    </Alert>}
-    <Table variant="embedded" header={<strong>Archive contents ({files.length})</strong>}
-    items={files} wrapLines columnDefinitions={[
-      { id: "part", header: "Component", cell: f => f.part },
-      { id: "size", header: "Reported size", cell: f => f.size == null ? "Unknown" : f.size.toLocaleString() + " bytes" },
-      { id: "mode", header: "PBS encryption", cell: f =>
-        ({ encrypt: "Encrypted", "sign-only": "Signed only", none: "None" })[f.mode] || "Unknown" },
-    ]} footer="PBS lists archive components. A filesystem archive does not identify individual mounts. Verification and restore are separate checks." />
-  </SpaceBetween>;
-}
-
 function PoolDetails({ item, reports, all }) {
   const [node, choose] = useState(null);
   const [query, filter] = useState("");
@@ -675,6 +656,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {id === "instances" && (
                 <GuestPanel
                   key={[item.Type, item.ID, item.Name, destination, restoreVolume].join("/")}
+                  archives={backups}
                   restoreVolume={restoreVolume}
                   destination={destination}
                   item={item}
@@ -717,7 +699,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
                 <ResourceDetails nodes={all.nodes} backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
                 columns={2}
-                items={Object.entries(item).map(([label, value]) => ({
+                items={Object.entries(item).filter(([key]) => key !== "Recovery checks").map(([label, value]) => ({
                   label,
                   value: value ?? "—",
                 }))}

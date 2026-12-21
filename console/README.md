@@ -199,6 +199,14 @@ Backup sizes are logical. Backup guest names use current VMID assignments.
 Open a backup date under **Instances → Recovery history** or select a record
 under **Storage → Backups**. **Archive contents** shows the components that
 PBS lists for that backup, their reported sizes and PBS encryption modes.
+Selecting a restore point shows the same archive details before you check
+the destination. **Recovery checks** flags missing configuration, incomplete
+split filesystem metadata and unrecognized components. It compares VM disk,
+EFI and TPM IDs with current attachments on the inventory host. Review
+container mounts separately. IDs can be reused. The controller still checks
+the archived configuration before approval.
+Search **Backups** for **current mounts**, **absent from** or **no reliable**
+to find these warnings. A dash means no additional comparison warning.
 Filter **Payload** by typing **No disk image listed** or **No filesystem listed**
 in the backup search. EFI and TPM state alone do not count as a disk image.
 A disk image does not prove that all guest disks are present.

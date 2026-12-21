@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const membership = clusterMembers({ status: [{ type: "node", name: "a", nodeid: 1, online: 0 },
   { type: "node", name: "b", nodeid: 3, online: 1 }], members: [
@@ -172,6 +172,21 @@ assert.equal(performanceValue({ mem: 0, maxmem: 512 }, "memory"), 0);
 assert.equal(performanceValue({ swapused: 0, swaptotal: 0 }, "swap"), null);
 assert.equal(performanceValue({ disk: 1, maxdisk: 4 }, "diskUsage"), 25);
 assert.equal(performanceValue({ loadavg: 3.5 }, "loadavg"), 3.5);
+
+const archivedVM = { ID: 4, Format: "pbs-vm" };
+const vmInventory = { instances: [{ ID: 4, Type: "VM", Host: "a" }],
+  volumes: ["scsi0", "efidisk0", "ide2", "unused0"].map((Device, i) =>
+    ({ ID: 4, Host: "a", Device, Role: ["Attached", "Attached", "CD-ROM", "Unused disk"][i] })) };
+const parts = ["VM configuration", "efidisk0", "scsi1"].map(part => ({ part }));
+const warnings = archiveReview(archivedVM, parts, vmInventory);
+assert.equal(warnings.length, 2);
+assert.match(warnings[0], /scsi0$/);
+assert.match(warnings[1], /scsi1$/);
+assert.deepEqual(archiveReview(archivedVM, parts, vmInventory, ["/nodes/a/qemu/4/config"]),
+  ["No reliable current device list for comparison."]);
+assert.deepEqual(archiveReview({ ID: 4, Format: "pbs-ct" }, [{ part: "Filesystem payload" }],
+  { instances: [{ ID: 4, Type: "LXC", Host: "a" }], volumes: [{ ID: 4, Host: "a", Device: "mp0", Role: "Bind mount" }] }),
+  ["Guest configuration is not listed.", "Filesystem payload is listed without its metadata.", "Check these current mounts separately · mp0"]);
 
 const archive = inventory({ ...source, backups: [
   { vmid: 1, format: "pbs-vm", ctime: 10 },
@@ -501,3 +516,7 @@ assert.equal(fullRun.entries[0].transfer.percent, 100);
 assert.equal(backupResults(fullRun, false, [])[0].result, "In progress");
 assert.equal(backupResults(fullRun, true, [])[0].result, "Incomplete");
 assert.equal(backupChunk(started, runLines([progressLine])).entries[0].transfer, undefined);
+
+const withFiles = { ...restorePoint, files: [{ part: "Container filesystem" }] };
+assert.match(inventory({ ...source, backups: [withFiles] }).backups[0]["Recovery checks"], /configuration is not listed/);
+assert.equal(inventory({ ...source, backups: [withFiles, withFiles] }).backups[0]["Recovery checks"], "Unavailable");
