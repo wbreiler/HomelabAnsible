@@ -11,11 +11,11 @@ export default function BackupProgress({ run, done, backups = [] }) {
     <Header variant="h3">Guest backup results</Header>
     <div role="status">{count("Finished")} finished · {count("Failed")} failed · {count("Incomplete")} incomplete · {count("In progress")} in progress</div>
     <Table variant="embedded" wrapLines
-      filter={<SpaceBetween size="xs"><TextFilter filteringAriaLabel="Filter guest backup results" filteringPlaceholder="Find VMID, device, mode or result"
+      filter={<SpaceBetween size="xs"><TextFilter filteringAriaLabel="Filter guest backup results" filteringPlaceholder="Find VMID, device, mode, phase or result"
         filteringText={query} onChange={e => filter(e.detail.filteringText)} />
         <Checkbox checked={exclusions} onChange={e => limit(e.detail.checked)}>Reported exclusions only</Checkbox>
       </SpaceBetween>}
-      items={rows.filter(r => (!exclusions || r.excluded) && [r.id, r.type, r.type === "qemu" ? "VM" : "", r.mode, r.result, r.included, r.excluded, r.point?.Payload, r.point?.Verification].join(" ").toLowerCase().includes(query.toLowerCase()))}
+      items={rows.filter(r => (!exclusions || r.excluded) && [r.id, r.type, r.type === "qemu" ? "VM" : "", r.mode, r.phase, r.result, r.included, r.excluded, r.point?.Payload, r.point?.Verification].join(" ").toLowerCase().includes(query.toLowerCase()))}
       empty={query || exclusions ? "No matches" : done ? "No recognized guest results. Check the task output." : "Waiting for guest events…"}
       columnDefinitions={[
         { id: "guest", header: "Guest", cell: r => (r.type === "lxc" ? "LXC " : r.type === "qemu" ? "VM " : "ID ") + r.id },
@@ -26,7 +26,11 @@ export default function BackupProgress({ run, done, backups = [] }) {
           {r.included && <div>Included · {r.included.join(", ")}</div>}
           {r.excluded && <StatusIndicator type="warning">Excluded · {r.excluded.join(", ")}</StatusIndicator>}
         </> : "Not reported" },
-        ...(rows.some(r => r.transfer) ? [{ id: "transfer", header: "Last reported transfer", cell: r => r.transfer ?
+        ...(rows.some(r => r.transfer || r.phase) ? [{ id: "transfer", header: "Last reported transfer", cell: r => r.phase ?
+          <><strong>{r.phase}</strong>
+            {r.firstSync && <div>Initial sync · {r.firstSync}</div>}
+            {r.finalSync && <div>Final sync · {r.finalSync}</div>}
+            {r.resumedAfter && <div>Guest resumed after {r.resumedAfter}</div>}</> : r.transfer ?
           <ProgressBar value={r.transfer.percent} label={r.transfer.size}
             description={r.transfer.elapsed + " · Read " + r.transfer.read + " · Write " + r.transfer.write} /> : "—" }] : []),
         { id: "mode", header: "Mode", cell: r => r.mode || "—" },

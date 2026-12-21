@@ -27,6 +27,22 @@ export function backupChunk(previous, lines) {
       continue;
     }
     if (!last || last.result) continue;
+    if (last.type === "lxc") {
+      const sync = /^INFO: (first|final) sync finished - transferred (\d+(?:\.\d+)?[KMGTPE]?) bytes in (\d+)s$/.exec(text);
+      const resumed = /^INFO: guest is online again after (\d+) seconds?$/.exec(text);
+      const phase = text.startsWith("INFO: starting first sync ") ? "Initial sync" :
+        text === "INFO: suspending guest" ? "Suspending" :
+        text.startsWith("INFO: starting final sync ") ? "Final sync" :
+        text === "INFO: resuming guest" ? "Resuming" :
+        text.startsWith("INFO: Upload directory ") ? "Directory upload" : null;
+      if (sync || resumed || phase) {
+        const event = sync ? { phase: sync[1] === "first" ? "Initial sync complete" : "Final sync complete",
+          [sync[1] + "Sync"]: sync[2] + " bytes in " + sync[3] + "s" } :
+          resumed ? { phase: "Guest resumed", resumedAfter: resumed[1] + "s" } : { phase };
+        entries[entries.length - 1] = { ...last, ...event };
+        continue;
+      }
+    }
     const device = last.type === "qemu" ?
       /^INFO: (include|exclude) disk '((?:scsi|sata|virtio|ide|efidisk|tpmstate)\d{1,3})' '[^']+'(?: .*)?$/.exec(text) :
       /^INFO: (including|excluding (?:bind|device|volume)) mount point (rootfs|mp\d{1,3}) \('[^']+'\) (in backup|from backup \(.+\))$/.exec(text);

@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -142,6 +142,16 @@ assert.deepEqual(inventory({ ...source, nodes: [{ node: "offline" }, { node: "ne
   .nodes.map(n => n["Uptime (days)"]), ["—", 0]);
 const vm = { ID: 4, Name: "machine", Host: "node" };
 const consoleVM = { ...vm, Type: "VM", State: "running" };
+const runningTasks = activityRows([
+  { type: "qmigrate", id: "4" }, { type: "vzdump", id: 4, status: "RUNNING" },
+  { type: "vzdump" }, { type: "vzdump", id: 5 }, { type: "vzdump", node: "peer" },
+  { type: "vzdump", endtime: 200 }, { type: "vzdump", status: "OK" },
+  { type: "vzmigrate", id: "4" }, { type: "qmsnapshot", id: "4", node: "peer" },
+  { type: "qmsnapshot", id: "4", ref: "" }, { type: "vncproxy", id: "4" },
+].map((t, i) => ({ node: "node", starttime: 100, ref: String(i), ...t })));
+assert.deepEqual(activeGuestTasks(consoleVM, runningTasks).map(t => t.ref), ["0", "1"]);
+assert.deepEqual(activeGuestTasks(consoleVM, runningTasks, true).map(t => t.ref), ["0", "1", "2"]);
+assert.deepEqual(activeGuestTasks({ ...consoleVM, Type: "LXC" }, runningTasks).map(t => t.ref), ["1", "7"]);
 const eligible = (changes, snapshots = false) => {
   const { actions, disabled } = actionChoices({ ...consoleVM, Runtime: "running", ...changes }, snapshots);
   return actions.filter(a => !disabled(a));
@@ -494,6 +504,26 @@ const started = backupChunk({ entries: [] }, runLines([
   "INFO: creating Proxmox Backup Server archive 'ct/101/2026-01-01T00:00:00Z'",
 ]));
 assert.equal(backupResults(started, false, [])[0].result, "In progress");
+const syncing = backupChunk(started, runLines([
+  "INFO: starting first sync /private to /other",
+  "INFO: first sync finished - transferred 49.16G bytes in 269s",
+  "INFO: suspending guest",
+  "INFO: starting final sync /private to /other",
+]));
+assert.equal(syncing.entries[0].phase, "Final sync");
+const uploading = backupChunk(syncing, runLines([
+  "INFO: final sync finished - transferred 200 bytes in 2s",
+  "INFO: resuming guest", "INFO: guest is online again after 2 seconds",
+  "INFO: Upload directory /private to /other",
+  "INFO: Starting Backup of VM 102 (qemu)", "INFO: starting first sync /private to /other",
+]));
+assert.equal(uploading.entries[0].firstSync, "49.16G bytes in 269s");
+assert.equal(uploading.entries[0].finalSync, "200 bytes in 2s");
+assert.equal(uploading.entries[0].resumedAfter, "2s");
+assert.equal(uploading.entries[0].phase, "Directory upload");
+assert.equal(uploading.entries[1].phase, undefined);
+assert(!JSON.stringify(uploading).includes("private"));
+assert.equal(backupResults(uploading, false, [])[0].result, "Incomplete");
 const selectedDevices = backupChunk(started, runLines([
   "INFO: including mount point rootfs ('/') in backup",
   "INFO: including mount point rootfs ('/') in backup",

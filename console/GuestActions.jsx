@@ -1,5 +1,6 @@
 import { DestinationCapacity } from "./MigrationChecks";
 import PendingChanges from "./PendingChanges";
+import { GuestTaskLinks } from "./TaskPanel";
 import TaskLog from "./TaskLog";
 import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
@@ -108,9 +109,6 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const [memory, includeMemory] = useState(false);
   const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
-  const backupRuns = item.Lock === "backup" ? inventory.activity.filter(t =>
-    t.Task === "vzdump" && t.Host === item.Host && t.State === "In progress" &&
-    (!t.Resource || String(t.Resource) === String(item.ID))) : [];
   const local = inventory.snapshots.filter(s => s.ID === item.ID);
   const backups = inventory.backups.filter(b => matchesBackup(item, b));
   const snapshots = local.filter(s => s.State === "available")
@@ -298,12 +296,8 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
             <StatusIndicator type="warning">Guest lock · {item.Lock}. Refresh after the task ends.</StatusIndicator>
             <Button onClick={() => refresh(true)}>Refresh inventory</Button>
           </SpaceBetween>}
-          {item.Lock === "backup" && <SpaceBetween size="xs">
-            <Link href="#runs">Backup runs</Link>
-            {backupRuns.map(t => <Link key={t.ref} href={"#runs/" + t.ref}>
-              {t.Resource ? "Guest backup" : "Host backup · check guest list"} · {t.Started}
-            </Link>)}
-          </SpaceBetween>}
+          {item.Lock === "backup" && <Link href="#runs">Backup runs</Link>}
+          {!task && <GuestTaskLinks guest={item} tasks={inventory.activity} follow={t => setLog(t.ref)} />}
           {item.Migration && <StatusIndicator type="info">{item.Migration}.</StatusIndicator>}
           {item.Snapshots === "Unavailable" &&
             <StatusIndicator type="info">Local snapshots are unavailable. Use Back up now for a PBS restore point.</StatusIndicator>}

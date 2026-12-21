@@ -369,9 +369,13 @@ Select a run to follow its output and guest results. **Archived backup runs**
 searches retained tasks on both hosts. Leave VMID blank for multi-guest
 tasks. Proxmox can omit the task-level VMID for those runs.
 
-On a guest with a backup lock, select **Backup runs** or follow an active
-host task. Batch tasks without a VMID may cover other guests. Check the
-guest list in the log. For recognized VM transfer lines the table shows
+On a guest with a backup lock, choose **Follow host backup** to read the
+log inside the instance or open **Backup runs** to browse recent jobs.
+Batch tasks without a VMID may cover other guests. Check the guest list
+in the log. For LXCs the transfer column shows reported initial and final
+sync sizes and times, suspension and resume events and directory upload.
+Resuming the guest does not release the backup lock. For recognized VM
+transfer lines the table shows
 the latest percentage, processed size, elapsed time and read/write rates.
 Even 100% transferred requires a separate finish event. A VM in prelaunch
 during a backup stays locked until Proxmox releases it.
@@ -718,6 +722,10 @@ readiness. Choose a source host or all hosts and click **Check routes**.
 Select routes to check only those guests. The header checkbox selects
 visible eligible routes. Filtering keeps earlier selections. **Clear selection**
 returns to all eligible routes. Each check replaces previous results.
+In the Check column, follow an active guest task in **Live tasks** without
+leaving the selection. Blocked checks may also show a source host backup
+without a guest ID. A concurrent task alone does not identify the cause of
+a lock. Check its guest events, refresh inventory and recheck the route.
 Open an instance or migration from the table. Close the instance to return
 to the same source scope. This tab keeps selections per source until you
 reload the page. Returning or refreshing clears previous check results.

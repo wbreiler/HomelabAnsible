@@ -1,3 +1,4 @@
+import { GuestTaskLinks } from "./TaskPanel";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, CopyToClipboard, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
@@ -51,7 +52,7 @@ function SelectedMoves({ routes, hidden, clear, running }) {
   </SpaceBetween>;
 }
 
-export default function MigrationChecks({ pairs, hosts, source, instances, saved, save }) {
+export default function MigrationChecks({ pairs, hosts, source, instances, saved, save, tasks, pinTask }) {
   const [results, setResults] = useState({});
   const [running, setRunning] = useState(false);
   const { selection, changed } = reconcileMoves(saved, instances, pairs);
@@ -147,9 +148,11 @@ export default function MigrationChecks({ pairs, hosts, source, instances, saved
           {guest.Access && <StatusIndicator type="warning">Access service</StatusIndicator>}</> },
         { id: "source", header: "Source", cell: r => r.guest.Host },
         { id: "target", header: "Destination", cell: r => r.target },
-        { id: "status", header: "Check", cell: r => <StatusIndicator type={
+        { id: "status", header: "Check", cell: r => <SpaceBetween size="xs"><StatusIndicator type={
           { Passed: "success", Blocked: "error", Checking: "in-progress", Unavailable: "warning" }[r.result] || "info"
-        }>{r.result}</StatusIndicator> },
+        }>{r.result}</StatusIndicator>
+          <GuestTaskLinks guest={r.guest} tasks={tasks} follow={pinTask} blocked={r.result === "Blocked" && !r.mode} />
+        </SpaceBetween> },
         { id: "notes", header: "Impact or reason", cell: r => r.result === "Passed" || r.mode === "Shutdown required" ?
           <ExpandableSection headerText={r.mode === "Restart" ? "Restart · connections drop" : r.mode}>
             <DestinationCapacity rows={r.capacity} />

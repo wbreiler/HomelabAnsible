@@ -794,7 +794,7 @@ function App() {
   const [liveTasks, setLiveTasks] = useState(null);
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
   const query = archive ? hash.split("?")[1] || "" : "";
-  const followTasks = id === "replication" || id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
+  const followTasks = id === "migrations" || id === "replication" || id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
   const [panelOpen, openPanel] = useState(false);
   const [pinned, pin] = useState(null);
   const pinTask = task => { pin(task); openPanel(true); };
@@ -1051,6 +1051,7 @@ function App() {
                 <BridgeChecks key={(detail || "") + "/" + d.timestamp} adapters={rows.bridges} hosts={rows.nodes} guest={detail} />
               ) : id === "migrations" ? (
                 <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail}
+                  tasks={activityError ? [] : rows.activity} pinTask={pinTask}
                   instances={rows.instances} saved={moves.get(detail || "") || []}
                   save={selection => saveMoves(old => new Map(old).set(detail || "", selection))} />
               ) : archive ? (

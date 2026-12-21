@@ -237,12 +237,23 @@ export function poolContents(pool, inventory) {
   ];
 }
 
+export function activeGuestTasks(guest, tasks, includeHostBackup = false) {
+  return tasks.filter(t => {
+    if (!t.ref || t.Host !== guest.Host || t.State !== "In progress") return false;
+    if (t.Task === "vzdump" && !t.Resource) return includeHostBackup;
+    if (String(t.Resource) !== String(guest.ID)) return false;
+    return t.Task === "vzdump" || t.Task === "hamigrate" || (guest.Type === "VM" ?
+      /^qm(?:igrate|move|start|stop|shutdown|reboot|suspend|resume|reset|snapshot|delsnapshot|clone|restore|rollback|config)$/.test(t.Task) :
+      /^(?:move_volume|vz(?:migrate|start|stop|shutdown|reboot|snapshot|delsnapshot|clone|restore|rollback))$/.test(t.Task));
+  });
+}
+
 export function activityRows(records) {
   return records
     .toSorted((a, b) => b.starttime - a.starttime)
     .map((x) => Object.defineProperties({
       Task: x.type,
-      State: x.status || "In progress",
+      State: x.endtime ? x.status || "Unknown" : !x.status || x.status === "RUNNING" ? "In progress" : x.status,
       Host: x.node,
       Resource: x.id,
       Started: date(x.starttime),

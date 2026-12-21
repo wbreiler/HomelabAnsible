@@ -1,7 +1,18 @@
 import React, { useState } from "react";
 import { Alert, Button, Header, Pagination, SpaceBetween, Table, TextFilter, Toggle } from "@cloudscape-design/components";
-import { activityRows } from "./data";
+import { activeGuestTasks, activityRows } from "./data";
 import TaskLog from "./TaskLog";
+
+export function GuestTaskLinks({ guest, tasks, follow, blocked }) {
+  const runs = activeGuestTasks(guest, tasks, guest.Lock === "backup" || blocked);
+  if (!runs.length) return null;
+  return <SpaceBetween size="xs">
+    {runs.map(t => <Button key={t.ref} variant="inline-link" onClick={() => follow(t)}>
+      Follow {t.Resource ? t.Task + " · " + t.Resource : "host backup"} · {t.Started}
+    </Button>)}
+    {runs.some(t => !t.Resource) && <div>Host backup has no guest ID. Check guest events in the log.</div>}
+  </SpaceBetween>;
+}
 
 export default function TaskPanel({ feed, error, selected, select, backups }) {
   const [query, search] = useState("");
