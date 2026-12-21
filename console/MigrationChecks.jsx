@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, CopyToClipboard, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
-import { gib, guestKinds, migrationCommand, migrationTotals, reconcileMoves } from "./data";
+import { gib, guestKinds, offlineLink, migrationCommand, migrationTotals, reconcileMoves } from "./data";
 
 export function DestinationCapacity({ rows }) {
   if (!rows?.length) return null;
@@ -150,12 +150,15 @@ export default function MigrationChecks({ pairs, hosts, source, instances, saved
         { id: "status", header: "Check", cell: r => <StatusIndicator type={
           { Passed: "success", Blocked: "error", Checking: "in-progress", Unavailable: "warning" }[r.result] || "info"
         }>{r.result}</StatusIndicator> },
-        { id: "notes", header: "Impact or reason", cell: r => r.result === "Passed" ?
+        { id: "notes", header: "Impact or reason", cell: r => r.result === "Passed" || r.mode === "Shutdown required" ?
           <ExpandableSection headerText={r.mode === "Restart" ? "Restart · connections drop" : r.mode}>
             <DestinationCapacity rows={r.capacity} />
             <ul>{r.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
           </ExpandableSection> : r.notes?.[0] || (!r.eligible ? "Outside dashboard management" : "—") },
-        { id: "review", header: "Action", cell: r => r.result === "Passed" ?
+        { id: "review", header: "Action", cell: r => r.mode === "Shutdown required" ?
+          !stale(r) && !r.guest.Lock && r.guest.Runtime !== "paused" ?
+            <Link href={offlineLink(r.guest, r.target) + back}>Plan offline move</Link> : "Refresh inventory"
+          : r.result === "Passed" ?
           stale(r) ? "Review selection changes" : r.guest.Lock || r.guest.Migration ? "Refresh inventory" : <Link href={"#instances/" + r.guest.ID + "/migrate/" + r.target + back}>Open migration</Link> : "—" },
       ]}
     />

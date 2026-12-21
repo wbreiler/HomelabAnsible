@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -154,6 +154,20 @@ assert.deepEqual(eligible({ "HA target": "started", Migration: "Blocked", Snapsh
 assert(!eligible({ Type: "LXC" }).includes("reset"));
 for (const change of [{ Host: "other" }, { Name: "other" }, { Type: "LXC" }, { ID: 5 }])
   assert.notEqual(reviewLink(consoleVM, "start"), reviewLink({ ...consoleVM, ...change }, "start"));
+const offline = offlineLink(consoleVM, "other");
+const peers = ["node", "other"].map(Host => ({ Host, State: "online" }));
+const stepFor = (change, hosts = peers) => {
+  const item = { ...consoleVM, ...change };
+  return offlineStep(offline, item, [item], hosts)?.step;
+};
+assert.equal(stepFor({}), "shutdown");
+assert.equal(stepFor({ State: "stopped" }), "migrate");
+assert.equal(stepFor({ Host: "other", State: "stopped" }), "start");
+assert.equal(stepFor({ Host: "other" }), "running");
+for (const change of [{ Runtime: "paused" }, { Host: "third" }, { Lock: "backup" }, { Type: "LXC" },
+  { Name: "new" }, { ID: 6 }, { State: "unknown" }]) assert.equal(stepFor(change), undefined);
+assert.equal(stepFor({}, peers.slice(1)), undefined);
+assert.equal(offlineStep(offline, consoleVM, [consoleVM, consoleVM], peers), null);
 const link = consoleLink(consoleVM);
 assert.equal(consoleTarget(link, [consoleVM], [4], []), consoleVM);
 for (const change of [{ State: "stopped" }, { Lock: "backup" }, { Host: "other" }, { ID: 5 }, { Name: "other" }, { Type: "LXC" }])

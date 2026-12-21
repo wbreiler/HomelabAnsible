@@ -733,6 +733,16 @@ The command checks the live identities with the local dashboard configuration.
 It exits with status 1 for a refusal, missing data or combined capacity
 shortfall. It never submits a move or uses a previous approval.
 
+For running VMs with host CPU passthrough, expand **Shutdown required** to
+inspect capacity, network and placement before taking services offline.
+The route remains blocked and excluded from combined estimates. Choose
+**Plan offline move** to keep both hosts visible across inventory refreshes.
+Review shutdown, wait for the task to finish, then prepare the stopped
+migration. Review startup separately if needed. Check task output and
+refresh after each step. The guide follows observed placement and power
+state, so it cannot prove a task succeeded. Opening the link submits nothing.
+A stopped review can still fail if the destination or guest changes.
+
 After every selected route passes, the table sums RAM and local storage
 by destination. It uses the lowest free reading for each resource and does
 not credit outgoing guests. A shortfall can appear even when each guest

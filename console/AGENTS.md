@@ -334,6 +334,10 @@ guest and known peer without issuing approval tokens or queuing tasks.
 Treat stale inventory and unavailable checks separately from refusals.
 A destination link may only preselect a peer. Preserve individual review,
 access-service acknowledgment and confirmation.
+For host CPU VMs, run destination checks before offering shutdown guidance.
+Never issue a live migration review for a running host CPU VM. Keep offline
+guidance tied to one VM identity and host pair. Require fresh, separate
+reviews for shutdown, stopped migration and startup. Never chain writes.
 After migration changes, run check_migrations.py against the deployed service.
 Account for every guest and peer. Inspect each refusal and recheck temporary
 locks. Separate successful reviews from completed migration tasks.

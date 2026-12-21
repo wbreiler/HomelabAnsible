@@ -27,6 +27,20 @@ export function actionChoices(item, hasSnapshots) {
 export const reviewLink = (item, action) => "#instances/" + item.ID + "/review/" + action + "/" +
   [guestKinds[item.Type], item.Host, item.Name].map(encodeURIComponent).join("/");
 
+export const offlineLink = (guest, target) => reviewLink(guest, "offline") + "/" + encodeURIComponent(target);
+
+export function offlineStep(path, item, instances, nodes) {
+  if (item.Type !== "VM" || instances.filter(g => g.ID === item.ID).length !== 1) return null;
+  const [, , , , , source, , target] = path.split("/");
+  if (!target || source === target || ![source, target].includes(item.Host) ||
+      ![source, target].every(host => nodes.filter(n => n.Host === host && n.State === "online").length === 1) ||
+      path !== offlineLink({ ...item, Host: source }, target)) return null;
+  const atTarget = item.Host === target;
+  const step = item.State === "stopped" ? (atTarget ? "start" : "migrate") :
+    item.State === "running" && item.Runtime !== "paused" ? (atTarget ? "running" : "shutdown") : null;
+  return step && !item.Lock ? { source, target, step } : null;
+}
+
 export function instanceLink(hash) {
   return hash.replace(/^#containers(?=\/|$)/, "#instances");
 }

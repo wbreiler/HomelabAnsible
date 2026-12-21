@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
+from collect import OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -339,7 +339,7 @@ def guest_action(phase):
                            spec["action"], spec["id"], spec["host"], plan[1].get("target", "-"))
         return track_task(spec, task)
     except ValueError as exc:
-        return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid Proxmox response."), 409
+        return jsonify(error=str(exc) if type(exc) in (ValueError, OfflineRequired) else "Invalid Proxmox response."), 409
     except (requests.RequestException, KeyError):
         return jsonify(error="Proxmox did not confirm the request. Check Activity log before retrying."), 502
     finally:

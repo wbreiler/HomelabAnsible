@@ -26,7 +26,7 @@ def audit(cfg):
                 else:
                     yield spec, "PASS", ""
             except ValueError as exc:
-                if type(exc) is not ValueError:
+                if type(exc) not in (ValueError, collect.OfflineRequired):
                     yield spec, "ERROR", type(exc).__name__
                 elif vmid in cfg["PROTECTED"] and str(exc) == "Protected or invalid guest":
                     yield spec, "PROTECTED", str(exc)

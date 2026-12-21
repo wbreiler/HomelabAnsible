@@ -7,7 +7,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -180,6 +180,8 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
     return () => { cancelled = true; clearTimeout(timer); };
   }, [task]);
 
+  const guided = reviewPath?.split("/")[3] === "offline";
+  const move = guided && offlineStep(reviewPath, item, inventory.instances, nodes);
   const canEdit = !gated && !protectedIds.includes(item.ID) && managed === true && !item.Lock && !action && !task;
   const history = {
     id: item.ID, local, backups, archives,
@@ -226,6 +228,18 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         {result.text} {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}
+      {guided && (move ? <Alert type="info" header={"Offline move · " + move.source + " → " + move.target}>
+        <SpaceBetween size="xs">
+          <div>Shut down → Migrate while stopped → Start if needed. Each step needs its own review and confirmation.
+            Services stay offline until startup. Check task output before continuing.</div>
+          <div>Inventory shows {item.State} on {item.Host}.</div>
+          {canEdit && !busy && actions.includes(move.step) && !disabled(move.step) &&
+            <Button onClick={() => {
+              if (move.step === "migrate") select(targets.find(t => t.value === move.target));
+              begin(move.step);
+            }}>Prepare {labels[move.step].toLowerCase()} on {move.step === "shutdown" ? move.source : move.target}</Button>}
+        </SpaceBetween>
+      </Alert> : <Alert type="warning">Offline move paused. Check guest identity, state, locks and both hosts. Refresh migration checks before continuing.</Alert>)}
       {item.Access && managed && <AccessWarning item={item} acknowledged={acknowledged} acknowledge={acknowledge} busy={busy} />}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>

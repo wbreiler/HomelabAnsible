@@ -680,6 +680,13 @@ def pinned_lxc(cfg, guest, options, target):
     return f"Preserve CPU pinning ({cpus}) and NUMA memory nodes ({mems}) on {target}."
 
 
+class OfflineRequired(ValueError):
+    def __init__(self, notes):
+        super().__init__("Host CPU passthrough blocks live migration. Review shutdown, recheck the stopped VM, "
+                         "then review the offline move and startup separately.")
+        self.notes = notes
+
+
 def migration_check(cfg, row, target):
     spec = dict(id=row["vmid"], name=row["name"], kind=row["type"], host=row["node"],
                 state=row["status"], action="migrate", target=target)
@@ -688,6 +695,9 @@ def migration_check(cfg, row, target):
     capacity = []
     try:
         _, args, _, notes = review(cfg, spec, capacity=capacity)
+    except OfflineRequired as exc:
+        return dict(spec=spec, result="Blocked", mode="Shutdown required", capacity=capacity,
+                    notes=[str(exc), *exc.notes])
     except ValueError as exc:
         if type(exc) is not ValueError:
             raise
@@ -818,8 +828,6 @@ def migration(cfg, guest, options, base, target, capacity=None):
     vm = guest["type"] == "qemu"
     if bool(check["running"]) != running:
         raise ValueError("Power state changed. Refresh the guest.")
-    if vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
-        raise ValueError("Host CPU passthrough requires a compatibility review. Use an offline move.")
     verified = verified_device(cfg, guest, options, target)
     for key, value in options.items():
         if key == verified:
@@ -905,13 +913,14 @@ def migration(cfg, guest, options, base, target, capacity=None):
             notes.append("Verify the guest's NFS media and download mounts after startup.")
     elif "lxc" in options:
         notes.append(pinned_lxc(cfg, guest, options, target))
-    if running:
+    offline_only = vm and running and options.get("cpu", "").split(",")[0] in ("host", "cputype=host")
+    if running and not offline_only:
         args["online" if vm else "restart"] = 1
         notes.append("Live VM migration may briefly pause I/O." if vm else
                      "Proxmox will stop and restart this LXC. Connections will drop.")
         if vm and check.get("local_disks"):
             args["with-local-disks"] = 1
-    else:
+    elif not running:
         notes.append("Offline migration. The guest stays stopped.")
     notes.extend(networks)
     if local:
@@ -920,6 +929,8 @@ def migration(cfg, guest, options, base, target, capacity=None):
         notes.append("Guest disks use shared storage.")
     notes.extend(migration_placement(cfg, guest, target, status))
     notes.append("Verify final placement and review Terraform drift before the next apply.")
+    if offline_only:
+        raise OfflineRequired(notes)
     return args, notes
 
 

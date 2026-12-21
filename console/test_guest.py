@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from collect import recovery, review
+from collect import migration_check, recovery, review
 from check_migrations import audit
 
 
@@ -273,6 +273,21 @@ class GuestTest(unittest.TestCase):
         self.conf.update(serial0="/dev/ttyS0")
         with self.assertRaisesRegex(ValueError, "serial0"):
             self.plan(kind="qemu", state="stopped")
+
+    def test_offline_preflight(self):
+        self.live.update(type="qemu")
+        self.conf.update(cpu="cputype=host,flags=+aes", scsi0="local:vm-104,size=4G")
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"104": ["qemu", "demo"]})
+        result = migration_check(cfg, self.live, "b")
+        self.assertEqual((result["result"], result["mode"]), ("Blocked", "Shutdown required"))
+        self.assertEqual([c["resource"] for c in result["capacity"]], ["RAM", "local"])
+        self.assertFalse(any("Live VM" in note for note in result["notes"]))
+        with self.assertRaisesRegex(ValueError, "Host CPU"):
+            self.plan(kind="qemu", offline=True)
+        self.routes["/nodes/b/storage"][0]["avail"] = 1
+        blocked = migration_check(cfg, self.live, "b")
+        self.assertNotIn("mode", blocked)
+        self.assertIn("local needs", blocked["notes"][0])
 
     def test_privileged_mount_review(self):
         raw = [["lxc.cgroup2.devices.allow", "a"],
