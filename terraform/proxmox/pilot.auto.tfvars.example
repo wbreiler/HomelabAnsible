@@ -1,3 +1,4 @@
+# Leave runtime_disk_gb and runtime_on_boot unset until a reviewed post-install change.
 pilot = {
   vm_id            = 100 # Select the next free ID after checking live and local inventories.
   node_name        = "your-node"

@@ -1,18 +1,31 @@
 variable "pilot" {
   description = "Local deployment settings for the disposable Debian pilot. Null keeps discovery-only mode."
   type = object({
-    vm_id            = number
-    node_name        = string
-    datastore_id     = string
-    template_file_id = string
-    bridge           = string
-    vlan_id          = number
-    ipv4_address     = string
-    gateway          = string
-    dns_servers      = list(string)
-    ssh_public_key   = string
+    vm_id             = number
+    runtime_on_boot   = optional(bool)
+    runtime_memory_mb = optional(number, 512)
+    runtime_disk_gb   = optional(number, 4)
+    node_name         = string
+    datastore_id      = string
+    template_file_id  = string
+    bridge            = string
+    vlan_id           = number
+    ipv4_address      = string
+    gateway           = string
+    dns_servers       = list(string)
+    ssh_public_key    = string
   })
   default = null
+
+  validation {
+    condition = var.pilot == null ? true : (
+      var.pilot.runtime_memory_mb >= 128 && var.pilot.runtime_memory_mb <= 524288 &&
+      var.pilot.runtime_memory_mb % 128 == 0 &&
+      var.pilot.runtime_disk_gb >= 4 && var.pilot.runtime_disk_gb <= 16384 &&
+      floor(var.pilot.runtime_disk_gb) == var.pilot.runtime_disk_gb
+    )
+    error_message = "Use whole 128 MiB memory increments and a disk of at least 4 GiB."
+  }
 }
 
 resource "proxmox_virtual_environment_container" "pilot" {
@@ -23,7 +36,7 @@ resource "proxmox_virtual_environment_container" "pilot" {
   description   = "Disposable Debian pilot. Provisioning owned by Terraform."
   unprivileged  = true
   started       = true
-  start_on_boot = true
+  start_on_boot = coalesce(var.pilot.runtime_on_boot, true)
   tags          = ["pilot", "terraform"]
 
   # shortcut: bootstrap nesting via the API until the provider omits extra feature flags.
@@ -37,13 +50,13 @@ resource "proxmox_virtual_environment_container" "pilot" {
   }
 
   memory {
-    dedicated = 512
+    dedicated = var.pilot.runtime_memory_mb
     swap      = 0
   }
 
   disk {
     datastore_id = var.pilot.datastore_id
-    size         = 4
+    size         = var.pilot.runtime_disk_gb
     replicate    = false
   }
 

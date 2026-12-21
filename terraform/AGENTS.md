@@ -134,7 +134,9 @@ cache disk. Keep the rebuildable data disk out of backup and replication.
 See the [guest deployment guide](../proxmox/docs/lancache.md).
 For an installed PXE VM, use `runtime_node_name` for a reviewed migration.
 For an already moved VM, verify its destination before using `runtime_migrate = false`.
-Keep runtime CPU, boot order and migration settings out of installer triggers.
+Keep runtime_* fields outside installer triggers, including boot policy and
+disk growth. Preserve installation-time values. Keep pilot and router runtime
+settings independent of current power, firewall and network configuration.
 Preserve disk-first defaults. Limit runtime_boot_order to the original two
 devices and require a single in-place VM update for reviewed reordering. Ignore only
 controller paths, never the guest key contents or whole installer specification.

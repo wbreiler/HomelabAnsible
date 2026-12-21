@@ -101,3 +101,25 @@ run "allow_one_restricted_apt_proxy" {
     error_message = "Allow one Debian-only proxy while keeping outbound policy DROP."
   }
 }
+
+run "router_boot_independent_of_power" {
+  command = plan
+  variables {
+    mc_router = merge(jsondecode(file("mc-router.auto.tfvars.json.example")).mc_router, {
+      started           = true
+      runtime_on_boot   = false
+      runtime_disk_gb   = 8
+      runtime_memory_mb = 1024
+    })
+  }
+  assert {
+    condition = (
+      proxmox_virtual_environment_container.mc_router[0].started &&
+      !proxmox_virtual_environment_container.mc_router[0].start_on_boot &&
+      proxmox_virtual_environment_container.mc_router[0].disk[0].size == 8 &&
+      proxmox_virtual_environment_container.mc_router[0].memory[0].dedicated == 1024 &&
+      proxmox_virtual_environment_container.mc_router[0].network_interface[0].firewall
+    )
+    error_message = "Hardware and boot policy must preserve current power and firewall settings."
+  }
+}

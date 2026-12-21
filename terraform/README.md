@@ -748,6 +748,15 @@ migration is disabled in state. Require a refreshed no-change plan.
 `runtime_cpu_type` defaults to `x86-64-v2-AES` and also accepts `host`.
 These runtime settings stay outside the installer specification.
 
+Nash Cloud can review root disk growth (`runtime_disk_gb`) and a startup
+flag (`runtime_on_boot`) for the pilot, Minecraft router and installed VMs.
+The two container modules also accept `runtime_memory_mb` in 128 MiB steps.
+Omit these options to keep the original defaults. Router startup follows
+`started` unless explicitly overridden. Changing startup must leave the
+current power state, routing and firewall rules alone. For installed VMs,
+keep the original installation inputs intact. Never reduce a grown disk.
+Only a single included disk with a recent backup qualifies for growth.
+
 For an already installed VM, Nash Cloud can review a change to
 `runtime_boot_order` in the private installation entry. The default is disk
 first, followed by `net0` for PXE or `ide2` for ISO. Only those same two

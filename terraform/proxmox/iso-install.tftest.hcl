@@ -256,6 +256,8 @@ run "reorder_installed_pxe_vm" {
         cache_disk_gb       = 768
         runtime_node_name   = "second-node"
         runtime_boot_order  = ["net0", "scsi0"]
+        runtime_disk_gb     = 48
+        runtime_on_boot     = true
         runtime_cpu_type    = "host"
         firmware            = "uefi"
         secure_boot         = true
@@ -274,7 +276,11 @@ run "reorder_installed_pxe_vm" {
   assert {
     condition = (
       proxmox_virtual_environment_vm.iso_installation["automated-test"].boot_order == tolist(["net0", "scsi0"]) &&
-      !contains(keys(local.install_specs["automated-test"]), "runtime_boot_order")
+      proxmox_virtual_environment_vm.iso_installation["automated-test"].on_boot &&
+      proxmox_virtual_environment_vm.iso_installation["automated-test"].disk[0].size == 48 &&
+      !local.install_specs["automated-test"].on_boot &&
+      local.install_specs["automated-test"].disk_gb == 24 &&
+      !anytrue([for key in keys(local.install_specs["automated-test"]) : startswith(key, "runtime_")])
     )
     error_message = "Runtime boot priority must affect only the VM and stay outside installer and PXE inputs."
   }
@@ -293,6 +299,8 @@ run "reject_pxe_device_on_iso_vm" {
       automated-test = {
         vm_id               = 999
         runtime_boot_order  = ["net0", "scsi0"]
+        runtime_disk_gb     = 48
+        runtime_on_boot     = true
         node_name           = "test-node"
         datastore_id        = "test-storage"
         os                  = "debian"

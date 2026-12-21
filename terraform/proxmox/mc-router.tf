@@ -1,20 +1,33 @@
 variable "mc_router" {
   description = "Local mc-router deployment. Null leaves the router guest out of the plan."
   type = object({
-    vm_id            = number
-    node_name        = string
-    datastore_id     = string
-    template_file_id = string
-    ipv4_address     = string
-    gateway          = string
-    ssh_source       = string
-    ssh_public_key   = string
-    started          = optional(bool, false)
-    arvoris_egress   = optional(set(string), [])
-    apt_proxy_ipv4   = optional(string)
-    routes           = map(string)
+    vm_id             = number
+    runtime_on_boot   = optional(bool)
+    runtime_memory_mb = optional(number, 512)
+    runtime_disk_gb   = optional(number, 4)
+    node_name         = string
+    datastore_id      = string
+    template_file_id  = string
+    ipv4_address      = string
+    gateway           = string
+    ssh_source        = string
+    ssh_public_key    = string
+    started           = optional(bool, false)
+    arvoris_egress    = optional(set(string), [])
+    apt_proxy_ipv4    = optional(string)
+    routes            = map(string)
   })
   default = null
+
+  validation {
+    condition = var.mc_router == null ? true : (
+      var.mc_router.runtime_memory_mb >= 128 && var.mc_router.runtime_memory_mb <= 524288 &&
+      var.mc_router.runtime_memory_mb % 128 == 0 &&
+      var.mc_router.runtime_disk_gb >= 4 && var.mc_router.runtime_disk_gb <= 16384 &&
+      floor(var.mc_router.runtime_disk_gb) == var.mc_router.runtime_disk_gb
+    )
+    error_message = "Use whole 128 MiB memory increments and a disk of at least 4 GiB."
+  }
 
   validation {
     condition = var.mc_router == null ? true : (
@@ -43,7 +56,7 @@ resource "proxmox_virtual_environment_container" "mc_router" {
   description   = "Minecraft Java hostname router."
   unprivileged  = true
   started       = var.mc_router.started
-  start_on_boot = var.mc_router.started
+  start_on_boot = coalesce(var.mc_router.runtime_on_boot, var.mc_router.started)
   tags          = ["minecraft", "terraform"]
 
   cpu {
@@ -52,13 +65,13 @@ resource "proxmox_virtual_environment_container" "mc_router" {
   }
 
   memory {
-    dedicated = 512
+    dedicated = var.mc_router.runtime_memory_mb
     swap      = 0
   }
 
   disk {
     datastore_id = var.mc_router.datastore_id
-    size         = 4
+    size         = var.mc_router.runtime_disk_gb
     replicate    = false
   }
 

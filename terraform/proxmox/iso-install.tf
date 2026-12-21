@@ -6,6 +6,8 @@ variable "iso_installations" {
     runtime_node_name   = optional(string)
     runtime_migrate     = optional(bool, true)
     runtime_boot_order  = optional(list(string))
+    runtime_on_boot     = optional(bool)
+    runtime_disk_gb     = optional(number)
     runtime_cpu_type    = optional(string, "x86-64-v2-AES")
     datastore_id        = string
     os                  = string
@@ -53,6 +55,9 @@ variable "iso_installations" {
       can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+=*( [^\\r\\n]*)?$", trimspace(file(pathexpand(vm.ssh_public_key_file))))) &&
       vm.vlan_id >= 0 && vm.vlan_id <= 4094 &&
       (vm.cache_disk_gb == null ? true : vm.os == "debian" && vm.cache_disk_gb >= 1 && floor(vm.cache_disk_gb) == vm.cache_disk_gb) &&
+      (vm.runtime_disk_gb == null ? true : (
+        vm.runtime_disk_gb >= vm.disk_gb && vm.runtime_disk_gb <= 16384 && floor(vm.runtime_disk_gb) == vm.runtime_disk_gb
+      )) &&
       vm.vm_id >= 100 && vm.cores >= 1 && vm.memory_mb >= 2048 && vm.disk_gb >= 24 &&
       try(contains(var.iso_library.nodes, vm.node_name), false) &&
       (vm.runtime_node_name == null ? true : vm.boot_method == "pxe" && contains(var.iso_library.nodes, vm.runtime_node_name)) &&
@@ -79,7 +84,9 @@ resource "terraform_data" "install_identity" {
 locals {
   install_specs = {
     # Runtime settings and cache hardware must not re-arm a verified installation.
-    for name, vm in var.iso_installations : name => merge({ for key, value in vm : key => value if !contains(["cache_disk_gb", "runtime_node_name", "runtime_cpu_type", "runtime_migrate", "runtime_boot_order"], key) }, {
+    for name, vm in var.iso_installations : name => merge({
+      for key, value in vm : key => value if key != "cache_disk_gb" && !startswith(key, "runtime_")
+      }, {
       name          = name
       uuid          = terraform_data.install_identity[name].id
       public_key    = trimspace(file(pathexpand(vm.ssh_public_key_file)))
@@ -148,7 +155,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   machine             = each.value.firmware == "uefi" ? "q35" : "pc"
   description         = "Automatic ${each.value.os} ${upper(each.value.boot_method)} installation. Provisioning owned by Terraform."
   started             = true
-  on_boot             = each.value.on_boot
+  on_boot             = coalesce(var.iso_installations[each.key].runtime_on_boot, each.value.on_boot)
   boot_order          = coalesce(var.iso_installations[each.key].runtime_boot_order, ["scsi0", each.value.boot_method == "pxe" ? "net0" : "ide2"])
   scsi_hardware       = "virtio-scsi-single"
   stop_on_destroy     = true
@@ -176,7 +183,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   disk {
     datastore_id = each.value.datastore_id
     interface    = "scsi0"
-    size         = each.value.disk_gb
+    size         = coalesce(var.iso_installations[each.key].runtime_disk_gb, each.value.disk_gb)
     backup       = each.value.backup
     replicate    = false
     discard      = "on"
