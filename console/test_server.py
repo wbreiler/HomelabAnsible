@@ -22,6 +22,7 @@ assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
+assert client.get("/replication/104-0/log", **opts).status_code == 401
 assert client.get("/activity", **opts).status_code == 401
 assert client.get("/activity/archive", **opts).status_code == 401
 assert client.get("/activity/demo", **opts).status_code == 401
@@ -206,8 +207,25 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.reset_mock()
     assert client.get("/inspect/guest/104/history?cf=MAX%26other", **opts).status_code == 400
     api.assert_not_called()
-    api.return_value = [dict(guest=104, id="104-0"), dict(guest=105, id="105-0")]
-    assert client.get("/inspect/guest/104/replication", **opts).json == [dict(id="104-0")]
+    replica = dict(guest=104, id="104-0", source="src", target="dst", vmtype="qemu")
+    api.return_value = [dict(replica, error="secret", disable=1, pid=141), dict(replica, vmtype="lxc")]
+    assert client.get("/inspect/guest/104/replication", **opts).json == [
+        dict(replica, failed=True, disabled=True, running=True)]
+    log_path = "/replication/104-0/log?end=latest"
+    assert client.get(log_path, **opts).status_code == 404
+    with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
+            server.state["data"]["guests"][0], name="vm"), patch.dict(server.state["data"], replication=[replica]), patch.object(
+            server, "live_guest"):
+        for invalid in ([], [replica, replica], [dict(replica, target="other")], [dict(replica, source="other")],
+                        [dict(replica, guest=105)], [dict(replica, vmtype="lxc")]):
+            api.return_value = invalid
+            assert client.get(log_path, **opts).status_code == 409
+        api.side_effect = [[replica], ([dict(n=1, t="sync finished"), dict(n=2, t="token=hidden"),
+                                        dict(n=3, t="ssh root@host")], 3)]
+        assert [r["Event"] for r in client.get(log_path, **opts).json["rows"]] == [
+            "sync finished", "[sensitive line hidden]", "[sensitive line hidden]"]
+        api.assert_called_with(server.cfg, "/nodes/src/replication/104-0/log?start=0&limit=200", with_total=True)
+        api.side_effect = None
     assert client.get("/inspect/guest/104/tasks?page=-1", **opts).status_code == 400
     api.return_value = [dict(node="src", id="104", upid="UPID:src:test", type="qmstart", starttime=1)] * 51
     page = client.get("/inspect/guest/104/tasks?page=1", **opts).json

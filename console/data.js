@@ -292,6 +292,7 @@ export function inventory(d) {
     })),
     replication: d.replication.map((x) => ({
       Guest: name(x.guest),
+      ID: Number(x.guest),
       Job: x.id,
       Target: x.target,
       State: x.disable ? "Disabled" : "Enabled",
@@ -487,4 +488,40 @@ export function haOverview(inventory, status, rules) {
     };
   });
   return { rows, missing: [...missing] };
+}
+
+export function replicationOverview(inventory, reports) {
+  const live = new Map();
+  for (const [host, jobs] of reports) {
+    for (const job of jobs) {
+      const matches = live.get(job.id) || [];
+      matches.push({ ...job, host });
+      live.set(job.id, matches);
+    }
+  }
+  const configured = new Map(inventory.replication.map(r => [r.Job, r]));
+  return [...new Set([...configured.keys(), ...live.keys()])].map(Job => {
+    const saved = configured.get(Job);
+    const matches = live.get(Job) || [];
+    const r = matches.length === 1 ? matches[0] : null;
+    const ID = saved?.ID ?? Number(r?.guest);
+    const guest = inventory.instances.find(g => g.ID === ID);
+    const verified = r && saved && guest && r.source === r.host && r.target === saved.Target &&
+      r.source === guest.Host && r.vmtype === guestKinds[guest.Type] && Number(r.guest) === ID &&
+      Job.split("-")[0] === String(ID);
+    const result = !matches.length ? "Unavailable" : !verified ? "Refresh inventory" :
+      r.running ? "Running" : r.disabled ? "Disabled" : r.failed ? "Failed" :
+      r.last_sync > 0 ? "Last sync succeeded" : "No successful sync";
+    return {
+      Guest: verified ? guest.Name : saved?.Guest || Job, Job, Result: result,
+      Source: r?.source, Target: r?.target ?? saved?.Target, ID: Number.isInteger(ID) ? ID : null,
+      Schedule: r?.schedule || saved?.Schedule || "Default",
+      "Last success": r ? date(r.last_sync) : "—", "Last attempt": r ? date(r.last_try) : "—",
+      "Next sync": r && !r.disabled ? date(r.next_sync) : "—",
+      "Consecutive failures": r?.fail_count ?? "—",
+      "Duration (s)": r?.duration == null ? "—" : Number(r.duration.toFixed(2)),
+      "Rate limit (MB/s)": r?.rate ?? "—",
+      "Inventory state": saved?.State || "Unknown",
+    };
+  });
 }

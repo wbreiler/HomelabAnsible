@@ -628,13 +628,40 @@ def pending_changes(entries):
 def firewall_page(row, base):
     if not managed(cfg, row):
         abort(404)
+    live_guest(cfg, dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"]))
+    return event_page(base + "/firewall/log", str(row["vmid"]) + " ")
+
+
+@app.get("/replication/<job>/log")
+def replication_log(job):
+    inventory = state.get("data", {})
+    if not re.fullmatch(r"[1-9][0-9]{2,8}-[0-9]{1,3}", job):
+        abort(404)
+    vmid = int(job.split("-")[0])
+    row = next((r for r in inventory.get("guests", []) if r["vmid"] == vmid), None)
+    saved = next((r for r in inventory.get("replication", []) if r["id"] == job and str(r["guest"]) == str(vmid)), None)
+    if not row or not saved or not managed(cfg, row) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", row["node"]):
+        abort(404)
+    try:
+        live_guest(cfg, dict(id=vmid, kind=row["type"], host=row["node"], name=row["name"]))
+        base = "/nodes/" + row["node"] + "/replication"
+        matches = [r for r in api(cfg, base) if r["id"] == job]
+        if len(matches) != 1 or any(matches[0].get(k) != v for k, v in (
+                ("source", row["node"]), ("target", saved["target"]), ("vmtype", row["type"]),
+                ("guest", saved["guest"]))):
+            return jsonify(error="Replication identity or placement changed. Refresh inventory."), 409
+        return event_page(base + "/" + job + "/log", "")
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return jsonify(error="Cannot verify replication or read its log. Refresh inventory."), 502
+
+
+def event_page(path, prefix):
     end = request.args.get("end", "latest")
     if end != "latest" and not re.fullmatch(r"[1-9][0-9]{0,8}", end):
         abort(400)
-    live_guest(cfg, dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"]))
 
     def read(start, limit):
-        return api(cfg, f"{base}/firewall/log?start={start}&limit={limit}", with_total=True)
+        return api(cfg, f"{path}?start={start}&limit={limit}", with_total=True)
 
     if end == "latest":
         lines, total = read(0, 200)
@@ -649,9 +676,12 @@ def firewall_page(row, base):
         lines, total = [], 0
     if (end != "latest" and int(end) > total) or start > total:
         return jsonify(error="The log changed or rotated. Return to the latest events."), 409
-    prefix = str(row["vmid"]) + " "
-    events = [{"Line": line["n"], "Event": line["t"][:1024] if not private_line.search(line["t"])
-               else "[sensitive line hidden]"} for line in lines if line["t"].startswith(prefix)]
+    def clean(text):
+        if private_line.search(text) or (not prefix and re.search(r"\b(?:ssh|scp|rsync|command)\b|/(?:etc|root|usr)/", text, re.I)):
+            return "[sensitive line hidden]"
+        return text[:1024]
+
+    events = [{"Line": line["n"], "Event": clean(line["t"])} for line in lines if line["t"].startswith(prefix)]
     if "end" not in request.args:
         return jsonify(events)
     return jsonify(rows=events, start=start, end=start + len(lines), total=total)
@@ -686,7 +716,7 @@ def inspect_resource(kind, resource, view):
     fields = {
         "rules": ("firewall/rules", RULE_FIELDS),
         "policy": ("firewall/options", "enable policy_in policy_out dhcp ipfilter macfilter ndp radv log_level_in log_level_out"),
-        "replication": ("replication", "id source target schedule rate last_sync next_sync duration fail_count"),
+        "replication": ("replication", "id guest vmtype source target schedule rate last_sync next_sync last_try duration fail_count"),
     }
     if guest:
         fields.update({
@@ -809,7 +839,10 @@ def inspect_resource(kind, resource, view):
             base = "/nodes/" + row["node"]
         data = api(cfg, base + "/" + path)
         if guest and view == "replication":
-            data = [r for r in data if str(r["guest"]) == resource]
+            data = [r for r in data if str(r["guest"]) == resource and r.get("vmtype") == row["type"]]
+        if view == "replication":
+            return jsonify([dict(pick(r, keys), running=bool(r.get("pid")), disabled=bool(r.get("disable")),
+                                 failed=bool(r.get("error") or r.get("fail_count"))) for r in data])
         return jsonify([pick(r, keys) for r in (data if isinstance(data, list) else [data])])
     except (requests.RequestException, KeyError, TypeError, ValueError):
         return jsonify(error="Proxmox could not return this view. Check placement and permissions."), 502

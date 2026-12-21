@@ -78,7 +78,24 @@ details only. Unknown membership and unavailable PBS inventory are separate.
 A verified archive can still omit mounts and does not prove a successful restore.
 
 Backup jobs show selection, exclusions, next run, compression and retention.
-Replication and HA pages show policy. Check completed tasks before relying on recovery.
+Check completed tasks before relying on recovery.
+
+## Replication
+
+Open **Operations → Replication**. The dashboard reads each host every ten
+seconds and checks job identity, guest type, source and destination against
+inventory. Select **Refresh** after a move. **Recheck jobs** requests live
+status without replacing inventory. **Needs review** shows failed runs,
+missing reports, mismatches and enabled jobs with no recorded success.
+
+**Last success** is the start time of the last successful run. Disabled
+jobs can retain old failures. The next scheduled time is hidden for disabled
+jobs. A successful run does not verify the current replica or a restore.
+
+Select a verified managed job to follow its log every five seconds. Pause
+to search a page or read older lines. A new run can replace the log.
+Guest details also link to replication jobs. This page never starts a sync.
+
 ## Live high availability
 
 Open **Operations → High availability** to compare the requested state of

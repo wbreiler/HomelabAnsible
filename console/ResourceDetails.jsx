@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ExpandableSection, LineChart, Link, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
-import FirewallLog from "./FirewallLog";
+import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { snapshotTree, date, gib, performanceValue } from "./data";
 
@@ -210,7 +210,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
-      {firewall ? (open && <FirewallLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
+      {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :

@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -230,3 +230,20 @@ assert.equal(haReport.rows[0]["Max restarts"], 0);
 assert.equal(haReport.rows[2].Guest, "vm:1");
 assert.equal(haOverview(haInventory).rows[0].Result, "Unavailable");
 assert.throws(() => haOverview(haInventory, [...haLive, haLive[0]]));
+
+const job = { id: "101-0", guest: 101, source: "one", vmtype: "lxc", target: "two", last_sync: 120, next_sync: 240 };
+const repInventory = { instances: [{ ID: 101, Name: "ct", Host: "one", Type: "LXC" }],
+  replication: [{ Job: "101-0", ID: 101, Target: "two", Guest: "ct" }] };
+const rep = (...jobs) => replicationOverview(repInventory, [["one", jobs]])[0];
+assert.equal(rep().Result, "Unavailable");
+assert.equal(rep(job).Result, "Last sync succeeded");
+assert.equal(rep(job, job).Result, "Refresh inventory");
+assert.equal(rep({ ...job, vmtype: "qemu" }).Result, "Refresh inventory");
+assert.equal(rep({ ...job, target: "three" }).Result, "Refresh inventory");
+assert.equal(rep({ ...job, failed: true }).Result, "Failed");
+assert.equal(rep({ ...job, failed: true, running: true }).Result, "Running");
+assert.equal(rep({ ...job, last_sync: 0 }).Result, "No successful sync");
+const disabled = rep({ ...job, disabled: true, failed: true, fail_count: 4 });
+assert.equal(disabled.Result, "Disabled");
+assert.equal(disabled["Next sync"], "—");
+assert.equal(disabled["Consecutive failures"], 4);

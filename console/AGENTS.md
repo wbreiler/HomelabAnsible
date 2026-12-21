@@ -60,6 +60,11 @@ Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
 samples are percentages. Leave missing samples and zero capacities blank.
+Match replication reports against the job ID, VMID, guest type and both
+hosts. Treat disabled failure counts as historical. Never infer success
+from an enabled schedule. Revalidate managed identity and the source job
+before each log read. Keep comments, command lines and credentials hidden.
+Do not schedule a sync to test monitoring.
 Join live HA status, rules and inventory by full service ID, including the
 guest type. Keep requested, observed and inventory fields separate. On a
 failed read, remove stale success results. Preserve disabled rule labels.

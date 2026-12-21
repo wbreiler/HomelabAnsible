@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Button, SpaceBetween, Spinner, TextFilter } from "@cloudscape-design/components";
 
-export default function FirewallLog({ url }) {
+export default function EventLog({ url, replication = false }) {
   const [page, show] = useState(null);
   const [history, navigate] = useState([]);
   const [paused, pause] = useState(false);
@@ -55,13 +55,14 @@ export default function FirewallLog({ url }) {
       {error ? "Unavailable" : live ? "Live · every 5 seconds" : paused ? "Paused" : "History"}
       {" · Read at "}{page.time} · {matches.length} of {page.rows.length} shown · {page.total} in current log
     </div>}
-    <TextFilter filteringText={query} filteringAriaLabel="Filter firewall events" filteringPlaceholder="Search this page by address, port or action"
+    <TextFilter filteringText={query} filteringAriaLabel={replication ? "Filter replication events" : "Filter firewall events"}
+      filteringPlaceholder={replication ? "Search this page of the job log" : "Search this page by address, port or action"}
       onChange={e => search(e.detail.filteringText)} />
-    {page && <div className="job-output task-output" role="region" aria-label="Firewall events, newest first" tabIndex={0}>
+    {page && <div className="job-output task-output" role="region" aria-label={replication ? "Replication events, newest first" : "Firewall events, newest first"} tabIndex={0}>
       {matches.map(row => <div key={row.Line}><span>{row.Line}</span><code>{row.Event}</code></div>)}
       {!matches.length && (page.rows.length ? "No matching events on this page." : "No recorded guest events on this page.")}
     </div>}
     <div>Newest first. Each page shows up to 200 entries from the current host. Log rotation or busy periods can cause gaps.
-      An empty log does not establish that traffic was allowed.</div>
+      {replication ? "A new run can replace this log." : "An empty log does not establish that traffic was allowed."}</div>
   </SpaceBetween>;
 }

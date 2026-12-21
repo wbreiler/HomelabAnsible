@@ -1,3 +1,5 @@
+import EventLog from "./EventLog";
+import Replication from "./Replication";
 import HighAvailability from "./HighAvailability";
 import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
@@ -58,7 +60,7 @@ const notes = {
     "Select a security group to inspect its rules. Guest rules are available under Instances.",
   ha: "Requested and observed HA states refresh every five seconds. Inventory columns use the last inventory refresh. At target describes HA state only.",
   replication:
-    "Configured replication jobs. Enabled jobs can still have sync errors.",
+    "Status refreshes every ten seconds. Last success shows when the successful run started. Disabled jobs retain historical failures. Replication does not replace backups.",
   pending: "Live Proxmox configuration changes across VMs and containers. Sensitive settings and host paths are hidden. Terraform previews are separate.",
   migrations: "Check individual guest moves before host maintenance. No capacity is reserved. Moving several guests can change the results.",
   activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
@@ -439,7 +441,7 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
     const collator = new Intl.Collator("en-US", { numeric: true });
     function compare(a, b) {
       if (a == null || b == null) return Number(a == null) - Number(b == null);
-      if (["Created", "Started", "Ended", "Latest backup", "Latest verified backup"].includes(key))
+      if (["Created", "Started", "Ended", "Latest backup", "Latest verified backup", "Last attempt", "Last success", "Next sync"].includes(key))
         return Date.parse(a) - Date.parse(b);
       if (
         [
@@ -520,6 +522,8 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
                 next.set("Tag", tag);
                 return <Link key={tag} href={"#instances?" + next} onFollow={() => setPage(1)}>{tag}</Link>;
               })}</SpaceBetween>
+            ) : id === "replication" && key === "Result" ? (
+              <StatusIndicator type={({ "Last sync succeeded": "success", Disabled: "stopped", Running: "in-progress", Failed: "error" })[x.Result] || "warning"}>{x.Result}</StatusIndicator>
             ) : id === "ha" && key === "Result" ? (
               <StatusIndicator type={x.Result === "At target" ? "success" : x.Result === "Ignored" ? "info" : "warning"}>{x.Result}</StatusIndicator>
             ) : key === "State" ? (
@@ -604,6 +608,14 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
                   refresh={refresh}
                 />
               )}
+              {id === "replication" && !["Unavailable", "Refresh inventory"].includes(item.Result) &&
+                <SpaceBetween size="s">
+                  <Link href={"#instances/" + item.ID}>Open instance</Link>
+                  {managedIds?.includes(item.ID) && <><Header variant="h3">Replication log · {item.Job}</Header>
+                    <EventLog key={item.Job + "/" + item.Source} replication url={"/replication/" + encodeURIComponent(item.Job) + "/log"} /></>}
+                </SpaceBetween>}
+              {id === "instances" && all.replication.filter(r => r.ID === item.ID).map(r =>
+                <Link key={r.Job} href={"#replication/" + encodeURIComponent(r.Job)}>Replication job {r.Job} and log</Link>)}
               {haGuest && <SpaceBetween direction="horizontal" size="s">
                 <Link href={"#instances/" + haGuest.ID}>Open instance</Link>
                 <Link href={"#activity/archive?vmid=" + haGuest.ID}>Task history</Link>
@@ -894,6 +906,11 @@ function App() {
                 <Dashboard d={d} rows={rows} />
               ) : id === "pending" ? (
                 <PendingChanges guests={rows.pending} />
+              ) : id === "replication" ? (
+                <Replication inventory={rows}>
+                  {(jobs, selections) => <Listing id="replication" rows={jobs} selections={selections}
+                    all={rows} managedIds={d.managed} detail={detail} />}
+                </Replication>
               ) : id === "ha" ? (
                 <HighAvailability inventory={rows}>
                   {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}
