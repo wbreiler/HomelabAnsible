@@ -375,7 +375,7 @@ def main():
     if cmd == "watch":
         import controller
         while True:
-            state = rpc()
+            state = rpc(action="poll", scope="guests" if args.guests_only else "all")
             if state["jobs"] and state["jobs"][0]["status"] in ("queued", "approved"):
                 job = state["jobs"][0]
                 if not args.guests_only or job["spec"].get("workflow") in ("guest-edit", "guest-copy"):
@@ -406,6 +406,8 @@ def main():
                 print(slot, address, status)
             for field, value in data.get("placement", {}).items():
                 print(field, value)
+            scopes = data.get("watchers")
+            print("Mac watcher check-ins (last 30s)", "unknown" if scopes is None else ", ".join(scopes) or "none")
             print("Controller workflows:", ", ".join(data.get("workflows", {})))
             for j in data["jobs"]:
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])

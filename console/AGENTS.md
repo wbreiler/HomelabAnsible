@@ -413,6 +413,11 @@ Gunicorn worker process for in-memory reviews until they have a shared store.
 Run the offline tests and production build after changes. Keep guest configuration
 allowlisted. Never commit credentials, inventory snapshots or generated builds.
 
+Only the SSH administrator can announce watcher scope through poll.
+Use worker monotonic time and expire check-ins after 30 seconds. Polling
+must never claim work, renew reviews or persist client details. Distinguish
+a claimed job from a recent poll. Keep manual processing available.
+
 For Nash Cloud automation requests from Codex, use `console/nash` from the
 repository root. Check `console/nash --json list` first. Review the exact job
 before an authorized apply. Use `console/nash terraform plan` for HCP and

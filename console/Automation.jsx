@@ -44,6 +44,24 @@ function summary(s, data) {
       ].join(" · ");
 }
 
+export function ControllerStatus({ data, guest = false }) {
+  const scopes = data?.watchers;
+  const all = scopes?.includes("all");
+  const limited = scopes?.includes("guests");
+  const job = data?.jobs?.[0];
+  const working = job?.spec?.workflow && ["checking", "applying"].includes(job.status);
+  const waiting = guest ? !all && !limited : !all;
+  return <StatusIndicator type={!scopes || working ? "info" : waiting ? "warning" : "success"}>
+    {working ? "The Mac controller has claimed a job. Check its progress in Automation jobs." :
+      !scopes ? "Mac watcher status unavailable." :
+      all ? "Mac watcher checked in for all controller workflows in the last 30 seconds." :
+      limited ? "Mac watcher checked in for guest edits and copies only in the last 30 seconds." :
+      "No Mac watcher check-in in the last 30 seconds."}
+    {" "}{!working && (waiting || !scopes) && (guest ?
+      "Queued previews can wait for manual processing." : "Controller jobs outside the reported scope may need manual processing.")}
+  </StatusIndicator>;
+}
+
 export default function Automation({ tool, inventory, initialKind, jobId }) {
   const tf = tool === "terraform";
   const [data, setData] = useState(null),
@@ -178,6 +196,8 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
         </Alert>
       )}
       {!data && !error && <Spinner />}
+      {data && (tool === "automation" || workflow || latest?.spec?.workflow) &&
+        <ControllerStatus data={error ? null : data} guest={tool !== "automation" && !workflow && ["guest-edit", "guest-copy"].includes(latest?.spec?.workflow)} />}
       {data && tool === "automation" && <Table wrapLines trackBy="id"
         header={<Header variant="h2">Job history</Header>}
         filter={<TextFilter filteringText={query} filteringAriaLabel="Search automation jobs" filteringPlaceholder="Find a job ID, guest, actor or status"

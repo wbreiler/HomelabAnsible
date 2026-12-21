@@ -1,3 +1,4 @@
+import { ControllerStatus } from "./Automation";
 import { DestinationCapacity } from "./MigrationChecks";
 import PendingChanges from "./PendingChanges";
 import { GuestTaskLinks } from "./TaskPanel";
@@ -76,11 +77,11 @@ export function InstanceMenu({ item, inventory, managed, protectedIds, scope }) 
   return <ButtonDropdown variant="inline-icon" ariaLabel={"Actions for " + item.Name + " (" + item.ID + ")"} items={items} />;
 }
 
-async function request(path, payload) {
-  const response = await fetch(path, payload && {
+async function request(path, payload, signal) {
+  const response = await fetch(path, payload ? {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  } : { signal });
   if (response.status === 401) location.assign("/");
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw Error("Check the Activity log before retrying.");
@@ -454,6 +455,28 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
   </ExpandableSection>;
 }
 
+function GuestControllerStatus() {
+  const [data, update] = useState();
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function read() {
+      try {
+        const state = await request("/automation", null, signal);
+        if (!signal.aborted) update(state);
+      } catch {
+        if (!signal.aborted) update(null);
+      }
+      if (!signal.aborted) timer = setTimeout(read, 10000);
+    }
+    read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, []);
+  return data === undefined ? <StatusIndicator type="loading">Checking Mac watcher</StatusIndicator> :
+    <ControllerStatus data={data} guest />;
+}
+
 function GuestSettings({ item, inventory, accessConfirmation, history, remove, restoreVolume }) {
   const [mode, choose] = useState(restoreVolume ? "restore" : "");
   const [value, setValue] = useState("");
@@ -636,6 +659,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
               </SpaceBetween>}
             </>
           )}
+          <GuestControllerStatus />
           {command && <FormField label="Queue this preview with CLI or Codex"
             description="Use the command or the preview button once. Review the plan before approval.">
             <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy Terraform preview"

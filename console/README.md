@@ -1259,6 +1259,14 @@ Nash Cloud keeps one queue, history and approval process. The owner of each
 resource keeps its state. The runner handles dashboard guests and all four packaged
 applications. The Mac handles the HCP workspace and new HCP guest profiles. Keep HCP credentials, plans and private inputs on that Mac.
 
+**Automation jobs**, the guest edit and recovery forms, and `console/nash list`
+show Mac watcher check-ins from the last 30 seconds. `guests` covers
+guest edits and isolated copies only. `all` includes other controller
+workflows. The worker forgets check-ins on restart. A busy controller
+can stop polling while it processes a claimed job. Check its job status
+before intervening. A check-in does not verify credentials or guarantee
+execution. A missing watcher does not affect runner-owned jobs.
+
 1. Run `console/nash publish` on the controller after adding a profile. This sends workflow names
    and tool types to the worker. The web selector lists these alongside runner jobs.
 2. Run `console/nash watch` in a foreground terminal to service controller requests. Stop

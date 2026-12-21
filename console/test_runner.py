@@ -20,6 +20,27 @@ class Policy(unittest.TestCase):
         self.spec = dict(tool="terraform", kind="vm", slot="100", name="nc-test",
                          cores=2, disk=32, memory=2048, key="")
 
+    @patch("runner.time.monotonic")
+    def test_watcher_poll(self, now):
+        self.enterContext(patch.object(r, "watchers", {}))
+        admin = "SSH administrator"
+        poll = dict(action="poll", scope="guests")
+        with self.assertRaises(r.Refused):
+            r.dispatch(poll)
+        for body in [dict(poll, scope="guest-copy"), dict(poll, id="x")]:
+            with self.assertRaises(r.Refused):
+                r.dispatch(body, admin)
+        self.assertEqual(json.loads(r.dispatch({}, admin))["watchers"], [])
+        now.return_value = 10
+        self.assertEqual(json.loads(r.dispatch(poll, admin))["watchers"], ["guests"])
+        now.return_value = 35
+        self.assertEqual(json.loads(r.dispatch(dict(poll, scope="all"), admin))["watchers"], ["guests", "all"])
+        now.return_value = 40
+        self.assertEqual(json.loads(r.dispatch({}))["watchers"], ["all"])
+        now.return_value = 65
+        self.assertEqual(json.loads(r.dispatch({}))["watchers"], [])
+        self.assertFalse(r.HISTORY.exists())
+
     def test_slot_inventory(self):
         r.cfg.update(storage="local", vlan=40, endpoint="secret", provision="secret")
         data = json.loads(r.dispatch({}))

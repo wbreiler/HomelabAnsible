@@ -25,6 +25,7 @@ PLAY = {k: k.replace("_", "-") + "-guests.yml"
 lock = threading.RLock()
 jobs = []
 catalog = {}
+watchers = {}
 PENDING = ("queued", "approved")
 ACTIVE = ("review", "checking", "applying", *PENDING)
 
@@ -305,7 +306,11 @@ def dispatch(body, actor="Pocket ID owner"):
         if (last and "workflow" in last["spec"] and last["status"] in ("checking", "applying")
                 and time.time() - last["updated"] > 4200):
             event(last, "Controller timed out. Check local evidence before retrying.", "interrupted")
-        if body:
+        if isinstance(body, dict) and body.get("action") == "poll":
+            require(actor == "SSH administrator", "Controller access required")
+            require(set(body) == {"action", "scope"} and body["scope"] in ("all", "guests"))
+            watchers[body["scope"]] = time.monotonic()
+        elif body:
             require(isinstance(body, dict))
             action = body.get("action")
             if action in ("publish", "claim", "report"):
@@ -338,7 +343,9 @@ def dispatch(body, actor="Pocket ID owner"):
             if action != "discard" and "workflow" not in last["spec"]:
                 threading.Thread(target=execute, args=(last, action == "apply"), daemon=True).start()
         public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
-        return json.dumps(dict(jobs=public, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
+        now = time.monotonic()
+        recent = [scope for scope, stamp in watchers.items() if now - stamp < 30]
+        return json.dumps(dict(jobs=public, watchers=recent, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
                                occupied=[slot for slot in cfg["slots"] if occupied(slot)],
                                placement={k: cfg[k] for k in ("storage", "bridge", "vlan", "vm", "lxc") if k in cfg},
                                node=cfg["node"], gateway=cfg["gateway"])).encode()

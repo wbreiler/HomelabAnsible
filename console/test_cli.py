@@ -143,6 +143,8 @@ class Client(unittest.TestCase):
                 client["main"]()
         work.assert_called_once()
         self.assertEqual(work.call_args.args[1], json.loads(states[-1]))
+        for call in run.call_args_list:
+            self.assertEqual(json.loads(call.kwargs["input"]), {"action": "poll", "scope": "guests"})
 
     def test_ambiguous_id(self):
         with self.assertRaises(SystemExit):
