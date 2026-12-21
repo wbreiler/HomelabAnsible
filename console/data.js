@@ -196,6 +196,8 @@ export function archiveReview(item, files, inventory, errors = []) {
   return notes;
 }
 
+export const backupLabel = b => [b.Created, b.Timing].filter(Boolean).join(" · ");
+
 export function matchesBackup(guest, backup) {
   return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
 }
@@ -306,6 +308,8 @@ export function inventory(d) {
     ID: x.vmid,
     Type: x.type === "qemu" ? "VM" : "LXC",
     State: x.status,
+    ...(x.created && { "Guest created": date(x.created) }),
+    ...(x.registered && { "Cluster registration": date(x.registered) }),
     ...(x.access_service && { Access: "Access service" }),
     ...(x.qmp && { Runtime: x.qmp }),
     Host: x.node,
@@ -395,6 +399,7 @@ export function inventory(d) {
     .toSorted((a, b) => b.ctime - a.ctime)
     .map(x => {
       const guest = instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }));
+      const created = guest && guests.find(g => g.vmid === guest.ID && g.type === guestKinds[guest.Type])?.created;
       const expected = [x.storage, x.format?.slice(4), x.vmid, x.ctime].join("/");
       const vm = x.format === "pbs-vm";
       const payload = vm ? /^(?:scsi|sata|virtio|ide)\d+$/ : /^(?:Container filesystem|Filesystem payload)$/;
@@ -414,6 +419,7 @@ export function inventory(d) {
         x.verification === "failed" ? "Verification failed" : guest.Lock ? "Instance locked" : "Check destination";
       return {
         Guest: guest?.Name || "Guest " + x.vmid,
+        ...(!invalid && created && x.ctime < created && { Timing: "Predates guest creation" }),
         ID: x.vmid,
         Created: date(x.ctime),
         Recovery,
@@ -491,6 +497,7 @@ export function inventory(d) {
     backups,
     coverage: instances.map(guest => {
       const points = backups.filter(b => matchesBackup(guest, b));
+      const earlier = points.filter(b => b.Timing);
       const scheduled = enabled.filter(j => backupMember(j, guest));
       const disks = scheduled.flatMap(j => backupMember(j, guest).disks);
       const verified = points.find(b => b.Verification === "Verified");
@@ -499,9 +506,10 @@ export function inventory(d) {
         Schedule: missing ? "Unknown" : scheduled.length ? scheduled.map(j => j.schedule || j.id).join(", ") : "No enabled job",
         Included: missing ? "Unknown" : [...new Set(disks.filter(d => d.included).map(d => d.device))].join(", ") || "None",
         Excluded: missing ? "Unknown" : [...new Set(disks.filter(d => !d.included).map(d => d.device))].join(", ") || "None",
-        "Latest backup": unavailable ? "Unavailable" : points[0]?.Created || "None found",
+        "Earlier backups": unavailable || !guest["Guest created"] ? "Unknown" : earlier.length,
+        "Latest backup": unavailable ? "Unavailable" : points[0] ? backupLabel(points[0]) : "None found",
         Verification: unavailable ? "Unavailable" : points[0]?.Verification || "—",
-        "Latest verified backup": unavailable ? "Unavailable" : verified?.Created || "None found",
+        "Latest verified backup": unavailable ? "Unavailable" : verified ? backupLabel(verified) : "None found",
       };
     }),
     jobs: d.jobs.map((x) => ({

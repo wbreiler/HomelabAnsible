@@ -114,6 +114,12 @@ class GuestTest(unittest.TestCase):
         spec = dict(self.spec, action="restore", time=100)
         self.assertIn(record["volid"], recovery(cfg, spec)["notes"])
         self.assertIsNone(recovery(cfg, spec)["required"])
+        with patch.dict(self.conf, meta="ctime=101,uid=private"):
+            notes = recovery(cfg, spec)["notes"]
+            self.assertIn("predates", notes[1])
+            self.assertNotIn("private", str(notes))
+        with patch.dict(self.conf, meta="ctime=100,rtime=200000"):
+            self.assertNotIn("predates", str(recovery(cfg, spec)["notes"]))
         with patch.dict(self.routes, {"/nodes/b/storage/mnemosyne/content?vmid=104": [record, record]}), self.assertRaises(ValueError):
             recovery(cfg, spec)
         for change in [dict(subtype="qemu"), dict(ctime=99), dict(verification={"state":"failed"})]:

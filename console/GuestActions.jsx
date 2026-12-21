@@ -8,7 +8,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, TextFilter, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { snapshotOverview, copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { backupLabel, snapshotOverview, copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -390,12 +390,17 @@ export function NativeLinks({ management, item }) {
 }
 
 export function ArchiveContents({ item, backups }) {
+  const timing = item.Timing && <Alert type="warning" header={item.Timing}>
+    This archive is older than the recorded creation time of the current guest. VMIDs can be reused.
+    Verify the source before restoring. PBS verification checks archive integrity.
+  </Alert>;
   const matches = backups.filter(b => b.volid === item.Volume);
   const files = matches.length === 1 && matches[0].files;
   if (!files?.length || item["Recovery checks"] === "Unavailable")
-    return <Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert>;
+    return <>{timing}<Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert></>;
   const review = item["Recovery checks"];
   return <SpaceBetween size="s">
+    {timing}
     {review !== "—" && <Alert type="warning" header="Recovery checks">
       <ul>{review.split(" • ").map(note => <li key={note}>{note}</li>)}</ul>
     </Alert>}
@@ -437,8 +442,8 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
             ariaLabels={{ nextPageLabel: "Next backups", previousPageLabel: "Previous backups", pageLabel: n => "Page " + n }}
             onChange={e => turn(e.detail.currentPageIndex)} />}
           columnDefinitions={[
-            { id: "backup", header: "Created", cell: b => <Link
-              href={"#backups/" + encodeURIComponent(b.Volume)}>{b.Created}</Link> },
+            { id: "backup", header: "Created", cell: b => <><Link
+              href={"#backups/" + encodeURIComponent(b.Volume)}>{b.Created}</Link>{b.Timing && <div>{b.Timing}</div>}</> },
             ...columns(["Size", "Verification", "Protected"]),
             ...(restore ? [{ id: "restore", header: "Action", cell: b => <Button
               disabled={b.Recovery !== "Check destination"} onClick={() => restore(b)}
@@ -492,7 +497,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = history.backupError ? [] : history.backups.filter(b => b.Recovery === "Check destination")
-    .map(b => ({ archive: b, label: b.Created, description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
+    .map(b => ({ archive: b, label: backupLabel(b), description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
   const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
   const checkCommand = copyCommand(item, mode, target.value, point?.time);

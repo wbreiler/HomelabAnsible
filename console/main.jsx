@@ -498,8 +498,8 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
     const collator = new Intl.Collator("en-US", { numeric: true });
     function compare(a, b) {
       if (a == null || b == null) return Number(a == null) - Number(b == null);
-      if (["Created", "Started", "Ended", "Latest backup", "Latest verified backup", "Last attempt", "Last success", "Next sync"].includes(key))
-        return Date.parse(a) - Date.parse(b);
+      if (["Guest created", "Cluster registration", "Created", "Started", "Ended", "Latest backup", "Latest verified backup", "Last attempt", "Last success", "Next sync"].includes(key))
+        return Date.parse(String(a).split(" · ")[0]) - Date.parse(String(b).split(" · ")[0]);
       if (
         [
           "CPU",
@@ -671,7 +671,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
               {id === "backups" && <ArchiveContents item={item} backups={backups} />}
               {id === "backups" && (item.Recovery === "Check destination" ?
-                <Alert type={item.Verification === "Verified" ? "info" : "warning"} header="Isolated restore"
+                <Alert type={item.Verification === "Verified" && !item.Timing ? "info" : "warning"} header="Isolated restore"
                   action={<Button href={"#instances/" + item.ID + "/restore/" + encodeURIComponent(item.Volume)}>Select for restore</Button>}>
                   {item.Verification !== "Verified" && "PBS has not reported a successful verification. "}
                   Confirm the original identity. The name reflects current inventory and IDs can be reused.
@@ -757,6 +757,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                             x.IPv4,
                             x.Created,
                             x.Verification,
+                            x.Timing,
                             x.Snapshot,
                             x.Size,
                           ]

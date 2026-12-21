@@ -59,6 +59,10 @@ Never renew a privileged configuration digest automatically.
 Require a single-use review for VM pause and resume. Reject HA guests.
 Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
+Expose only creation seconds and registration time converted from milliseconds
+from managed guest meta. Never expose raw metadata or UID. Only creation
+time can trigger a pre-creation warning. Keep earlier archives selectable
+under existing recovery gates and show the warning in both destination checks.
 Match backups to current guests by VMID and guest type. Keep unmatched records
 in the global list. Restore links only preselect a unique, exact volume.
 For manual backup review, read enabled job membership again at confirmation.

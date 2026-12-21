@@ -1093,3 +1093,17 @@ assert.equal(guestCommand(cliRoute.guest, "delete-snapshot", "before", false, nu
   assert.equal(failed.count, "Unknown");
   assert.equal(failed.devices, "Unknown");
 }
+
+{
+  const dated = created => inventory({ ...source, managed: [1], guests: [{ ...source.guests[0], created, registered: 200 }],
+    backups: [{ ...withFiles, verification: "ok" }, { ...withFiles, format: "pbs-vm", volid: "store/vm/1/100" }] });
+  const prior = dated(101);
+  assert.equal(prior.backups[0].Timing, "Predates guest creation");
+  assert.equal(prior.backups[0].Recovery, "Check destination");
+  assert.equal(prior.backups[1].Timing, undefined);
+  assert.equal(prior.coverage[0]["Earlier backups"], 1);
+  assert.match(prior.coverage[0]["Latest verified backup"], /Predates guest creation/);
+  assert.equal(dated(100).backups[0].Timing, undefined);
+  assert.equal(dated(undefined).coverage[0]["Earlier backups"], "Unknown");
+  assert.equal(dated(undefined).backups[0].Timing, undefined);
+}

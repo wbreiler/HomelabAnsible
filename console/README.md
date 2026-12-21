@@ -327,6 +327,15 @@ The console reads metadata only. A missing encryption mode means **Unknown**.
 Backups and restore choices show PBS verification and protection status.
 **No result** means PBS supplied no verification result. Verification does
 not test a guest restore. Protection prevents ordinary pruning on PBS.
+For managed instances, **Guest created** comes from the Proxmox creation
+timestamp. **Cluster registration** can reflect a restore, migration or
+identity assignment. It cannot substitute for a missing creation date.
+Search **Backups** for `Predates guest creation` to locate earlier records.
+The restore form and `nash copy-check restore` flag those dates without
+blocking isolated recovery. Verification checks archive integrity. Neither
+the date nor a successful verification proves which guest supplied the data.
+**Earlier backups** shows Unknown when creation or backup data is missing.
+
 **Storage → Backup coverage** lists each instance’s enabled schedules, included
 and excluded devices, latest PBS result and most recent verified backup by creation date.
 Open a guest or job to filter disks and see exclusions. Disabled jobs appear in

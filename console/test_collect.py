@@ -1,10 +1,17 @@
 import unittest
 from unittest.mock import patch
 
-from collect import snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, check_access
+from collect import guest_dates, snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, check_access
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_guest_dates(self):
+        self.assertEqual(guest_dates(dict(meta="uid=private,rtime=1700000000999,ctime=1600000000")),
+                         dict(created=1600000000, registered=1700000000))
+        self.assertEqual(guest_dates(dict(meta="rtime=1700000000999")), dict(registered=1700000000))
+        for value in [None, "ctime=0", "ctime=99,ctime=100", "ctime=private", "ctime=9999999999999"]:
+            self.assertEqual(guest_dates(dict(meta=value)), {})
+
     @patch("collect.api")
     def test_snapshot_impact(self, api):
         cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})

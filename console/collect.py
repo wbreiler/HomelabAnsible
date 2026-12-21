@@ -499,6 +499,20 @@ def startup_overview(cfg, node):
         return dict(delay=delay, disarmed=ignored, guests=list(pool.map(read, guests)))
 
 
+def guest_dates(options):
+    # PVE stores creation in seconds and cluster registration in milliseconds.
+    meta = options.get("meta")
+    dates = {}
+    if isinstance(meta, str):
+        for field, label, scale in (("ctime", "created", 1), ("rtime", "registered", 1000)):
+            values = [part.split("=", 1)[1] for part in meta.split(",") if part.startswith(field + "=")]
+            if len(values) == 1 and re.fullmatch(r"[1-9][0-9]{0,12}", values[0]):
+                stamp = int(values[0]) // scale
+                if 0 < stamp <= time.time():
+                    dates[label] = stamp
+    return dates
+
+
 def collect(cfg):
     errors = []
 
@@ -513,6 +527,7 @@ def collect(cfg):
         path = f"/nodes/{guest['node']}/{guest['type']}/{guest['vmid']}"
         options = query(path + "/config") or {}
         if managed(cfg, guest):
+            guest.update(guest_dates(options))
             if options.get("digest") and options.get("onboot", 0) in (0, 1):
                 guest["onboot"] = bool(options.get("onboot", 0))
             if guest["vmid"] in cfg.get("ACCESS_SERVICES", []):
@@ -1210,6 +1225,9 @@ def recovery(cfg, body):
         notes = [volume, "PBS verification passed." if verified == "ok" else "No successful verification reported.",
                  "Check the original guest identity. Reused VMIDs may include older guests.",
                  "The controller checks archived disk sizes and network devices during review."]
+        created = guest_dates(conf).get("created")
+        if created and stamp < created:
+            notes.insert(1, "This backup predates the recorded guest creation time. Verify the source before restoring.")
     else:
         raise ValueError("Choose clone or restore.")
     for store in choices:
