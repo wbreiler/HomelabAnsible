@@ -596,6 +596,35 @@ def comparable(options):
     return values
 
 
+def pending_changes(entries):
+    changes = []
+    for entry in entries:
+        removing = bool(entry.get("delete"))
+        if not removing and entry.get("pending") is None:
+            continue
+        key = entry["key"]
+        current = entry.get("value")
+        change = "Remove" if removing else "Add" if current is None else "Modify"
+        if key in SETTINGS:
+            setting = key
+            before, after = current, entry.get("pending")
+        else:
+            details = network_rows([entry]) or disk_rows([entry]) or hardware_rows([entry], [])
+            setting = key if details else "Other setting"
+            values = {"Current": [], "Pending": []}
+            for detail in details:
+                state_name = detail["State"]
+                if state_name not in values:
+                    continue
+                fields = [f"{k}={v}" for k, v in detail.items() if k not in ("State", "Setting")
+                          and not (k == "Device" and v == key)]
+                values[state_name].append(", ".join(fields))
+            before, after = (" · ".join(parts) or "Hidden" for parts in values.values())
+        changes.append(dict(Setting=setting, Change=change, Current=before if current is not None else None,
+                            Pending=None if removing else after))
+    return changes
+
+
 def firewall_page(row, base):
     if not managed(cfg, row):
         abort(404)
@@ -751,6 +780,10 @@ def inspect_resource(kind, resource, view):
                             "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait "
                             "disk maxdisk memhost arcsize loadavg rootused roottotal swapused swaptotal "
                             "pressurecpusome pressurecpufull pressureiosome pressureiofull pressurememorysome pressurememoryfull")
+        if guest and view == "pending":
+            entries = api(cfg, base + "/pending")
+            return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
+                           changes=pending_changes(entries))
         if guest and view == "settings":
             return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])

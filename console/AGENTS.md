@@ -45,6 +45,9 @@ Keep comments and digests out of responses. Separate explicit flags from default
 Keep reported addresses separate from configured values. Resolve bridge and
 VLAN only for a unique MAC within the guest. Preserve partial failure reporting.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
+For pending changes, preserve zero values and removals. Use the settings
+allowlist and sanitized device summaries. Count unknown changes without
+disclosing keys or values. Never count failed or mismatched reads as clean.
 Use the settings allowlist for snapshot comparisons and omit raw disk paths.
 Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current

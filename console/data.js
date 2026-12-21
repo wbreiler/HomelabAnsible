@@ -15,6 +15,7 @@ export const sections = {
     instances: "Instances",
     nodes: "Hosts",
     migrations: "Migration checks",
+    pending: "Pending changes",
     images: "Images",
     types: "Instance types",
   },
@@ -182,6 +183,7 @@ export function inventory(d) {
   const unavailable = d.errors?.includes("PBS backup inventory");
   return {
     instances,
+    pending: instances,
     migrations: instances.flatMap(guest => d.nodes.filter(n => n.node !== guest.Host).map(n => ({
       guest, target: n.node, eligible: d.managed?.includes(guest.ID) && !d.protected?.includes(guest.ID),
     }))),

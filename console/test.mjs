@@ -37,6 +37,7 @@ assert.deepEqual(
     .sort(),
 );
 assert.equal(rows.instances.find(x => x.ID === 4).Runtime, "paused");
+assert.deepEqual(rows.pending.map(g => g.ID), [1, 4]);
 assert.equal(rows.storage.length, 3);
 assert.equal(rows.instances[0].Access, "Access service");
 assert.equal(rows.instances[1].Access, undefined);

@@ -1,3 +1,4 @@
+import PendingChanges from "./PendingChanges";
 import TaskLog from "./TaskLog";
 import GuestConsole from "./GuestConsole";
 import React, { useEffect, useState } from "react";
@@ -242,6 +243,7 @@ function GuestActions({ item, destination, nodes, inventory, errors = [], manage
                   Include VM memory and device state. Saved RAM can contain secrets and uses extra storage.
                 </Checkbox>}</SpaceBetween>
               ) : "Check availability for a single guest backup to Mnemosyne."}
+            {(isPower || action === "stop" || action === "migrate") && <PendingChanges item={item} />}
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
               <Button variant="primary" loading={busy} onClick={submit}

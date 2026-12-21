@@ -1,3 +1,4 @@
+import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
@@ -56,6 +57,7 @@ const notes = {
   ha: "Target states from the Proxmox HA configuration.",
   replication:
     "Configured replication jobs. Enabled jobs can still have sync errors.",
+  pending: "Live Proxmox configuration changes across VMs and containers. Sensitive settings and host paths are hidden. Terraform previews are separate.",
   migrations: "Check individual guest moves before host maintenance. No capacity is reserved. Moving several guests can change the results.",
   activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
   terraform:
@@ -849,6 +851,8 @@ function App() {
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
+              ) : id === "pending" ? (
+                <PendingChanges guests={rows.pending} />
               ) : id === "migrations" ? (
                 <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail} />
               ) : archive ? (

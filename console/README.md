@@ -81,6 +81,17 @@ Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
 ## Inspect guest changes
 
+Open **Compute → Pending changes** to check every VM and container in
+inventory. Select **Include unchanged instances** to check coverage.
+Filter by guest, host, setting or value. Select a guest to open its details.
+**Recheck** reads the same inventory. Use **Refresh** after a move.
+
+Power and migration panels also show pending settings before confirmation.
+This advisory read does not block an operation. If the check fails, inspect
+Proxmox before proceeding. A guest start can activate pending settings.
+The view hides sensitive values and summarizes devices. A hidden change can
+show identical summaries. Terraform previews are separate.
+
 Select **Monitoring and configuration → Disks and mount points** for current
 and pending attachments. Host paths and disk identifiers are hidden.
 **Permissions** lists direct assignments and propagating parent rules.

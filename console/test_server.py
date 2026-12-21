@@ -153,6 +153,22 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert diff[0] == dict(Setting="cores", Current=2, Snapshot=1, Change="Changed")
         assert "secret" not in str(diff) and "/private" not in str(diff)
         api.side_effect = None
+    api.return_value = [
+        dict(key="cores", value=4), dict(key="onboot", value=1, pending=0),
+        dict(key="memory", pending=2048), dict(key="net0", value="bridge=vmbr0,secret=private", delete=1),
+        dict(key="scsi0", pending="local:private,size=16G"), dict(key="dev0", pending="path=/private"),
+        dict(key="cipassword", value="private", pending="private"), dict(key="private", delete=1),
+    ]
+    with patch.dict(server.state["data"]["guests"][0], name="vm"):
+        pending = client.get("/inspect/guest/104/pending", **opts).json
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/pending")
+        assert pending["id"] == 104 and pending["host"] == "src"
+        changes = pending["changes"]
+        assert len(changes) == 7 and "private" not in str(changes) and "cipassword" not in str(changes)
+        assert changes[0] == dict(Setting="onboot", Change="Modify", Current=1, Pending=0)
+        assert changes[1]["Change"] == "Add" and changes[1]["Current"] is None
+        assert changes[2] == dict(Setting="net0", Change="Remove", Current="bridge=vmbr0", Pending=None)
+        assert "16G" in changes[3]["Pending"] and changes[5]["Pending"] == "Hidden"
     api.return_value = [dict(n=1, t="104 rule"), dict(n=2, t="104 token=hidden"), dict(n=3, t="1040 unrelated")]
     assert client.get("/inspect/guest/104/firewall-log", **opts).status_code == 404
     with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
