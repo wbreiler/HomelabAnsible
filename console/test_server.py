@@ -24,6 +24,8 @@ assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
 assert client.get("/replication/104-0/log", **opts).status_code == 401
 assert client.get("/cluster/usage", **opts).status_code == 401
+assert client.get("/cluster/permissions", **opts).status_code == 401
+assert client.get("/inspect/guest/104/effective", **opts).status_code == 401
 assert client.get("/activity", **opts).status_code == 401
 assert client.get("/activity/archive", **opts).status_code == 401
 assert client.get("/activity/demo", **opts).status_code == 401
@@ -124,6 +126,22 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
                         dict(path="/vms/104", roleid="demo", secret="hidden"), dict(path="/vms/1040", propagate=1)]
     assert client.get("/inspect/guest/104/permissions", **opts).json == [
         dict(path="/", propagate=1), dict(path="/vms/104", roleid="demo")]
+    acl = client.get("/cluster/permissions", **opts).json
+    assert len(acl) == 4 and "hidden" not in str(acl)
+    api.assert_called_with(server.cfg, "/access/acl")
+    with patch.dict(server.state["data"], storage=[dict(storage="pool", node="src")]):
+        for url, path in [("guest/104/effective", "/vms/104"), ("host/src/effective", "/nodes/src"),
+                          ("storage/pool/effective?node=src", "/storage/pool")]:
+            api.return_value = {path: {"VM.Console": 0, "VM.Audit": 1}, "/": {"Other": 1}}
+            assert client.get("/inspect/" + url, **opts).json == [
+                dict(Path=path, Privilege="VM.Audit", Propagates="Yes"),
+                dict(Path=path, Privilege="VM.Console", Propagates="No")]
+            api.assert_called_with(server.cfg, "/access/permissions?path=" + path)
+        api.return_value = [dict(path="/storage", propagate=1), dict(path="/storage/pool2", propagate=1)]
+        assert client.get("/inspect/storage/pool/permissions?node=src", **opts).json == [dict(path="/storage", propagate=1)]
+    for bad in ({}, {"/vms/104": {"VM.Audit": "0"}}, {"/vms/104": {"bad/key": 1}}):
+        api.return_value = bad
+        assert client.get("/inspect/guest/104/effective", **opts).status_code == 502
     api.return_value = [dict(key="net0", value="bridge=old,private=secret", pending="bridge=new"),
                         dict(key="ipconfig0", delete=1), dict(key="cipassword", value="secret")]
     assert client.get("/inspect/guest/104/network", **opts).json == [

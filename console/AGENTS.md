@@ -18,6 +18,10 @@ Run test_console.py on Debian. Keep the single-process limit for session revocat
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,
 guest automation previews and consoles. Preserve the controller exclusion.
+For ACLs expose only path, identity type, identity, role and propagation.
+Read effective permissions only for the dashboard identity on an inventory
+path. Never accept a caller-supplied principal or ACL path. A propagation
+flag of zero still grants the privilege. Do not infer grants from role lists.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Allow raw LXC settings during migration only for exact private CPU and

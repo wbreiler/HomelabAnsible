@@ -46,6 +46,19 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Permissions
+
+Open **Datacenter → Permissions** to search visible Proxmox assignments by
+path, identity type, identity or role. Select a role to inspect its privileges.
+Filters match exact values. The text search narrows the filtered table.
+
+On a guest, host or storage pool, **Permissions** lists direct assignments
+and propagating parent rules. **Nash Cloud privileges** shows the privileges
+Proxmox reports for the dashboard token on that exact path. **Propagates → No**
+means the privilege applies here without inheritance by child paths.
+The list does not represent a Pocket ID user's personal Proxmox privileges.
+The dashboard still checks guest identity, configured scope and approvals.
+
 ## Storage pools
 
 Select a pool from **Storage pools** or the dashboard utilization list.

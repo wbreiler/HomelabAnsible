@@ -412,7 +412,9 @@ def recovery_check():
 
 
 RULE_FIELDS = "pos enable type action iface macro proto ipversion source sport dest dport log icmp-type"
+ACL_FIELDS = "path type ugid roleid propagate"
 CLUSTER_VIEWS = {
+    "permissions": ("access/acl", ACL_FIELDS),
     "usage": ("cluster/resources?type=vm", "vmid name node type template status uptime cpu maxcpu mem maxmem "
               "disk maxdisk diskread diskwrite netin netout"),
     "quorum": ("cluster/status", "name type nodeid online quorate nodes version ip"),
@@ -718,7 +720,7 @@ def inspect_resource(kind, resource, view):
             abort(404)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
     elif kind == "storage":
-        if view not in ("runtime", "history") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
+        if view not in ("runtime", "history", "permissions", "effective") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
             abort(404)
         node = request.args.get("node")
         row = next((r for r in inventory.get("storage", []) if r["storage"] == resource and r["node"] == node), None)
@@ -791,10 +793,20 @@ def inspect_resource(kind, resource, view):
                 return jsonify(agent_rows(row, base, view))
             except (requests.RequestException, KeyError, TypeError, ValueError):
                 return jsonify(error="Cannot read the guest agent. Check VM placement, agent service and VM.GuestAgent.Audit."), 502
-        if view == "permissions":
-            parent = "/vms" if guest else "/nodes"
+        if view in ("permissions", "effective"):
+            parent = {"guest": "/vms", "host": "/nodes", "storage": "/storage"}[kind]
             path = parent + "/" + resource
-            return jsonify([pick(acl, "path type ugid roleid propagate") for acl in api(cfg, "/access/acl")
+            if view == "effective":
+                rights = api(cfg, "/access/permissions?path=" + quote(path, safe="/"))
+                if not isinstance(rights, dict) or not isinstance(rights.get(path), dict):
+                    return jsonify(error="Proxmox did not report privileges for this path."), 502
+                # A zero means granted here without propagation.
+                if not all(re.fullmatch(r"[A-Za-z][A-Za-z0-9.]*", key) and value in (0, 1)
+                           for key, value in rights[path].items()):
+                    raise ValueError("Invalid privilege response")
+                return jsonify([dict(Path=path, Privilege=key, Propagates="Yes" if value else "No")
+                                for key, value in sorted(rights[path].items())])
+            return jsonify([pick(acl, ACL_FIELDS) for acl in api(cfg, "/access/acl")
                             if acl["path"] == path or (acl["path"] in ("/", parent) and acl.get("propagate") == 1)])
         if guest and view == "ipsets" and "name" in request.args:
             return firewall_members(base + "/firewall/ipset")

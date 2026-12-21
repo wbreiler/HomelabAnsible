@@ -2,7 +2,7 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, ExpandableSection, LineChart, Link, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, ExpandableSection, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
@@ -10,7 +10,7 @@ import { snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
-  permissions: "Permissions", policy: "Firewall options", replication: "Replication status",
+  permissions: "Permissions", effective: "Nash Cloud privileges", policy: "Firewall options", replication: "Replication status",
 };
 const hostViews = {
   startup: "Startup and shutdown order",
@@ -84,18 +84,62 @@ function TaskHistory({ result, page, turn, backups }) {
   </SpaceBetween>;
 }
 
-function Records({ rows, onSet }) {
+function Permissions({ rows, cluster }) {
+  const [filters, setFilters] = useState({});
+  const [roles, setRoles] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/cluster/roles", { signal: controller.signal }).then(async response => {
+      if (response.status === 401) return location.assign("/");
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!controller.signal.aborted) setRoles(new Map(data.map(r => [r.roleid, r.privs])));
+    }).catch(() => { if (!controller.signal.aborted) setRoles(false); });
+    return () => controller.abort();
+  }, []);
+  const fields = { path: "Path", type: "Identity type", ugid: "Identity", roleid: "Role" };
+  const matches = rows.filter(r => Object.entries(filters).every(([k, v]) => !v || r[k] === v));
+  const rights = roles && roles.get(filters.roleid);
+  return <SpaceBetween size="s">
+    <SpaceBetween direction="horizontal" size="s">
+      {Object.entries(fields).map(([key, label]) =>
+        <Select key={key} ariaLabel={label} filteringType="auto"
+          options={["", ...new Set(rows.map(r => r[key]).filter(Boolean).sort())]
+            .map(value => ({ value, label: value || "All · " + label }))}
+          selectedOption={{ value: filters[key] || "", label: filters[key] || "All · " + label }}
+          onChange={e => setFilters({ ...filters, [key]: e.detail.selectedOption.value })} />)}
+      <Button onClick={() => setFilters({})}>Clear filters</Button>
+    </SpaceBetween>
+    <strong>{matches.length} of {rows.length} visible assignments</strong>
+    {roles === false && <Alert type="warning">Role definitions unavailable. Refresh to retry.</Alert>}
+    {filters.roleid && roles && <Alert header={filters.roleid + " privileges"}>
+      {rights == null ? "Role definition unavailable" : rights.split(",").join(", ") || "No privileges"}
+    </Alert>}
+    <Records key={JSON.stringify(filters)} pageSize={20} rows={matches.map(r => ({ Path: r.path, Type: r.type, Identity: r.ugid, Role: r.roleid,
+      Propagates: r.propagate === 1 ? "Yes" : r.propagate === 0 ? "No" : "Unknown" }))} />
+    {cluster ? "Select a role to inspect its privileges. " : "Includes direct assignments and propagating parent rules. "}
+    Group membership, pools and overrides can change effective access.
+  </SpaceBetween>;
+}
+
+function Records({ rows, onSet, pageSize }) {
+  const [page, turn] = useState(1);
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
   if (!keys.length) return "No entries or explicit overrides.";
-  if (rows.length === 1 && keys.length > 4) {
+  if (!pageSize && rows.length === 1 && keys.length > 4) {
     rows = keys.map(key => ({ Field: key, Value: display(key, rows[0][key]) }));
     keys = ["Field", "Value"];
   }
   const matches = rows.filter(r => Object.values(r).join(" ").toLowerCase().includes(query.toLowerCase()));
-  return <Table variant="embedded" wrapLines items={matches} empty="No matches"
+  const pages = pageSize ? Math.ceil(matches.length / pageSize) : 1;
+  const visible = pageSize ? matches.slice((page - 1) * pageSize, page * pageSize) : matches;
+  return <Table variant="embedded" wrapLines items={visible} empty="No matches"
+    pagination={pages > 1 && <Pagination currentPageIndex={page} pagesCount={pages}
+      ariaLabels={{ nextPageLabel: "Next assignments", previousPageLabel: "Previous assignments", pageLabel: n => "Page " + n }}
+      onChange={e => turn(e.detail.currentPageIndex)} />}
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
-      onChange={e => filter(e.detail.filteringText)} />} columnDefinitions={keys.map(key => ({
+      onChange={e => { turn(1); filter(e.detail.filteringText); }} />} columnDefinitions={keys.map(key => ({
     id: key, header: key, cell: row => key === "poolid" && row.poolid ?
       <Link href={"#instances?Pool=" + encodeURIComponent(row.poolid)}>{row.poolid}</Link> :
       onSet && key === "name" ?
@@ -144,7 +188,7 @@ function SnapshotTree({ rows, id, inventory }) {
 export default function ResourceDetails({ item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
-  const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
+  const views = pool ? options({ runtime: "Pool status", history: "Capacity history", permissions: common.permissions, effective: common.effective }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
     ...(guest && { hardware: item.Type === "VM" ? "Boot order and devices" : "Device access and custom mounts" }),
     ...(item.Type === "VM" && { cloudinit: "Cloud-Init" }),
     ...(guest && managed && { "firewall-log": "Firewall log" }),
@@ -213,6 +257,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
           <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",
             guest: guest ? item.ID : undefined, rules: result.rows }]} /> :
@@ -224,7 +269,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
-      {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
+      {view.value === "effective" && "Proxmox grants these privileges to the dashboard token at this path. Propagation controls inheritance by children. Guest safeguards and approvals still apply."}
       {guest && view.value === "network" && "Guest configuration and pending changes. VM ipconfig entries are cloud-init settings. Use Live addresses for guest-reported values."}
       {view.value === "hardware" && (item.Type === "VM" ?
         "Explicit boot priorities and additional devices. See Disks and mount points or Network adapters for device settings." :

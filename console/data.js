@@ -19,7 +19,7 @@ export const clusterPages = {
   quorum: "Cluster status", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
   aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
-  pci: "PCI mappings", usb: "USB mappings", roles: "Roles", domains: "Realms",
+  pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions", roles: "Roles", domains: "Realms",
   targets: "Notification targets", matchers: "Notification matchers",
 };
 export const sections = {
