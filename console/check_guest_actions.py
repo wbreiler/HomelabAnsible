@@ -29,6 +29,8 @@ def check_guest(cfg, guest):
     counts = Counter()
     for action, name in checks:
         request = dict(spec, action=action, snapshot=name)
+        if allowed and action == "delete-snapshot":
+            request["created"] = next(s["snaptime"] for s in snapshots if s["name"] == name)
         try:
             plan = collect.review(cfg, request)
             if not allowed or plan != collect.review(cfg, request):

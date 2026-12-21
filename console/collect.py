@@ -934,6 +934,30 @@ def migration(cfg, guest, options, base, target, capacity=None):
     return args, notes
 
 
+def snapshot_notes(guest, options, points, pending):
+    devices = {"volumes": [], "networks": []}
+    config(guest, devices, options, inventory=True)
+    parents = [p.get("parent") for p in points if p["name"] == "current"]
+    parent = parents[0] if len(parents) == 1 else "?"
+    notes = ["Current parent · " + (parent if user_snapshot(parent) else "None" if not parent else "Unknown")]
+    for disk in sorted(devices["volumes"], key=lambda d: d["device"]):
+        label = disk["device"] + " · "
+        if disk.get("role"):
+            notes.append(label + disk["role"] + " · media or detached data excluded")
+        elif disk["storage"] in ("Bind mount", "Empty", "Host device"):
+            notes.append(label + "External or empty attachment. Do not rely on snapshot coverage.")
+        else:
+            size = disk.get("size") or ""
+            suffix = " · " + size if re.fullmatch(r"[0-9]+(?:[.][0-9]+)?[KMGT]?", size) else ""
+            notes.append(label + "Attached on " + disk["storage"] + suffix)
+    if has_custom_mounts(options):
+        notes.append("Custom container mounts detected. Check their contents separately.")
+    if any("pending" in row or row.get("delete") for row in pending):
+        notes.append("Pending changes exist. This list shows the current attachments only.")
+    notes.append("Guest-mounted network shares need separate protection. Listed sizes are disk capacities.")
+    return notes
+
+
 def ram_snapshot(cfg, guest, base, options):
     if guest["type"] != "qemu" or guest["status"] != "running" or not managed(cfg, guest):
         raise ValueError("Only a managed running VM can include memory.")
@@ -979,7 +1003,7 @@ def review(cfg, body, *, capacity=None):
     permissions = api(cfg, "/access/permissions")
     if rights[action] not in permissions.get(f"/vms/{vmid}", {}):
         raise ValueError("The console lacks permission for this guest.")
-    options = api(cfg, base + "/config")
+    options = api(cfg, base + ("/config?current=1" if action == "snapshot" else "/config"))
     if options.get("lock") == "backup":
         raise ValueError("A backup lock is active. Wait for the backup to finish and review again.")
     if guest["status"] not in ("running", "stopped"):
@@ -1072,7 +1096,8 @@ def review(cfg, body, *, capacity=None):
             raise ValueError("Use a non-reserved name with 1–40 letters, digits, underscores or hyphens. Start with a letter.")
         if not api(cfg, base + "/feature?feature=snapshot").get("hasFeature"):
             raise ValueError("The guest storage or configuration does not support snapshots.")
-        if any(x["name"] == name for x in api(cfg, base + "/snapshot")):
+        points = api(cfg, base + "/snapshot")
+        if any(x["name"] == name for x in points):
             raise ValueError("This snapshot name already exists.")
         args = {"snapname": name}
         if type(body.get("memory", False)) is not bool:
@@ -1082,6 +1107,7 @@ def review(cfg, body, *, capacity=None):
             args["vmstate"] = 1
         else:
             notes = ["Disk snapshot only. Memory is excluded. A snapshot uses guest storage and does not replace a backup."]
+        notes.extend(snapshot_notes(guest, options, points, api(cfg, base + "/pending")))
     else:
         if "Datastore.AllocateSpace" not in permissions.get("/storage/mnemosyne", {}):
             raise ValueError("Backup storage permission is missing.")

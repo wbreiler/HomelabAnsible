@@ -827,6 +827,11 @@ a lock clears. Proxmox reserves temporary backup snapshots for its own use.
 | Back up now | Submit one snapshot-mode backup to Mnemosyne without requesting pruning. Containers can fall back to suspend mode. Excluded disks and bind mounts remain excluded. |
 | Open in Proxmox | Open the native console, hardware, firewall, replication, restore or task tab. Host details also link to the shell and cluster administration. |
 
+Snapshot review in the dashboard and `nash guest-check` lists the current
+parent and attached devices. Sizes show configured capacity. A pending disk
+change can differ from this list. Protect external mounts separately. A PBS
+backup exclusion does not by itself exclude a disk from a named snapshot.
+
 Select **Review** before submitting an operation. The server checks the live
 guest identity, power state, configuration digest, lock and permissions.
 A confirmation expires after two minutes or on a web service restart. The

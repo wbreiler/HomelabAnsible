@@ -287,7 +287,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
                 copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
               <div>Read-only check. This cannot submit or approve the operation.</div>
             </ExpandableSection>}
-            {(isPower || action === "stop" || action === "migrate") && <PendingChanges item={item} />}
+            {(isPower || action === "stop" || action === "migrate" || action === "snapshot") && <PendingChanges item={item} />}
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
               <Button variant="primary" loading={busy} onClick={submit}

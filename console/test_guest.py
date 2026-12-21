@@ -38,6 +38,7 @@ class GuestTest(unittest.TestCase):
         for kind in ("qemu", "lxc"):
             self.routes[f"/nodes/a/{kind}/104/pending"] = []
             self.routes[f"/nodes/a/{kind}/104/config"] = self.conf
+            self.routes[f"/nodes/a/{kind}/104/config?current=1"] = self.conf
             self.routes[f"/nodes/a/{kind}/104/migrate?target=b"] = self.check
         self.enterContext(patch("collect.api", side_effect=lambda cfg, path: self.routes[path]))
 
@@ -356,6 +357,22 @@ class GuestTest(unittest.TestCase):
             with patch.dict(self.conf, mp0=self.conf["mp0"].replace(flag, "")), self.assertRaises(ValueError):
                 review(cfg, self.spec)
 
+    def test_snapshot_current_attachments(self):
+        base = "/nodes/a/lxc/104"
+        self.routes[base + "/config"] = dict(self.conf, rootfs="future:disk")
+        self.conf.update(rootfs="local:disk,size=4G,backup=0", mp0="/secret,mp=/data",
+                         mp1="local:disk,size=secret", unused0="local:secret",
+                         lxc=[["lxc.mount.entry", "/secret"]])
+        self.routes[base + "/snapshot"].append(dict(name="current", parent="old"))
+        self.routes[base + "/pending"].append(dict(key="rootfs", pending="secret"))
+        notes = self.plan(action="snapshot", snapshot="new")[3]
+        self.assertIn("Current parent · old", notes)
+        self.assertIn("rootfs · Attached on local · 4G", notes)
+        for label in ["mp0 · External", "Custom container", "Pending changes", "unused0 · Unused disk"]:
+            self.assertIn(label, str(notes))
+        for private in ["secret", "future"]:
+            self.assertNotIn(private, str(notes))
+
     def test_snapshot_memory_is_explicit_and_rechecked(self):
         cfg = {"PROTECTED": [], "MANAGED_GUESTS": {"104": ["qemu", "demo"]}}
         self.live["type"] = "qemu"
@@ -366,8 +383,12 @@ class GuestTest(unittest.TestCase):
         store = dict(storage="local", content="images", active=1, avail=4 << 30)
         self.routes["/nodes/a/storage"] = [store]
         self.conf.update(memory="1024", scsi0="local:disk,size=4G")
+        self.conf["ide2"] = "images:iso/private.iso,media=cdrom"
         spec = dict(self.spec, kind="qemu", action="snapshot", snapshot="example", vmstate=1)
-        self.assertEqual(review(cfg, spec)[1], {"snapname": "example"})
+        preview = review(cfg, spec)
+        self.assertEqual(preview[1], {"snapname": "example"})
+        self.assertIn("ide2 · CD-ROM", str(preview[3]))
+        self.assertNotIn("private.iso", str(preview))
         for invalid in [1, "true", None]:
             with self.assertRaises(ValueError):
                 review(cfg, dict(spec, memory=invalid))
