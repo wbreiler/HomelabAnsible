@@ -75,6 +75,12 @@ the option. Use **Migration checks** to review a specific move.
 
 ## Host packages and repositories
 
+Open **Hosts → Monitoring and configuration → Runtime** and enable **Compare
+hosts** to see live CPU topology, load, memory, root disk, kernel and boot
+settings side by side. Pause to freeze the five-second sample. Failed reads
+remove the affected column until it recovers. Available memory includes
+reclaimable memory and does not guarantee that a migration will fit.
+
 Under **Hosts → Monitoring and configuration**, open **Available updates**
 for cached candidates or **Package versions** for the Proxmox package list
 and running kernel. A dash means the host omitted the version. Refresh only

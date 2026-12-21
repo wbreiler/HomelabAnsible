@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -59,7 +59,7 @@ function display(key, value) {
   if (["time", "notafter", "notbefore", "snaptime", "last_sync", "next_sync"].includes(key)) return date(value);
   if (typeof value === "number" && ["total-bytes", "used-bytes", "used", "total", "avail", "size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
     "diskread", "diskwrite", "netin", "netout"].includes(key)) return gib(value);
-  if (key === "uptime") return Math.floor(value / 86400) + "d " + Math.floor(value % 86400 / 3600) + "h " + Math.floor(value % 3600 / 60) + "m";
+  if (key === "uptime") return uptime(value);
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
@@ -227,7 +227,7 @@ function Packages({ rows, versions }) {
   </SpaceBetween>;
 }
 
-function Services({ host, nodes }) {
+function LiveHosts({ host, nodes, view }) {
   const [all, compare] = useState(false);
   const [paused, pause] = useState(false);
   const [version, refresh] = useState(0);
@@ -240,16 +240,23 @@ function Services({ host, nodes }) {
     async function read() {
       const reports = await Promise.all(hosts.split(",").map(async name => {
         try {
-          const res = await fetch("/inspect/host/" + encodeURIComponent(name) + "/services", { signal: controller.signal });
+          const res = await fetch("/inspect/host/" + encodeURIComponent(name) + "/" + view, { signal: controller.signal });
           if (res.status === 401) location.assign("/");
           const rows = res.ok && await res.json();
-          if (Array.isArray(rows) && rows.every(r => typeof r?.name === "string")) return [name, rows];
+          if (Array.isArray(rows) && (view === "runtime" ? rows.length === 1 && rows[0]?.uptime != null : rows.every(r => typeof r?.name === "string"))) return [name, rows];
         } catch { /* Show unavailable hosts separately. */ }
         return [name, null];
       }));
       if (controller.signal.aborted) return;
       const time = new Date().toLocaleTimeString();
       show(previous => {
+        if (view === "runtime") {
+          const available = reports.filter(([, rows]) => rows).map(([name, rows]) => [name, hostSummary(rows[0])]);
+          return { hosts, time, unavailable: reports.filter(([, rows]) => !rows).map(([name]) => name),
+            rows: Object.keys(available[0]?.[1] || {}).map(key => ({
+              "Host metric": key, ...Object.fromEntries(available.map(([name, values]) => [name, values[key] ?? "—"])),
+            })) };
+        }
         const last = previous?.hosts === hosts ? previous : null;
         const status = serviceStatus(reports, last?.rows, time);
         return { ...status, hosts, time, changes: [...status.changes, ...(last?.changes || [])].slice(0, 50) };
@@ -258,7 +265,7 @@ function Services({ host, nodes }) {
     }
     read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [hosts, paused, version]);
+  }, [hosts, paused, version, view]);
   const current = report?.hosts === hosts ? report : null;
   const count = label => current.rows.filter(r => r.Status === label).length;
   return <SpaceBetween size="s">
@@ -268,8 +275,12 @@ function Services({ host, nodes }) {
       {nodes.length > 1 && <Checkbox checked={all} onChange={e => { pause(false); compare(e.detail.checked); }}>Compare hosts</Checkbox>}
     </SpaceBetween>
     {!current ? <Spinner /> : <>
-      {!!current.unavailable.length && <Alert type="warning">Service status unavailable on {current.unavailable.join(", ")}. {paused ? "Updates paused." : "Retrying."}</Alert>}
+      {!!current.unavailable.length && <Alert type="warning">{view === "runtime" ? "Runtime" : "Service status"} unavailable on {current.unavailable.join(", ")}. {paused ? "Updates paused." : "Retrying."}</Alert>}
       <div>{paused ? "Paused" : "Live · every 5 seconds"} · Checked at {current.time}</div>
+      {view === "runtime" ? <>
+        <div>Available memory includes reclaimable memory. Free memory is currently unused.</div>
+        {!!current.rows.length && <Records rows={current.rows} />}
+      </> : <>
       {!!current.rows.length && <>
         <div>{current.rows.length} entries · {count("running")} running · {count("Failed")} failed · {count("Enabled but inactive")} enabled but inactive · {count("Not installed")} not installed</div>
         <Records rows={current.rows} />
@@ -277,6 +288,7 @@ function Services({ host, nodes }) {
       <strong>Observed changes</strong>
       <div>Latest 50 changes between successful samples in this view. Short transitions can be missed.</div>
       {current.changes.length ? <Records rows={current.changes} /> : "No changes observed."}
+      </>}
     </>}
   </SpaceBetween>;
 }
@@ -412,8 +424,8 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const quorum = cluster === "quorum";
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
-  const services = view.value === "services";
-  const selfUpdating = firewall || services;
+  const liveHosts = !cluster && !pool && !guest && ["services", "runtime"].includes(view.value);
+  const selfUpdating = firewall || liveHosts;
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const [device, inspect] = useState("");
@@ -481,7 +493,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
-      {services ? (open && <Services host={item.Host} nodes={nodes} />) :
+      {liveHosts ? (open && <LiveHosts key={view.value} view={view.value} host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         pool && view.value === "backups" ? <SpaceBetween size="s">
@@ -515,7 +527,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
       {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
-      {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
+      {guest && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}

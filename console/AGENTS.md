@@ -88,6 +88,8 @@ guest type only. Check managed identity, running state, name and VMID.
 Keep only numeric counters for recognized disks and the VM's own tap
 devices. Show failure counts only when accounting is enabled. Use uptime
 deltas and discard stale baselines. Never infer LXC device counters from totals.
+Allowlist nested host status fields. Keep free and available memory distinct.
+Drop failed host samples and show missing Secure Boot data as unknown.
 Keep bridge comparisons read-only. Match the exact bridge on each host,
 check complete VLAN ranges and flag unavailable reports separately. Never
 use these results to bypass a migration or guest review.

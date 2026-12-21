@@ -970,7 +970,7 @@ def inspect_resource(kind, resource, view):
         })
     else:
         fields.update({
-            "runtime": ("status", "uptime pveversion kversion loadavg wait"),
+            "runtime": ("status", "uptime pveversion kversion loadavg wait cpu"),
             "network": ("network", "iface type active autostart method method6 cidr gateway cidr6 gateway6 mtu "
                         "bridge_ports bridge_vlan_aware bridge_vids bridge_stp bridge_fd vlan-id vlan-raw-device "
                         "slaves bond_mode bond-primary bond_miimon bond_xmit_hash_policy ovs_ports ovs_bonds ovs_bridge tag"),
@@ -1174,6 +1174,12 @@ def inspect_resource(kind, resource, view):
         if guest and view == "replication":
             base = "/nodes/" + row["node"]
         data = api(cfg, base + "/" + path)
+        if kind == "host" and view == "runtime":
+            sections = {"cpuinfo": "model sockets cores cpus mhz", "boot-info": "mode secureboot",
+                        "current-kernel": "machine release", "memory": "used total free available",
+                        "swap": "used total", "rootfs": "used total avail", "ksm": "shared"}
+            return jsonify([{**pick(data, keys), **{k: pick(data.get(k) or {}, fields)
+                                                    for k, fields in sections.items()}}])
         if guest and view == "replication":
             data = [r for r in data if str(r["guest"]) == resource and r.get("vmtype") == row["type"]]
         if view == "replication":

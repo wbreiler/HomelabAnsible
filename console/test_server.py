@@ -43,6 +43,13 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get("/inspect/" + url, **opts).status_code == 404
     assert client.get("/inspect/guest/104/history?period=all", **opts).status_code == 400
     api.assert_not_called()
+    api.return_value = {"cpu": 0, "cpuinfo": dict(model="demo", flags="hidden"), "secret": "hidden",
+                        "boot-info": dict(mode="efi", secureboot=0), "memory": dict(available=10, free=3)}
+    status = client.get("/inspect/host/src/runtime", **opts).json[0]
+    api.assert_called_once_with(server.cfg, "/nodes/src/status")
+    assert status["cpuinfo"] == {"model": "demo"} and "secret" not in status
+    assert status["boot-info"]["secureboot"] == status["cpu"] == 0 and status["memory"]["available"] == 10
+    api.reset_mock()
     with patch.dict(server.state["data"], storage=[dict(storage="local-zfs", node="src")]):
         url = "/inspect/storage/local-zfs/"
         for path in ("runtime?node=dst", "tasks?node=src", "history?node=src&cf=bogus", "history"):

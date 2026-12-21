@@ -68,6 +68,23 @@ export const gib = (n) =>
     : (n / 2 ** 30).toLocaleString("en-US", { maximumFractionDigits: 2 }) +
       " GiB";
 export const pct = (n) => (n == null ? "—" : (100 * n).toFixed(1) + "%");
+export const uptime = seconds => seconds == null ? "—" : Math.floor(seconds / 86400) + "d " + Math.floor(seconds % 86400 / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
+export function hostSummary(r) {
+  const cpu = r.cpuinfo || {}, boot = r["boot-info"] || {}, kernel = r["current-kernel"] || {};
+  const usage = v => v?.total > 0 && v.used != null
+    ? gib(v.used) + " / " + gib(v.total) + " (" + pct(v.used / v.total) + ")" : "—";
+  return {
+    "CPU usage": pct(r.cpu), "I/O wait": pct(r.wait), "Load (1, 5, 15 min)": r.loadavg?.join(" · "),
+    "Memory used": usage(r.memory), "Memory available": gib(r.memory?.available), "Memory free": gib(r.memory?.free),
+    "KSM shared": gib(r.ksm?.shared), "Swap used": r.swap?.total === 0 ? "No swap" : usage(r.swap),
+    "Root disk used": usage(r.rootfs), "Root disk available": gib(r.rootfs?.avail),
+    Processor: cpu.model, Sockets: cpu.sockets, "Physical cores": cpu.cores, "Logical CPUs": cpu.cpus,
+    "Frequency (MHz)": cpu.mhz, Architecture: kernel.machine, Kernel: kernel.release || r.kversion,
+    Proxmox: r.pveversion, "Boot mode": boot.mode === "efi" ? "UEFI" : boot.mode,
+    "Secure Boot": boot.secureboot == null ? "—" : Number(boot.secureboot) ? "Enabled" : "Disabled",
+    Uptime: uptime(r.uptime),
+  };
+}
 export const date = (t) => (t ? new Date(t * 1000).toLocaleString() : "—");
 export function backupMember(job, guest) {
   return job.members?.find(m => m.vmid === guest.ID && m.type === guestKinds[guest.Type]);

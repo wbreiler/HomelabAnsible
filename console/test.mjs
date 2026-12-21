@@ -1,6 +1,16 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const host = hostSummary({cpu: 0, wait: 0.02, memory: {used: 2 ** 30, total: 2 ** 31, available: 2 ** 30, free: 0},
+  swap: {total: 0}, "boot-info": {secureboot: 0}});
+assert.equal(host["Memory used"], "1 GiB / 2 GiB (50.0%)");
+assert.equal(host["Memory available"], "1 GiB");
+assert.equal(host["Memory free"], "0 GiB");
+assert.equal(host["Swap used"], "No swap");
+assert.equal(host["Secure Boot"], "Disabled");
+assert.equal(hostSummary({})["Secure Boot"], "—");
+assert.equal(host["I/O wait"], "2.0%");
 
 const membership = clusterMembers({ status: [{ type: "node", name: "a", nodeid: 1, online: 0 },
   { type: "node", name: "b", nodeid: 3, online: 1 }], members: [
