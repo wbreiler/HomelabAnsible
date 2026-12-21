@@ -748,6 +748,12 @@ migration is disabled in state. Require a refreshed no-change plan.
 `runtime_cpu_type` defaults to `x86-64-v2-AES` and also accepts `host`.
 These runtime settings stay outside the installer specification.
 
+For the pilot, Minecraft router and installed VMs, optional `runtime_tags`
+stores user labels. Omitting it preserves each module's default labels.
+Keep numeric IP tags under iptag ownership. Use the [reviewed tag workflow](../console/README.md#guest-tags)
+to change one user tag at a time. Normal Terraform runs ignore tag changes.
+Keep this field out of the original installer inputs.
+
 Nash Cloud can review root disk growth (`runtime_disk_gb`) and a startup
 flag (`runtime_on_boot`) for the pilot, Minecraft router and installed VMs.
 The two container modules also accept `runtime_memory_mb` in 128 MiB steps.

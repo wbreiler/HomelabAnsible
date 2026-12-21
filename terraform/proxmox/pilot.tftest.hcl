@@ -57,6 +57,7 @@ run "edited_pilot" {
   variables {
     pbs_storage_password = "mock-pbs-password"
     pilot = {
+      runtime_tags      = ["demo", "terraform"]
       runtime_memory_mb = 1024
       runtime_disk_gb   = 8
       runtime_on_boot   = false
@@ -81,6 +82,7 @@ run "edited_pilot" {
       proxmox_virtual_environment_container.pilot[0].cpu[0].limit == 1 &&
       proxmox_virtual_environment_container.pilot[0].memory[0].dedicated == 1024 &&
       proxmox_virtual_environment_container.pilot[0].disk[0].size == 8 &&
+      proxmox_virtual_environment_container.pilot[0].tags == tolist(["demo", "terraform"]) &&
       !proxmox_virtual_environment_container.pilot[0].start_on_boot &&
       proxmox_virtual_environment_container.pilot[0].started &&
       length(proxmox_virtual_environment_container.pilot[0].mount_point) == 0

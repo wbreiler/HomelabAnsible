@@ -255,6 +255,7 @@ run "reorder_installed_pxe_vm" {
         boot_method         = "pxe"
         cache_disk_gb       = 768
         runtime_node_name   = "second-node"
+        runtime_tags        = ["demo", "terraform"]
         runtime_boot_order  = ["net0", "scsi0"]
         runtime_disk_gb     = 48
         runtime_on_boot     = true
@@ -280,6 +281,7 @@ run "reorder_installed_pxe_vm" {
       proxmox_virtual_environment_vm.iso_installation["automated-test"].disk[0].size == 48 &&
       !local.install_specs["automated-test"].on_boot &&
       local.install_specs["automated-test"].disk_gb == 24 &&
+      proxmox_virtual_environment_vm.iso_installation["automated-test"].tags == tolist(["demo", "terraform"]) &&
       !anytrue([for key in keys(local.install_specs["automated-test"]) : startswith(key, "runtime_")])
     )
     error_message = "Runtime boot priority must affect only the VM and stay outside installer and PXE inputs."

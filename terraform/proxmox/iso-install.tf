@@ -6,6 +6,7 @@ variable "iso_installations" {
     runtime_node_name   = optional(string)
     runtime_migrate     = optional(bool, true)
     runtime_boot_order  = optional(list(string))
+    runtime_tags        = optional(list(string), ["terraform", "iso-install"])
     runtime_on_boot     = optional(bool)
     runtime_disk_gb     = optional(number)
     runtime_cpu_type    = optional(string, "x86-64-v2-AES")
@@ -160,7 +161,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   scsi_hardware       = "virtio-scsi-single"
   stop_on_destroy     = true
   reboot_after_update = false
-  tags                = ["terraform", "iso-install"]
+  tags                = var.iso_installations[each.key].runtime_tags
 
   cpu {
     cores = each.value.cores

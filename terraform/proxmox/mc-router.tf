@@ -2,6 +2,7 @@ variable "mc_router" {
   description = "Local mc-router deployment. Null leaves the router guest out of the plan."
   type = object({
     vm_id             = number
+    runtime_tags      = optional(list(string), ["minecraft", "terraform"])
     runtime_on_boot   = optional(bool)
     runtime_memory_mb = optional(number, 512)
     runtime_disk_gb   = optional(number, 4)
@@ -57,7 +58,7 @@ resource "proxmox_virtual_environment_container" "mc_router" {
   unprivileged  = true
   started       = var.mc_router.started
   start_on_boot = coalesce(var.mc_router.runtime_on_boot, var.mc_router.started)
-  tags          = ["minecraft", "terraform"]
+  tags          = var.mc_router.runtime_tags
 
   cpu {
     cores = 1

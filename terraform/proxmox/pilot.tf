@@ -2,6 +2,7 @@ variable "pilot" {
   description = "Local deployment settings for the disposable Debian pilot. Null keeps discovery-only mode."
   type = object({
     vm_id             = number
+    runtime_tags      = optional(list(string), ["pilot", "terraform"])
     runtime_on_boot   = optional(bool)
     runtime_memory_mb = optional(number, 512)
     runtime_disk_gb   = optional(number, 4)
@@ -37,7 +38,7 @@ resource "proxmox_virtual_environment_container" "pilot" {
   unprivileged  = true
   started       = true
   start_on_boot = coalesce(var.pilot.runtime_on_boot, true)
-  tags          = ["pilot", "terraform"]
+  tags          = var.pilot.runtime_tags
 
   # shortcut: bootstrap nesting via the API until the provider omits extra feature flags.
   features {
