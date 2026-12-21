@@ -11,6 +11,22 @@ export function consoleTarget(hash, instances, managed, protectedIds) {
     managed?.includes(guest.ID) && protectedIds && !protectedIds.includes(guest.ID) ? guest : null;
 }
 
+export function actionChoices(item, hasSnapshots) {
+  const vmActions = item.Type === "VM" && item.State === "running"
+    ? item.Runtime === "paused" ? ["resume"] : item.Runtime === "running" ? ["pause", "reset"] : []
+    : [];
+  const power = item.Runtime === "paused" ? [] : item.State === "running" ? ["reboot", "shutdown"] :
+    item.State === "stopped" ? ["start"] : [];
+  const actions = [...power, ...vmActions, "migrate", "snapshot", "backup",
+    ...(item.State === "running" ? ["stop"] : []), ...(hasSnapshots ? ["delete-snapshot"] : [])];
+  const disabled = a => !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) ||
+    (a === "migrate" && !!item.Migration) || (a === "snapshot" && item.Snapshots === "Unavailable");
+  return { power, vmActions, actions, disabled };
+}
+
+export const reviewLink = (item, action) => "#instances/" + item.ID + "/review/" + action + "/" +
+  [guestKinds[item.Type], item.Host, item.Name].map(encodeURIComponent).join("/");
+
 export function instanceLink(hash) {
   return hash.replace(/^#containers(?=\/|$)/, "#instances");
 }

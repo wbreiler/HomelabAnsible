@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -128,6 +128,18 @@ assert.deepEqual(inventory({ ...source, nodes: [{ node: "offline" }, { node: "ne
   .nodes.map(n => n["Uptime (days)"]), ["—", 0]);
 const vm = { ID: 4, Name: "machine", Host: "node" };
 const consoleVM = { ...vm, Type: "VM", State: "running" };
+const eligible = (changes, snapshots = false) => {
+  const { actions, disabled } = actionChoices({ ...consoleVM, Runtime: "running", ...changes }, snapshots);
+  return actions.filter(a => !disabled(a));
+};
+assert.deepEqual(eligible({ Lock: "backup" }), []);
+assert.deepEqual(eligible({ State: "stopped" }), ["start", "migrate", "snapshot", "backup"]);
+assert.deepEqual(eligible({ Runtime: "paused" }), ["resume", "migrate", "snapshot", "backup", "stop"]);
+assert.deepEqual(eligible({ "HA target": "started", Migration: "Blocked", Snapshots: "Unavailable" }, true),
+  ["reboot", "shutdown", "reset", "backup", "stop", "delete-snapshot"]);
+assert(!eligible({ Type: "LXC" }).includes("reset"));
+for (const change of [{ Host: "other" }, { Name: "other" }, { Type: "LXC" }, { ID: 5 }])
+  assert.notEqual(reviewLink(consoleVM, "start"), reviewLink({ ...consoleVM, ...change }, "start"));
 const link = consoleLink(consoleVM);
 assert.equal(consoleTarget(link, [consoleVM], [4], []), consoleVM);
 for (const change of [{ State: "stopped" }, { Lock: "backup" }, { Host: "other" }, { ID: 5 }, { Name: "other" }, { Type: "LXC" }])

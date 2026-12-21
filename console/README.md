@@ -400,6 +400,14 @@ completion times or account for failed tasks. Refresh after a migration.
 
 ## Find instances
 
+Open the **…** menu beside an instance name for its console, power,
+migration, backup and snapshot shortcuts. The menu also links to task
+history, backup coverage and bridge checks. Operations open the same
+review or confirmation as instance details. Selecting a menu item never
+submits an operation. The detached console requires a separate connection.
+The menu omits unavailable operations. Select the instance name for details,
+including locks and tracked work. Refresh inventory after a move.
+
 Under **Instances**, group VMs and containers by host, type, state,
 resource pool or tag. Expand a group to see its guests. An instance can
 appear under each of its tags. The total counts each matching guest once.

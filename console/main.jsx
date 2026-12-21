@@ -9,7 +9,7 @@ import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import { ConsoleTab } from "./GuestConsole";
-import GuestPanel, { ArchiveContents, NativeLinks } from "./GuestActions";
+import GuestPanel, { ArchiveContents, InstanceMenu, NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import GuestUsage from "./GuestUsage";
 import BridgeChecks from "./BridgeChecks";
@@ -439,7 +439,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -569,7 +569,12 @@ function Listing({ pinTask, id, restoreVolume, selections, startup, scope = "", 
           sortingField: key,
           cell: (x) =>
             x.members && group ? (i === 0 ? <strong>{x.Name} ({x.members.length})</strong> : null) :
-            i === 0 ? (
+            i === 0 && id === "instances" ? (
+              <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+                <InstanceMenu item={x} inventory={all} managed={managedIds} protectedIds={protectedIds} scope={scope} />
+                <Link href={"#instances/" + x.ID + scope}>{x.Name || "Unknown"}</Link>
+              </SpaceBetween>
+            ) : i === 0 ? (
               <Link href={live ? "#instances/" + x.ID : archive ? "#activity/archive/" + x.ref + archive : "#" + id + "/" + token(id, x) + scope}>
                 {x[key] || "Unknown"}
               </Link>
@@ -667,7 +672,8 @@ function Listing({ pinTask, id, restoreVolume, selections, startup, scope = "", 
               {checks && <Link href={"#" + checks}>Return to migration checks</Link>}
               {id === "instances" && (
                 <GuestPanel
-                  key={[item.Type, item.ID, item.Name, destination, restoreVolume].join("/")}
+                  key={[item.Type, item.ID, item.Name, destination, restoreVolume, reviewPath].join("/")}
+                  reviewPath={reviewPath}
                   archives={backups}
                   restoreVolume={restoreVolume}
                   destination={destination}
@@ -1050,6 +1056,7 @@ function App() {
                   id={id}
                   rows={rows[id]}
                   startup={id === "nodes" && path.split("/")[2] === "startup"}
+                  reviewPath={id === "instances" && path.split("/")[2] === "review" ? path : null}
                   scope={id === "instances" ? hash.slice(path.length) : ""}
                   restoreVolume={id === "instances" && path.split("/")[2] === "restore" ? path.split("/").slice(3).join("/") : null}
                   destination={id === "instances" && path.split("/")[2] === "migrate" ? path.split("/")[3] : null}

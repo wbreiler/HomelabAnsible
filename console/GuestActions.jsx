@@ -4,10 +4,10 @@ import TaskLog from "./TaskLog";
 import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
+  Alert, Button, ButtonDropdown, Checkbox, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { bootSource, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -15,6 +15,27 @@ const labels = {
   pause: "Pause VM", resume: "Resume VM", reset: "Hard reset",
   stop: "Force stop", "delete-snapshot": "Delete snapshot",
 };
+
+const taskKey = item => ["nash-task", item.ID, item.Type, item.Name].join("-");
+
+export function InstanceMenu({ item, inventory, managed, protectedIds, scope }) {
+  const items = [];
+  const available = managed?.includes(item.ID) && protectedIds && !protectedIds.includes(item.ID) &&
+    inventory.instances.filter(g => g.ID === item.ID).length === 1 && !sessionStorage.getItem(taskKey(item));
+  if (available) {
+    const link = consoleLink(item);
+    if (consoleTarget(link, inventory.instances, managed, protectedIds))
+      items.push({ id: "console", text: "Console in new tab", external: true, href: link });
+    const { actions, disabled } = actionChoices(item, inventory.snapshots.some(s => s.ID === item.ID && s.State === "available"));
+    for (const id of actions) {
+      if (!disabled(id)) items.push({ id, text: labels[id], href: reviewLink(item, id) + scope });
+    }
+  }
+  items.push({ id: "history", text: "Task history", href: "#activity/archive?vmid=" + item.ID },
+    { id: "coverage", text: "Backup coverage", href: "#coverage/" + item.ID },
+    { id: "bridges", text: "Bridge checks", href: "#bridges/" + item.ID });
+  return <ButtonDropdown variant="inline-icon" ariaLabel={"Actions for " + item.Name + " (" + item.ID + ")"} items={items} />;
+}
 
 async function request(path, payload) {
   const response = await fetch(path, payload && {
@@ -31,7 +52,7 @@ async function request(path, payload) {
 
 export default function GuestPanel(props) {
   const { item, inventory } = props;
-  const store = ["nash-task", item.ID, item.Type, item.Name].join("-");
+  const store = taskKey(item);
   const [result, report] = useState(null);
   const [log, setLog] = useState(() => sessionStorage.getItem(store + "-log"));
   const [selected, select] = useState(null);
@@ -78,7 +99,7 @@ export default function GuestPanel(props) {
   </SpaceBetween>;
 }
 
-function GuestActions({ item, archives, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, result, report, log, setLog }) {
+function GuestActions({ item, reviewPath, archives, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, result, report, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
@@ -99,14 +120,15 @@ function GuestActions({ item, archives, restoreVolume, destination, nodes, inven
   const requested = targets.find(t => t.value === destination);
   const [target, select] = useState(requested || (targets.length === 1 ? targets[0] : null));
   const [task, track] = useState(() => sessionStorage.getItem(store));
-  const [action, choose] = useState(requested && !task && !item.Lock && !item.Migration ? "migrate" : "");
+  const { actions, power, vmActions, disabled } = actionChoices(item, snapshots.length);
+  const [action, choose] = useState(() => {
+    if (task || !managed || protectedIds.includes(item.ID) || item.Lock) return "";
+    if (requested && !item.Migration) return "migrate";
+    if (!reviewPath || inventory.instances.filter(g => g.ID === item.ID).length !== 1) return "";
+    return actions.find(a => !disabled(a) && reviewLink(item, a) === reviewPath) || "";
+  });
   const deleting = action === "delete-snapshot";
   const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
-  const vmActions = managed && item.Type === "VM" && item.State === "running"
-    ? item.Runtime === "paused" ? ["resume"] : item.Runtime === "running" ? ["pause", "reset"] : []
-    : [];
-  const power = item.Runtime === "paused" ? [] : item.State === "running" ? ["reboot", "shutdown"] :
-    item.State === "stopped" ? ["start"] : [];
   const isPower = power.includes(action);
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
     item.Host + (action === "migrate" && target ? " → " + target.value :
@@ -268,11 +290,8 @@ function GuestActions({ item, archives, restoreVolume, destination, nodes, inven
           {item.Snapshots === "Unavailable" &&
             <StatusIndicator type="info">Local snapshots are unavailable. Use Back up now for a PBS restore point.</StatusIndicator>}
           <SpaceBetween direction="horizontal" size="xs">
-            {[...power, ...vmActions, "migrate", "snapshot", "backup",
-              ...(managed && item.State === "running" ? ["stop"] : []),
-              ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
-              <Button key={a} disabled={gated || !!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
-                || (a === "snapshot" && item.Snapshots === "Unavailable")}
+            {actions.map(a => (
+              <Button key={a} disabled={gated || !!task || disabled(a)}
                 onClick={() => begin(a)}>
                 {labels[a]}
               </Button>
