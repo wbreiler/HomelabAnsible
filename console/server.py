@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import activity, api, check_access, collect, live_guest, managed, pick, power, review, task_ref, user_snapshot
+from collect import activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -373,8 +373,22 @@ def agent_rows(row, base, view):
         return [pick(data, "pretty-name name version kernel-release machine")]
     if view == "filesystems":
         return [pick(fs, "mountpoint type total-bytes used-bytes") for fs in data]
-    return [dict(pick(nic, "name hardware-address"), **pick(ip, "ip-address ip-address-type prefix"))
-            for nic in data for ip in (nic.get("ip-addresses") or [{}])]
+    return interface_rows(data)
+
+
+def interface_rows(data):
+    if not isinstance(data, list):
+        raise ValueError("No interface data")
+    rows = []
+    for nic in data:
+        base = pick(nic, "name hardware-address")
+        if "hardware-address" not in base and "hwaddr" in nic:
+            base["hardware-address"] = nic["hwaddr"]
+        if not nic.get("ip-addresses"):
+            rows.append({**base, **pick(nic, "inet inet6")})
+        else:
+            rows.extend({**base, **pick(ip, "ip-address ip-address-type prefix")} for ip in nic["ip-addresses"])
+    return rows
 
 
 def disk_rows(entries):
@@ -449,8 +463,6 @@ def inspect_resource(kind, resource, view):
             "ipsets": ("firewall/ipset", "name"),
             "runtime": ("status/current", "status qmpstatus uptime cpus mem maxmem swap maxswap disk maxdisk netin netout diskread diskwrite running-machine running-qemu"),
         })
-        if row["type"] == "lxc":
-            fields["interfaces"] = ("interfaces", "name hwaddr inet inet6")
     else:
         fields.update({
             "runtime": ("status", "uptime pveversion kversion loadavg wait"),
@@ -464,6 +476,10 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if guest and row["type"] == "lxc" and view == "interfaces":
+            if row.get("status") != "running":
+                abort(404)
+            return jsonify(interface_rows(api(cfg, base + "/interfaces")))
         if guest and row["type"] == "qemu" and view in AGENT_READS:
             if row.get("status") != "running" or not managed(cfg, row):
                 abort(404)
@@ -476,6 +492,18 @@ def inspect_resource(kind, resource, view):
             path = parent + "/" + resource
             return jsonify([pick(acl, "path type ugid roleid propagate") for acl in api(cfg, "/access/acl")
                             if acl["path"] == path or (acl["path"] in ("/", parent) and acl.get("propagate") == 1)])
+        if guest and view == "network":
+            rows = []
+            for entry in api(cfg, base + "/pending"):
+                key = entry["key"]
+                if not re.fullmatch(r"(?:net|ipconfig)\d+", key):
+                    continue
+                for field, label in (("value", "Current"), ("pending", "Pending")):
+                    if entry.get(field):
+                        rows.append(dict(Setting=key, State=label, **network_fields(entry[field])))
+                if entry.get("delete"):
+                    rows.append(dict(Setting=key, State="Pending removal"))
+            return jsonify(rows)
         if guest and view == "disks":
             return jsonify(disk_rows(api(cfg, base + "/pending")))
         if view == "tasks":

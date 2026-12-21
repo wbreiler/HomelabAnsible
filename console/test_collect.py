@@ -16,6 +16,16 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("secret", str(data))
         self.assertNotIn("/private/example", str(data))
 
+    def test_vm_network(self):
+        data = {"networks": [], "volumes": []}
+        config({"node": "test", "vmid": 2}, data, {
+            "scsi0": "local:disk,size=4G",
+            "net1": "virtio=02:00:00:00:01:02,bridge=vmbr1,mtu=1500,extra=secret",
+            "ipconfig1": "ip=dhcp,gw6=2001:db8::1,private=hidden",
+        })
+        self.assertEqual(data["networks"], [dict(node="test", vmid=2, interface="net1", type="virtio",
+            hwaddr="02:00:00:00:01:02", bridge="vmbr1", mtu="1500", ip="dhcp", gw6="2001:db8::1")])
+
     @patch("collect.api")
     def test_access_service_power(self, api):
         cfg = dict(PROTECTED=[], ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "login"]})

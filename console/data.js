@@ -101,10 +101,14 @@ export function inventory(d) {
     Guest: name(x.vmid),
     ID: x.vmid,
     Interface: x.interface,
+    Device: x.name,
+    MAC: x.hwaddr,
     Bridge: x.bridge,
     VLAN: x.tag || "Untagged",
     IPv4: x.ip,
     IPv6: x.ip6,
+    Gateway: x.gw,
+    "IPv6 gateway": x.gw6,
     Firewall: x.firewall === "1" ? "Enabled" : "Off",
     Host: x.node,
   }));
@@ -205,11 +209,12 @@ export function inventory(d) {
       Host: x.node || "All",
     })),
     networks: nics.map(
-      ({ Bridge, VLAN, Guest, Interface, Firewall, Host, ID }) => ({
+      ({ Bridge, VLAN, Guest, Interface, MAC, Firewall, Host, ID }) => ({
         Bridge,
         VLAN,
         Guest,
         Interface,
+        MAC,
         Firewall,
         Host,
         ID,
@@ -290,4 +295,19 @@ export function performanceValue(p, key) {
   if (!usage) return p[key]; // Pressure samples already use percent.
   const [used, total] = usage;
   return used != null && total > 0 ? used / total * 100 : null;
+}
+
+export function reportedAddresses(guest, interfaces, configured) {
+  return interfaces.map(nic => {
+    const mac = nic.hwaddr || nic["hardware-address"];
+    const matches = configured.filter(n => n.ID === guest.ID && mac && n.MAC?.toLowerCase() === mac.toLowerCase());
+    const adapter = matches.length === 1 ? matches[0] : null;
+    const ip = nic["ip-address"];
+    return {
+      Guest: guest.Name, ID: guest.ID, Device: nic.name, MAC: mac,
+      IPv4: nic.inet || (ip && !ip.includes(":") ? ip : undefined),
+      IPv6: nic.inet6 || (ip?.includes(":") ? ip : undefined),
+      Prefix: nic.prefix, Adapter: adapter?.Interface, Bridge: adapter?.Bridge, VLAN: adapter?.VLAN, Host: guest.Host,
+    };
+  });
 }

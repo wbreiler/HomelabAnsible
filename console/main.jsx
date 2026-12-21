@@ -29,7 +29,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -47,7 +47,7 @@ const notes = {
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
   addresses:
-    "Addresses from guest configuration. DHCP leases and in-guest settings are outside this view.",
+    "Configured values include cloud-init settings. Live addresses come from running guests. Bridge and VLAN match configuration by unique MAC within each guest.",
   groups:
     "Cluster firewall security groups. Individual guest rules are outside this view.",
   ha: "Target states from the Proxmox HA configuration.",
@@ -321,7 +321,36 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+  const [live, read] = useState(false);
+  const [result, update] = useState(null);
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const queue = all.instances.filter(g => g.State === "running" && (g.Type === "LXC" || managedIds?.includes(g.ID)));
+    const total = queue.length;
+    const failed = [], addresses = [];
+    async function worker() {
+      while (!signal.aborted && queue.length) {
+        const guest = queue.shift();
+        try {
+          const res = await fetch("/inspect/guest/" + guest.ID + "/interfaces", { signal });
+          if (res.status === 401) return location.assign("/");
+          if (!res.ok) throw Error();
+          addresses.push(...reportedAddresses(guest, await res.json(), configured));
+        } catch {
+          failed.push(guest.Name);
+        }
+      }
+    }
+    update(null);
+    Promise.all([worker(), worker(), worker()]).then(() => {
+      if (!signal.aborted) update({ addresses: addresses.sort((a, b) => a.ID - b.ID), failed, total });
+    });
+    return () => controller.abort();
+  }, [live, all, configured, managedIds]);
+  const rows = live ? result?.addresses || [] : configured;
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
@@ -363,7 +392,7 @@ function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managed
   const pages = Math.ceil(filtered.length / 15),
     current = Math.min(page, pages || 1);
   const item =
-    detail != null ? rows.find((x) => String(token(id, x)) === detail) : null;
+    detail != null ? configured.find((x) => String(token(id, x)) === detail) : null;
   const related = id === "instances"
     ? ["activity", "volumes", "addresses"]
     : id === "nodes"
@@ -371,10 +400,18 @@ function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managed
       : [];
   return (
     <>
+      {live && result && <Alert type={result.failed.length ? "warning" : "info"}>
+        Read {result.total - result.failed.length} of {result.total} running guests with interface access.
+        {result.failed.length > 0 && " Unavailable for " + result.failed.join(", ") + ". Refresh to retry."}
+      </Alert>}
       <Table
+        loading={live && !result} loadingText="Reading guest interfaces"
         header={
           <Header
             variant="h2"
+            actions={id === "addresses" && <Button onClick={() => {
+              read(!live); update(null); setPage(1); setSort({});
+            }}>{live ? "Show configuration" : "Read live addresses"}</Button>}
             counter={"(" + filtered.length.toLocaleString() + ")"}
           >
             {labels[id]}
@@ -386,7 +423,7 @@ function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managed
           sortingField: key,
           cell: (x) =>
             i === 0 ? (
-              <Link href={"#" + id + "/" + token(id, x)}>
+              <Link href={live ? "#instances/" + x.ID : "#" + id + "/" + token(id, x)}>
                 {x[key] || "Unknown"}
               </Link>
             ) : key === "State" ? (
@@ -459,6 +496,7 @@ function Listing({ id, errors, rows, detail, all, refresh, protectedIds, managed
                   refresh={refresh}
                 />
               )}
+              {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}

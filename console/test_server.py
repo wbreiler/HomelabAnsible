@@ -54,6 +54,20 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
                         dict(path="/vms/104", roleid="demo", secret="hidden"), dict(path="/vms/1040", propagate=1)]
     assert client.get("/inspect/guest/104/permissions", **opts).json == [
         dict(path="/", propagate=1), dict(path="/vms/104", roleid="demo")]
+    api.return_value = [dict(key="net0", value="bridge=old,private=secret", pending="bridge=new"),
+                        dict(key="ipconfig0", delete=1), dict(key="cipassword", value="secret")]
+    assert client.get("/inspect/guest/104/network", **opts).json == [
+        dict(Setting="net0", State="Current", bridge="old"), dict(Setting="net0", State="Pending", bridge="new"),
+        dict(Setting="ipconfig0", State="Pending removal")]
+    with patch.dict(server.state["data"]["guests"][0], type="lxc", status="running"):
+        api.return_value = [{"name": "eth0", "ip-addresses": [
+            {"ip-address": "192.0.2.1", "prefix": 24}, {"ip-address": "192.0.2.2", "extra": "hidden"}]},
+            {"name": "eth1", "inet6": "2001:db8::1", "hidden": "secret"}]
+        assert client.get("/inspect/guest/104/interfaces", **opts).json == [
+            {"name": "eth0", "ip-address": "192.0.2.1", "prefix": 24},
+            {"name": "eth0", "ip-address": "192.0.2.2"}, {"name": "eth1", "inet6": "2001:db8::1"}]
+        api.return_value = None
+        assert client.get("/inspect/guest/104/interfaces", **opts).status_code == 502
     vm = dict(type="qemu", node="src", vmid=104, name="vm", status="running")
     with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), \
             patch.dict(server.state, data={"guests": [vm]}), patch("collect.api", return_value=[vm]):

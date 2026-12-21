@@ -74,20 +74,33 @@ def user_snapshot(name):
             and bool(re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", name)))
 
 
+def network_fields(value):
+    options = dict(pair.split("=", 1) for pair in value.split(",") if "=" in pair)
+    fields = pick(options, "name hwaddr type bridge tag trunks ip ip6 gw gw6 firewall mtu queues rate link_down host-managed")
+    for model in ("virtio", "e1000", "e1000-82540em", "e1000-82544gc", "e1000-82545em",
+                  "i82551", "i82557b", "i82559er", "ne2k_isa", "ne2k_pci", "pcnet", "rtl8139", "vmxnet3"):
+        if model in options:
+            fields.update(type=model, hwaddr=options[model])
+            break
+    return fields
+
+
 def config(guest, data, options):
     node, vmid = guest["node"], guest["vmid"]
     for key, value in options.items():
         if not isinstance(value, str):
             continue
         if re.fullmatch(r"net\d+", key):
-            network = dict(pair.split("=", 1) for pair in value.split(",") if "=" in pair)
-            data["networks"].append(dict(vmid=vmid, node=node, interface=key,
-                                         **pick(network, "bridge tag ip ip6 firewall")))
+            network = network_fields(value)
+            cloud = options.get("ipconfig" + key[3:])
+            if isinstance(cloud, str):
+                network.update(pick(network_fields(cloud), "ip ip6 gw gw6"))
+            data["networks"].append(dict(vmid=vmid, node=node, interface=key, **network))
         if re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|mp|efidisk|tpmstate)\d+", key):
-            volume, *options = value.split(",")
-            if "media=cdrom" in options:
+            volume, *flags = value.split(",")
+            if "media=cdrom" in flags:
                 continue
-            size = next((x[5:] for x in options if x.startswith("size=")), None)
+            size = next((x[5:] for x in flags if x.startswith("size=")), None)
             data["volumes"].append(dict(vmid=vmid, node=node, device=key, size=size,
                                         storage=volume.split(":")[0] if ":" in volume else "Bind mount"))
 

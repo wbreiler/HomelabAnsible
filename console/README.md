@@ -60,6 +60,17 @@ and pending attachments. Host paths and disk identifiers are hidden.
 It does not calculate effective user access. The guest firewall log shows
 up to 200 current-host entries. Empty logs can mean logging is off.
 
+Open **IP addresses → Read live addresses** to search all reported guest
+interfaces, including IPv6 and addresses assigned inside the guest. Select
+a guest name to open the instance. **Refresh** repeats the lookup. Failed
+reads are listed separately. Stopped guests and unmanaged VMs are excluded.
+Bridge and VLAN come from configuration when exactly one adapter on the
+same guest matches the reported MAC. Guest-only interfaces can lack a match.
+
+In **Instances → Monitoring and configuration → Network adapters**, compare
+current and pending adapter settings. VM ipconfig entries show cloud-init
+configuration. They can differ from the addresses in use.
+
 On running VMs, **Live addresses**, **Guest OS** and **Guest filesystems**
 use the QEMU guest agent. Install and enable the agent inside the guest first.
 The dedicated `NashCloudAgentAudit` role contains only `VM.GuestAgent.Audit`.

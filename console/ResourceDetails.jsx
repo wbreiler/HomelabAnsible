@@ -14,7 +14,7 @@ const hostViews = {
   services: "Services", updates: "Available updates", certificates: "Certificates",
 };
 const guestViews = {
-  disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
+  network: "Network adapters", disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
   aliases: "Firewall aliases", ipsets: "Firewall IP sets",
 };
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -162,6 +162,7 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
       {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}
       {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
+      {guest && view.value === "network" && "Guest configuration and pending changes. VM ipconfig entries are cloud-init settings. Use Live addresses for guest-reported values."}
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;

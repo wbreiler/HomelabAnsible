@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -105,3 +105,11 @@ assert.deepEqual(archive.backups.map(b => b.Guest), ["sample", "Guest 4", "machi
 for (const guest of archive.instances) {
   assert.deepEqual(archive.backups.filter(b => matchesBackup(guest, b)).map(b => b.Guest), [guest.Name]);
 }
+
+const nic = { ID: 1, Interface: "net0", MAC: "02:00:00:00:00:AA", VLAN: "12", Bridge: "br0" };
+const observed = [{ name: "eth0", "hardware-address": nic.MAC.toLowerCase(), "ip-address": "2001:db8::2", prefix: 64 }];
+const addresses = reportedAddresses(rows.instances[0], observed, [nic, { ...nic, ID: 2 }]);
+assert.equal(addresses[0].IPv6, "2001:db8::2");
+assert.equal(addresses[0].VLAN, "12");
+assert.equal(reportedAddresses(rows.instances[0], observed, [nic, nic])[0].VLAN, undefined);
+assert.equal(reportedAddresses(rows.instances[0], [{ inet: "192.0.2.1" }], [nic])[0].IPv4, "192.0.2.1");
