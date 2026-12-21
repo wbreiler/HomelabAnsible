@@ -9,9 +9,10 @@ export default function TaskLog({ task, rows, onTransfer }) {
   const cursor = useRef(0);
   const output = useRef(null);
   const follow = useRef(true);
-  const transfer = task.Task === "hamigrate" && rows.find(x =>
+  const candidates = task.Task === "hamigrate" && task.Resource ? rows.filter(x =>
     ["vzmigrate", "qmigrate"].includes(x.Task) && x.Resource === task.Resource &&
-    x.Host === task.Host && x.start >= task.start && x.start - task.start < 300);
+    x.Host === task.Host && x.start >= task.start && x.start - task.start < 300) : [];
+  const transfer = candidates.length === 1 ? candidates[0] : null;
 
   useEffect(() => {
     if (paused || done) return;
@@ -58,10 +59,11 @@ export default function TaskLog({ task, rows, onTransfer }) {
     </SpaceBetween>}>Task output</Header>
     {task.Task === "hamigrate" && <Alert type="info">
       This task requests HA placement. Proxmox logs the transfer separately.{" "}
-      {transfer ? <Link href={"#activity/" + transfer.ref} onFollow={onTransfer ? e => {
+      {transfer ? <>Check the source and start time before following this possible match.{" "}<Link href={"#activity/" + transfer.ref} onFollow={onTransfer ? e => {
         e.preventDefault();
         onTransfer(transfer);
-      } : undefined}>Open {transfer.Task} output</Link> :
+      } : undefined}>Open {transfer.Task} output</Link></> :
+        candidates.length > 1 ? "Multiple transfers match. Check Activity log for the correct task." :
         "Look for the guest’s migration task in Activity log."}
     </Alert>}
     <StatusIndicator type={error ? "warning" : done || paused ? "info" : "in-progress"}>

@@ -302,9 +302,15 @@ def task_status(ref):
             guests = api(cfg, "/cluster/resources?type=vm")
             moving = spec["action"] == "migrate"
             node, desired = (spec["target"], spec["state"]) if moving else (spec["host"], "stopped")
-            if not any((g.get("vmid"), g.get("name"), g.get("type"), g.get("node"), g.get("status")) ==
-                       (spec["id"], spec["name"], spec["kind"], node, desired) for g in guests):
-                return jsonify(status="placement" if moving else "stopping")
+            matches = [g for g in guests if g.get("vmid") == spec["id"]]
+            current = matches[0] if len(matches) == 1 else {}
+            if current and (current.get("name"), current.get("type")) != (spec["name"], spec["kind"]):
+                return jsonify(error="Guest identity changed. Check Activity log."), 409
+            observed = pick(current, "node status")
+            if (current.get("node"), current.get("status")) != (node, desired):
+                return jsonify(status="placement" if moving else "stopping", observed=observed,
+                               target=node, desired=desired)
+            return jsonify(status="completed", observed=observed)
         if spec["action"] == "delete-snapshot":
             snapshots = api(cfg, "/nodes/{host}/{kind}/{id}/snapshot".format(**spec))
             if any(s["name"] == spec["snapshot"] for s in snapshots):

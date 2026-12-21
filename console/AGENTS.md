@@ -57,6 +57,9 @@ Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
 After migration changes, run check_migrations.py against the deployed service.
 Account for every guest and peer. Inspect each refusal and recheck temporary
 locks. Separate successful reviews from completed migration tasks.
+Keep inline log selection across host refreshes. Retry transient task status
+reads only. Require unique guest identity, host and power state for migration
+completion. A matching HA transfer is a log suggestion only.
 Keep task logs behind the same owner session. Resolve task references only
 from PVE inventory or paginated node task lists. Verify node and guest ID
 before registering archived log handles. Never accept a caller-supplied node, task ID or API path.

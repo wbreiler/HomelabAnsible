@@ -1,5 +1,5 @@
 import ResourceDetails from "./ResourceDetails";
-import GuestActions, { NativeLinks } from "./GuestActions";
+import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import TaskLog from "./TaskLog";
 import React, { useState, useEffect, useMemo } from "react";
@@ -484,8 +484,8 @@ function Listing({ id, errors, rows: configured, detail, all, refresh, protected
             <SpaceBetween size="l">
               {id === "activity" && item.ref && <TaskLog key={item.ref} task={item} rows={rows} />}
               {id === "instances" && (
-                <GuestActions
-                  key={[item.Type, item.ID, item.Host, item.Name, item.State].join("/")}
+                <GuestPanel
+                  key={[item.Type, item.ID, item.Name].join("/")}
                   item={item}
                   protectedIds={protectedIds}
                   managed={managedIds?.includes(item.ID)}

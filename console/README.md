@@ -104,15 +104,21 @@ web service to end existing connections. Check role assignments before editing.
 
 ## Guest operations
 
-Open **Activity log** and select a task, or use **View task output** after
-submitting a guest operation. The list refreshes every five seconds. The
+After submitting a guest operation, follow output inside the instance panel
+or select a task in **Activity log**. If the recent list misses a task, the panel
+checks the first page of that guest's task history for its exact reference.
+The panel keeps the selected log open across placement changes. **Hide output**
+closes the viewer and leaves the operation running. When a status read fails
+temporarily, the panel retries that read after five seconds. It never resubmits
+the operation. Migration completion requires the same guest at the destination
+in its original power state. The list refreshes every five seconds. The
 viewer requests new lines every two seconds and keeps the latest 2,000.
 Scroll up to read earlier output. Select **Latest line** to follow the tail.
 **Pause** stops fetching output. It does not suspend the task.
 
-HA requests and transfers have separate logs. The viewer links a recent
+HA requests and transfers have separate logs. The viewer links a single matching
 transfer on the same source host for the same guest within five minutes
-of the request. Check the resource and time before relying on that match.
+of the request. Multiple candidates require manual selection. Check the resource and time before relying on that match.
 For older output, open **Monitoring and configuration → Task history**.
 Select a task to follow it. Guest history checks both hosts by VMID.
 Host history checks only the selected host. Each page contains up to 50 tasks

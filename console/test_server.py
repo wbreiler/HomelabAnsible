@@ -200,9 +200,15 @@ with patch.object(server, "review") as review, patch.object(server, "api") as ap
     api.assert_called_once_with(server.cfg, plan[0], "POST", data=plan[1])
     task = "/guest/task/" + result.json["task"]
     done = dict(status="stopped", exitstatus="OK")
-    api.side_effect = [done, [], done, [dict(vmid=104, type="lxc", node="dst", name="example", status="running")]]
+    arrived = dict(vmid=104, type="lxc", node="dst", name="example", status="running", secret="hidden")
+    api.side_effect = [done, [], done, [dict(arrived, node="src")], done, [dict(arrived, name="reused")],
+                       done, [arrived, arrived], done, [arrived]]
     assert client.get(task, **opts).json["status"] == "placement"
-    assert client.get(task, **opts).json["status"] == "completed"
+    assert client.get(task, **opts).json == dict(status="placement", target="dst", desired="running",
+                                                 observed=dict(node="src", status="running"))
+    assert client.get(task, **opts).status_code == 409
+    assert client.get(task, **opts).json["status"] == "placement"
+    assert client.get(task, **opts).json == dict(status="completed", observed=dict(node="dst", status="running"))
 
 for action, verb, path, expected in (
     ("reset", "POST", "/nodes/src/qemu/104/status/reset", "example"),

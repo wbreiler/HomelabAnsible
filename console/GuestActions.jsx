@@ -1,10 +1,11 @@
+import TaskLog from "./TaskLog";
 import GuestConsole from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -22,11 +23,54 @@ async function request(path, payload) {
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw Error("Check the Activity log before retrying.");
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Request failed. Check Activity log.");
+  if (!response.ok) throw Object.assign(Error(data.error || "Request failed. Check Activity log."), { status: response.status });
   return data;
 }
 
-export default function GuestActions({ item, nodes, inventory, errors = [], management, protectedIds, managed, refresh }) {
+export default function GuestPanel(props) {
+  const { item, inventory } = props;
+  const store = "nash-task-" + item.ID;
+  const [log, setLog] = useState(() => sessionStorage.getItem(store) && sessionStorage.getItem(store + "-log"));
+  const [selected, select] = useState(null);
+  const recent = log && inventory.activity.find(x => x.ref === log);
+  const [missing, markMissing] = useState(null);
+  useEffect(() => {
+    if (recent) select(old => old?.ref === recent.ref ? old : recent);
+  }, [recent]);
+  const output = selected?.ref === log ? selected : recent;
+  useEffect(() => {
+    if (!log || output) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { rows } = await request("/inspect/guest/" + item.ID + "/tasks?page=0");
+        const row = rows.find(r => r.ref === log);
+        if (row && !cancelled) {
+          select({ ref: row.ref, Task: row.type, Host: row.node, Resource: row.id,
+            Started: date(row.starttime), start: row.starttime });
+          return;
+        }
+      } catch { /* Recent activity keeps polling independently. */ }
+      if (!cancelled) markMissing(log);
+    }, 6000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [log, output, item.ID]);
+  return <SpaceBetween size="s">
+    <GuestActions key={item.Host + "/" + item.State} {...props} store={store} log={log} setLog={setLog} />
+    {log && <SpaceBetween size="xs">
+      <SpaceBetween direction="horizontal" size="s">
+        <strong>{output ? [output.Task, output.Host, output.Started].join(" · ") :
+          missing === log ? "Output unavailable. Check Task history for older records." : "Waiting for task in Activity log"}</strong>
+        <Button onClick={() => setLog(null)}>Hide output</Button>
+      </SpaceBetween>
+      {output && <TaskLog key={log} task={output} rows={inventory.activity} onTransfer={row => {
+        select(row); setLog(row.ref);
+      }} />}
+    </SpaceBetween>}
+  </SpaceBetween>;
+}
+
+function GuestActions({ item, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
@@ -46,9 +90,7 @@ export default function GuestActions({ item, nodes, inventory, errors = [], mana
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
     .map(n => ({ label: n.Host, value: n.Host, description: n.Memory + " RAM" }));
   const [target, select] = useState(targets.length === 1 ? targets[0] : null);
-  const store = "nash-task-" + item.ID;
   const [task, track] = useState(() => sessionStorage.getItem(store));
-  const [log, setLog] = useState(() => task && sessionStorage.getItem(store + "-log"));
   const vmActions = managed && item.Type === "VM" && item.State === "running"
     ? item.Runtime === "paused" ? ["resume"] : item.Runtime === "running" ? ["pause", "reset"] : []
     : [];
@@ -64,25 +106,35 @@ export default function GuestActions({ item, nodes, inventory, errors = [], mana
     let timer, cancelled = false;
     const end = Date.now() + 30 * 60 * 1000;
     async function poll() {
+      let data;
       try {
-        const { status } = await request("/guest/task/" + encodeURIComponent(task));
+        data = await request("/guest/task/" + encodeURIComponent(task));
+      } catch (e) {
         if (cancelled) return;
+        if ((!e.status || e.status >= 500 || e.status === 429) && Date.now() < end) {
+          report({ type: "warning", text: "Status unavailable. Retrying the status check in 5 seconds." });
+          timer = setTimeout(poll, 5000);
+          return;
+        }
+        report({ type: "error", text: e.message + " Verify the task before retrying." });
+      }
+      if (cancelled) return;
+      if (data) {
+        const { status, observed, target, desired } = data;
+        const position = observed?.node ? " Observed " + observed.status + " on " + observed.node + "." : "";
         if (status === "completed") {
-          report({ type: "success", text: "Task completed. Refreshing inventory." });
+          report({ type: "success", text: "Task completed." + position + " Refreshing inventory." });
         } else if (status === "failed") {
-          throw Error("Proxmox reported a task failure. Check Activity log.");
+          report({ type: "error", text: "Proxmox reported a task failure. Check Activity log." });
         } else if (Date.now() >= end) {
-          throw Error("Tracking timed out. Check the task and guest placement before retrying.");
+          report({ type: "warning", text: "Tracking timed out. Verify the task and placement before retrying." });
         } else {
-          report({ type: "info", text: status === "stopping" ? "Waiting for Proxmox to confirm the guest has stopped." : status === "placement" ?
-            "Waiting for the guest to reach the destination in its original power state." :
-            "Proxmox is processing the request. You can close this panel." });
+          report({ type: "info", text: target ?
+            "Waiting for " + desired + " on " + target + "." + position :
+            "Tracking the Proxmox task. Reopen this instance to resume." });
           timer = setTimeout(poll, 4000);
           return;
         }
-      } catch (e) {
-        if (cancelled) return;
-        report({ type: "error", text: e.message });
       }
       sessionStorage.removeItem(store);
       sessionStorage.removeItem(store + "-log");
