@@ -484,6 +484,14 @@ def inspect_resource(kind, resource, view):
         if not row or row["type"] not in ("qemu", "lxc") or not resource.isdecimal():
             abort(404)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
+    elif kind == "storage":
+        if view not in ("runtime", "history") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
+            abort(404)
+        node = request.args.get("node")
+        row = next((r for r in inventory.get("storage", []) if r["storage"] == resource and r["node"] == node), None)
+        if not row:
+            abort(404)
+        base = f"/nodes/{node}/storage/{resource}"
     elif kind == "host":
         row = next((n for n in inventory.get("nodes", []) if n["node"] == resource), None)
         if not row:
@@ -518,6 +526,9 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if kind == "storage" and view == "runtime":
+            data = api(cfg, base + "/status")
+            return jsonify([pick(data, "type active enabled shared content used avail total")])
         if guest and row["type"] == "lxc" and view == "interfaces":
             if row.get("status") != "running":
                 abort(404)
@@ -577,6 +588,7 @@ def inspect_resource(kind, resource, view):
             if statistic not in ("AVERAGE", "MAX") or period not in ("hour", "day", "week", "month", "year"):
                 abort(400)
             fields[view] = (f"rrddata?timeframe={period}&cf={statistic}",
+                            "time used total" if kind == "storage" else
                             "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait "
                             "disk maxdisk memhost arcsize loadavg rootused roottotal swapused swaptotal "
                             "pressurecpusome pressurecpufull pressureiosome pressureiofull pressurememorysome pressurememoryfull")

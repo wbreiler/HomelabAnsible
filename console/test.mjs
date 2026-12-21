@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -116,3 +116,14 @@ assert.equal(reportedAddresses(rows.instances[0], [{ inet: "192.0.2.1" }], [nic]
 
 assert.deepEqual(inventory({ ...source, networks: [{}, { firewall: "0" }, { firewall: "1" }] })
   .networks.map(n => n.Firewall), ["Not set", "Disabled", "Enabled"]);
+
+const pools = inventory({ ...source, volumes: [
+  { vmid: 1, node: "a", storage: "local", device: "rootfs" },
+  { vmid: 4, node: "b", storage: "local", device: "scsi0" },
+  { vmid: 4, node: "a", storage: "shared", device: "scsi1" },
+  { vmid: 1, node: "b", storage: "shared", device: "mp0" },
+], images: [{ node: "Shared", storage: "shared", volid: "shared:iso/a.iso", format: "iso" }] });
+assert.deepEqual(poolContents({ Pool: "local", Host: "a" }, pools).map(i => i.href), ["#volumes/1%7Crootfs"]);
+assert.deepEqual(poolContents({ Pool: "shared", Host: "Shared" }, pools).map(i => i.Name), ["machine", "sample", "a.iso"]);
+assert.equal(performanceValue({ used: 3, total: 10 }, "utilization"), 30);
+assert.equal(performanceValue({ used: 0, total: 0 }, "utilization"), null);

@@ -29,7 +29,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -40,7 +40,7 @@ const notes = {
   volumes:
     "Configured disks and mount points. Bind mounts have no PVE volume size.",
   storage:
-    "Shared pools appear once. Capacity and status reflect the first reporting host.",
+    "Shared pools appear once. Choose a pool to inspect each reporting host, attached disks and installation media.",
   backups:
     "Names reflect current guests matched by ID and type. IDs may be reused. No result means verification is unknown. Sizes are logical.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
@@ -257,7 +257,7 @@ function Dashboard({ d, rows }) {
           {stores.slice(0, 5).map((s) => (
             <div className="pool" key={s.node + s.storage}>
               <div>
-                <b>{s.storage}</b> · {s.shared ? "Shared" : s.node}
+                <Link href={"#storage/" + token("storage", { Pool: s.storage, Host: s.shared ? "Shared" : s.node })}>{s.storage}</Link> · {s.shared ? "Shared" : s.node}
                 <span>{pct(s.disk / s.maxdisk)}</span>
               </div>
               <meter
@@ -321,7 +321,41 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function Listing({ id, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function PoolDetails({ item, reports, all }) {
+  const [node, choose] = useState(null);
+  const [query, filter] = useState("");
+  const [page, turn] = useState(1);
+  const hosts = reports.filter(r => r.storage === item.Pool && (item.Host === "Shared" || item.Host === r.node))
+    .map(r => ({ label: r.node, value: r.node, description: r.status }));
+  const host = hosts.find(x => x.value === node) || hosts[0];
+  const rows = poolContents(item, all).filter(({ href, ...row }) =>
+    Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()));
+  const pages = Math.ceil(rows.length / 10);
+  const current = Math.min(page, pages || 1);
+  return <SpaceBetween size="m">
+    <Select ariaLabel="Reporting host" selectedOption={host} options={hosts}
+      onChange={e => choose(e.detail.selectedOption.value)} />
+    <ResourceDetails pool={{ Pool: item.Pool, Host: host.value }} />
+    {item.Content?.split(",").includes("backup") && <Link href="#backups">Browse the PBS backup inventory</Link>}
+    <Table variant="embedded" wrapLines items={rows.slice((current - 1) * 10, current * 10)}
+      header={<Header variant="h3" counter={"(" + rows.length + ")"}
+        description="Guest configurations and visible installation media. Unattached disks are outside this inventory. Shared pools include guests from all hosts.">
+        Attachments and media</Header>}
+      filter={<TextFilter filteringText={query} filteringAriaLabel="Filter pool contents" filteringPlaceholder="Find a guest, disk or image"
+        onChange={e => { filter(e.detail.filteringText); turn(1); }} />}
+      pagination={pages > 1 && <Pagination currentPageIndex={current} pagesCount={pages}
+        ariaLabels={{ nextPageLabel: "Next items", previousPageLabel: "Previous items", pageLabel: n => "Page " + n }}
+        onChange={e => turn(e.detail.currentPageIndex)} />}
+      empty={query ? "No matches" : "No configured guest disks or visible media in this inventory."}
+      columnDefinitions={[
+        { id: "name", header: "Guest or image", cell: r => <Link href={r.href}>{r.Name}</Link> },
+        { id: "id", header: "Instance", cell: r => all.instances.some(g => g.ID === r.ID) ? <Link href={"#instances/" + r.ID}>{r.ID}</Link> : r.ID ?? "—" },
+        ...["Device", "Host", "Size"].map(key => ({ id: key, header: key, cell: r => r[key] })),
+      ]} />
+  </SpaceBetween>;
+}
+
+function Listing({ id, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -497,17 +531,18 @@ function Listing({ id, errors, rows: configured, detail, all, refresh, protected
                 />
               )}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
+              {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}
-              <KeyValuePairs
+              {id !== "storage" && <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
                   label,
                   value: value ?? "—",
                 }))}
-              />
+              />}
               {related.map((k) => {
                 const matches = all[k].filter((x) =>
                   id === "nodes" ? x.Host === item.Host :
@@ -772,6 +807,7 @@ function App() {
                   id={id}
                   rows={rows[id]}
                   errors={d.errors}
+                  reports={d.storage}
                   detail={detail}
                   all={rows}
                   refresh={load}

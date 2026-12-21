@@ -37,6 +37,18 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get("/inspect/" + url, **opts).status_code == 404
     assert client.get("/inspect/guest/104/history?period=all", **opts).status_code == 400
     api.assert_not_called()
+    with patch.dict(server.state["data"], storage=[dict(storage="local-zfs", node="src")]):
+        url = "/inspect/storage/local-zfs/"
+        for path in ("runtime?node=dst", "tasks?node=src", "history?node=src&cf=bogus", "history"):
+            assert client.get(url + path, **opts).status_code in (400, 404)
+        api.assert_not_called()
+        api.return_value = dict(avail=100, active=1, password="secret", path="/private")
+        assert client.get(url + "runtime?node=src", **opts).json == [dict(avail=100, active=1)]
+        api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/status")
+        api.return_value = [dict(time=1, total=100, used=30, mem=5, token="hidden")]
+        assert client.get(url + "history?node=src&period=day&cf=MAX", **opts).json == [dict(time=1, total=100, used=30)]
+        api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/rrddata?timeframe=day&cf=MAX")
+    api.reset_mock()
     assert client.get("/cluster/unknown", **opts).status_code == 404
     for url in ("/cluster/ipsets?name=../", "/cluster/groups?name=bad%2Fpath",
                 "/inspect/guest/104/ipsets?name=a1&name=b2", "/cluster/groups?name=" + "a" * 19):

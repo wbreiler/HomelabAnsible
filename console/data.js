@@ -52,6 +52,20 @@ export function matchesBackup(guest, backup) {
   return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
 }
 
+export function poolContents(pool, inventory) {
+  const inPool = x => x.Storage === pool.Pool && (pool.Host === "Shared" || pool.Host === x.Host);
+  return [
+    ...inventory.volumes.filter(inPool).map(x => ({
+      Name: x.Guest, ID: x.ID, Device: x.Device, Size: x.Size, Host: x.Host,
+      href: "#volumes/" + encodeURIComponent(x.ID + "|" + x.Device),
+    })),
+    ...inventory.images.filter(inPool).map(x => ({
+      Name: x.Name, Device: x.Format, Size: x.Size, Host: x.Host,
+      href: "#images/" + encodeURIComponent([x.Host, x.Volume, x.Name].join("|")),
+    })),
+  ];
+}
+
 export function inventory(d) {
   const guests = d.guests.filter((x) => !x.template);
   const name = (id) => guests.find((g) => g.vmid == id)?.name || "Guest " + id;
@@ -289,6 +303,7 @@ export function nativeLinks(host, item) {
 export function performanceValue(p, key) {
   if (key === "cpu" || key === "iowait") return p[key] == null ? null : p[key] * 100;
   const usage = {
+    utilization: [p.used, p.total],
     memory: [p.mem ?? p.memused, p.maxmem ?? p.memtotal],
     diskUsage: [p.disk, p.maxdisk], root: [p.rootused, p.roottotal], swap: [p.swapused, p.swaptotal],
   }[key];

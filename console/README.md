@@ -26,6 +26,20 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Storage pools
+
+Select a pool from **Storage pools** or the dashboard utilization list.
+Choose the reporting host for shared storage. **Pool status** reads current
+capacity and availability. **Capacity history** shows utilization, used
+space and capacity for the selected host and interval. A zero capacity
+has no utilization percentage.
+
+**Attachments and media** searches configured guest volumes, visible ISOs
+and container templates. Local pools use the selected host only. Shared
+pools include attachments from every host. This inventory excludes
+unattached disks, bind mounts and hidden content. Missing entries do not
+prove that a pool is empty. The PBS link opens the global backup list.
+
 ## Use the console
 
 1. Open the configured private HTTPS name and sign in through Pocket ID.

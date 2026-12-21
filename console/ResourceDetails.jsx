@@ -30,7 +30,7 @@ function Performance({ data, metric: { value: metric, label }, period }) {
     metric === "network" ? { Received: "netin", Sent: "netout" } :
     metric === "disk" ? { Read: "diskread", Written: "diskwrite" } : { [label]: metric };
   const format = y => rate ? y.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " B/s" :
-    ["arcsize", "memhost"].includes(metric) ? gib(y) : y.toFixed(2) + (metric === "loadavg" ? "" : "%");
+    ["arcsize", "memhost", "used", "total"].includes(metric) ? gib(y) : y.toFixed(2) + (metric === "loadavg" ? "" : "%");
   const series = Object.entries(lines).map(([title, key]) => ({
     title, type: "line", valueFormatter: format,
     data: data.flatMap(p => {
@@ -51,7 +51,7 @@ function Performance({ data, metric: { value: metric, label }, period }) {
 function display(key, value) {
   if (value == null) return "—";
   if (["time", "notafter", "notbefore", "snaptime", "last_sync", "next_sync"].includes(key)) return date(value);
-  if (typeof value === "number" && ["total-bytes", "used-bytes", "size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
+  if (typeof value === "number" && ["total-bytes", "used-bytes", "used", "total", "avail", "size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
     "diskread", "diskwrite", "netin", "netout"].includes(key)) return gib(value);
   if (key === "uptime") return Math.floor(value / 86400) + "d " + Math.floor(value % 86400 / 3600) + "h " + Math.floor(value % 3600 / 60) + "m";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -97,29 +97,31 @@ function Records({ rows, onSet }) {
   }))} />;
 }
 
-export default function ResourceDetails({ item = {}, cluster, managed }) {
+export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
-  const views = snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
+  const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
     ...(guest && managed && { "firewall-log": "Firewall log" }),
     ...(guest && (managed || item.Type === "LXC") && item.State === "running" && { interfaces: "Live addresses" }),
     ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
   const [view, select] = useState(views[0]);
   const [page, turn] = useState(0);
-  const choices = options({ ...metrics, ...(guest ? { disk: "Disk I/O",
+  const choices = pool ? options({ utilization: "Utilization", used: "Used space", total: "Capacity" }) : options({ ...metrics, ...(guest ? { disk: "Disk I/O",
     ...(item.Type === "LXC" ? { diskUsage: "Root disk usage" } : { memhost: "Host memory used" }) } :
     { iowait: "I/O wait", loadavg: "Load average", root: "Root disk usage", swap: "Swap usage", arcsize: "ZFS ARC" }) });
   const [metric, plot] = useState(choices[0]);
   const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
-  const [open, expand] = useState(!!cluster);
+  const [open, expand] = useState(!!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const [setName, chooseSet] = useState("");
   const sets = (cluster || view.value) === "ipsets";
-  const endpoint = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
+  const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
+    "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
+    cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
@@ -138,7 +140,7 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
         }
         if (controller.signal.aborted) return;
         update({ url, rows });
-        if ((!cluster && view.value === "runtime") || history) timer = setTimeout(load, history ? 60000 : 5000);
+        if ((!cluster && !pool && view.value === "runtime") || history) timer = setTimeout(load, history ? 60000 : 5000);
       } catch {
         if (!controller.signal.aborted) update({ url, error: true });
       }
@@ -166,7 +168,7 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
-      {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
+      {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
@@ -176,6 +178,6 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;
-  return cluster ? content : <ExpandableSection headerText={snapshot ? "Compare with current settings" : "Monitoring and configuration"} expanded={open}
+  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? "Compare with current settings" : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
 }
