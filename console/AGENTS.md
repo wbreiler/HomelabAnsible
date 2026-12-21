@@ -14,7 +14,9 @@ guest automation previews and consoles. Preserve the controller exclusion.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Allow raw LXC settings during migration only for exact private CPU and
-NUMA profiles or the two approved privileged media profiles. Verify both hosts.
+NUMA profiles, the two approved privileged media profiles or the exact
+unprivileged TUN router profile. Verify both hosts and the ordered raw settings.
+Never renew the router digest automatically. Require the access warning.
 Keep TUN and shared mount exceptions bound to exact private guest and host
 profiles. Require native review for all other privileged custom mounts.
 Never renew a privileged configuration digest automatically.

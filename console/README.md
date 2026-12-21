@@ -132,6 +132,15 @@ Review and confirmation compare both host profiles and the two raw cgroup2
 cpuset entries. Recheck CPU numbering after firmware or hardware changes.
 The status API does not report individual CPU placement.
 
+For the approved TUN subnet router, first check both hosts with
+`stat -Lc "%F %t:%T" /dev/net/tun`. Expect character device `a:c8`.
+In private cloud.json, key `MIGRATION_ROUTER` by VMID string. Record the
+guest name, verified pair of nodes, configuration digest and ordered raw
+`lxc` entries. Require an unprivileged access service with only the exact
+TUN device permission and bind mount. Recheck both hosts before updating
+any changed profile. Use a LAN path independent of the router during a move.
+Verify Tailscale routing after restart.
+
 Use `MIGRATION_DEVICES` only for individually approved unprivileged LXCs.
 Key each entry by decimal VMID string. Record the exact `name`, the two
 verified host names in `nodes`, and the complete PVE dev and mp settings

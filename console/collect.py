@@ -117,7 +117,7 @@ def collect(cfg):
                 guest["lock"] = options["lock"]
             if guest["type"] == "qemu" and options.get("cpu", "").split(",")[0] in ("host", "cputype=host"):
                 guest["host_cpu"] = True
-            if has_custom_mounts(options) or str(guest["vmid"]) in cfg.get("MIGRATION_PRIVILEGED", {}):
+            if needs_mount_review(cfg, guest, options):
                 guest["custom_mounts"] = not approved_mounts(cfg, guest, options)
         return guest, options, query(path + "/snapshot") or []
 
@@ -223,12 +223,28 @@ def has_custom_mounts(options):
                for row in options.get("lxc") or [])
 
 
+def needs_mount_review(cfg, guest, options):
+    return has_custom_mounts(options) or any(
+        str(guest["vmid"]) in cfg.get(key, {}) for key in ("MIGRATION_PRIVILEGED", "MIGRATION_ROUTER"))
+
+
 def approved_mounts(cfg, guest, options, target=None):
-    profile = cfg.get("MIGRATION_PRIVILEGED", {}).get(str(guest["vmid"]), {})
+    vmid = str(guest["vmid"])
+    router = vmid in cfg.get("MIGRATION_ROUTER", {})
+    profile = cfg.get("MIGRATION_ROUTER" if router else "MIGRATION_PRIVILEGED", {}).get(vmid, {})
+    if router:
+        if (guest["vmid"] not in cfg.get("ACCESS_SERVICES", []) or options.get("unprivileged") != 1
+                or any(re.fullmatch(r"(dev|mp)\d+", key) for key in options)
+                or options.get("lxc") != [
+                    ["lxc.cgroup2.devices.allow", "c 10:200 rwm"],
+                    ["lxc.mount.entry", "/dev/net/tun dev/net/tun none bind,create=file"]]):
+            return False
+    elif options.get("unprivileged"):
+        return False
     nodes = set(profile.get("nodes", []))
     return (guest["type"] == "lxc" and managed(cfg, guest) and guest["name"] == profile.get("name")
             and len(nodes) == 2 and guest["node"] in nodes and (target is None or target in nodes)
-            and not options.get("unprivileged") and has_custom_mounts(options)
+            and has_custom_mounts(options)
             and bool(options.get("digest")) and options["digest"] == profile.get("digest")
             and options["lxc"] == profile.get("lxc"))
 
@@ -311,11 +327,15 @@ def migration(cfg, guest, options, base, target):
         notes.append("Preserve /dev/net/tun. Check the guest tunnel after restart.")
     if verified == "mp0":
         notes.append("The read-only shared mount stays on NFS. Verify mount availability after restart.")
-    if has_custom_mounts(options) or str(guest["vmid"]) in cfg.get("MIGRATION_PRIVILEGED", {}):
+    if needs_mount_review(cfg, guest, options):
         if not approved_mounts(cfg, guest, options, target):
             raise ValueError("Custom LXC mounts require a destination device and mount review in Proxmox.")
-        notes.append("Privileged container with broad device access. Optional USB paths may attach devices on the destination.")
-        notes.append("Verify the guest's NFS media and download mounts after startup.")
+        if options.get("unprivileged"):
+            notes.append("This router uses /dev/net/tun. Restarting it interrupts Tailscale subnet access. "
+                         "Use an independent LAN connection and verify routing after startup.")
+        else:
+            notes.append("Privileged container with broad device access. Optional USB paths may attach devices on the destination.")
+            notes.append("Verify the guest's NFS media and download mounts after startup.")
     elif "lxc" in options:
         notes.append(pinned_lxc(cfg, guest, options, target))
     if running:

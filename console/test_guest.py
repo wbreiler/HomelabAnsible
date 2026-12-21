@@ -151,6 +151,29 @@ class GuestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review(cfg, self.spec)
 
+    def test_exact_tun_router(self):
+        raw = [["lxc.cgroup2.devices.allow", "c 10:200 rwm"],
+               ["lxc.mount.entry", "/dev/net/tun dev/net/tun none bind,create=file"]]
+        profile = dict(nodes=["a", "b"], name="demo", digest="one", lxc=raw)
+        cfg = dict(PROTECTED=[], ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "demo"]},
+                   MIGRATION_ROUTER={"104": profile})
+        self.conf.update(unprivileged=1, lxc=raw)
+        plan = review(cfg, self.spec)
+        self.assertEqual(plan[1], {"target": "b", "restart": 1})
+        self.assertIn("interrupts Tailscale", plan[3][0])
+        for changes in [dict(unprivileged=0), dict(digest="changed"), dict(lxc=raw[::-1]),
+                        dict(lxc=raw + [["lxc.mount.entry", "other"]]), dict(dev0="/dev/net/tun")]:
+            with patch.dict(self.conf, changes), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        for changes in [dict(nodes=["a", "c"]), dict(name="other"), dict(lxc=[])]:
+            with patch.dict(profile, changes), self.assertRaises(ValueError):
+                review(cfg, self.spec)
+        with self.assertRaises(ValueError):
+            review(cfg | {"ACCESS_SERVICES": []}, self.spec)
+        del self.conf["lxc"]
+        with self.assertRaises(ValueError):
+            review(cfg, self.spec)
+
     def test_verified_devices(self):
         profile = dict(name="demo", nodes=["a", "b"], devices={"dev0": "/dev/net/tun"})
         cfg = dict(PROTECTED=[], MIGRATION_DEVICES={"104": profile})
