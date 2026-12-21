@@ -167,6 +167,42 @@ export function backupMember(job, guest) {
   return job.members?.find(m => m.vmid === guest.ID && m.type === guestKinds[guest.Type]);
 }
 
+export function archiveGroup(item, backups, points) {
+  const group = new Map();
+  if (!["pbs-ct", "pbs-vm"].includes(item.Format) || item.Recovery === "Inventory unavailable") return group;
+  const records = new Map(), times = new Set(), duplicates = new Set();
+  for (const b of backups) {
+    if (records.has(b.volid)) duplicates.add(b.volid);
+    records.set(b.volid, b);
+    if (b.vmid !== item.ID || b.format !== item.Format) continue;
+    if (times.has(b.ctime)) duplicates.add(b.ctime);
+    times.add(b.ctime);
+  }
+  for (const point of points) {
+    if (point.ID !== item.ID || point.Format !== item.Format || point.Storage !== item.Storage) continue;
+    const b = records.get(point.Volume);
+    if (!b || b.vmid !== item.ID || b.format !== item.Format || b.storage !== item.Storage ||
+      duplicates.has(b.volid) || duplicates.has(b.ctime) || !Number.isSafeInteger(b.ctime) || b.ctime <= 0 ||
+      b.volid !== [b.storage, b.format.slice(4), b.vmid, b.ctime].join("/")) continue;
+    group.set(point.Volume, { point, files: b.files });
+  }
+  return group;
+}
+
+export function compareArchiveFiles(left, right) {
+  const parts = new Set([...left, ...right].map(f => f.part));
+  return Array.from(parts, part => {
+    const a = left.filter(f => f.part === part), b = right.filter(f => f.part === part);
+    const different = key => a[0][key] != null && b[0][key] != null && a[0][key] !== b[0][key];
+    const result = part === "Other file" || a.length > 1 || b.length > 1 ? "Ambiguous" :
+      !a.length ? "Comparison only" : !b.length ? "Selected only" :
+      different("size") ? different("mode") ? "Size and encryption changed" : "Size changed" :
+      different("mode") ? "Encryption changed" :
+      [...a, ...b].some(f => f.size == null || f.mode == null) ? "Unknown" : "Same metadata";
+    return { part, left: a, right: b, result };
+  });
+}
+
 export function archiveReview(item, files, inventory, errors = []) {
   const vm = item.Format === "pbs-vm";
   const parts = files.map(f => f.part);

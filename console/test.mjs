@@ -632,6 +632,26 @@ await assert.rejects(backupOrigin(sourcePoint, [], retained, () => ({ lines: [{ 
 await assert.rejects(backupOrigin(sourcePoint, [], retained, () => ({ ...readRun()("batch", 0), running: true })));
 
 const restorePoint = { storage: "store", vmid: 1, format: "pbs-ct", volid: "store/ct/1/100", ctime: 100 };
+import { archiveGroup, compareArchiveFiles } from "./data.js";
+const comparisonData = [restorePoint, { ...restorePoint, ctime: 90, volid: "store/ct/1/90" },
+  { ...restorePoint, format: "pbs-vm", volid: "store/vm/1/100" },
+  { ...restorePoint, storage: "other", ctime: 80, volid: "other/ct/1/80" },
+  { ...restorePoint, vmid: 2, volid: "store/ct/2/100" }];
+const comparisonPoints = inventory({ ...source, backups: comparisonData }).backups;
+const selectedPoint = comparisonPoints.find(p => p.Volume === restorePoint.volid);
+const groupOf = data => archiveGroup(selectedPoint, data, comparisonPoints);
+assert.deepEqual([...groupOf(comparisonData).keys()], ["store/ct/1/100", "store/ct/1/90"]);
+assert(!groupOf([...comparisonData, restorePoint]).has(restorePoint.volid));
+assert(!groupOf([...comparisonData, { ...restorePoint, volid: "bad" }]).has(restorePoint.volid));
+assert(!groupOf(comparisonData.slice(1)).has(restorePoint.volid));
+const configFile = { part: "VM configuration", size: 0, mode: "none" };
+const diskFile = { part: "scsi0", size: 1024, mode: "encrypt" };
+assert.deepEqual(compareArchiveFiles([configFile, diskFile, { part: "Other file" }, { part: "scsi1" }],
+  [diskFile, { ...configFile, mode: "sign-only" }, { part: "scsi2" }]).map(r => r.result),
+  ["Encryption changed", "Same metadata", "Ambiguous", "Selected only", "Comparison only"]);
+assert.equal(compareArchiveFiles([configFile], [{ ...configFile, size: null }])[0].result, "Unknown");
+assert.equal(compareArchiveFiles([configFile], [{ ...configFile, size: 1 }])[0].result, "Size changed");
+assert.equal(compareArchiveFiles([diskFile, diskFile], [diskFile])[0].result, "Ambiguous");
 const recoveryStatus = (changes, overrides = {}) => inventory({
   ...source, managed: [1], backups: [{ ...restorePoint, ...changes }], ...overrides,
 }).backups[0].Recovery;

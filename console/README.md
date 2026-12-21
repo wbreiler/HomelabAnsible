@@ -322,6 +322,15 @@ Backup sizes are logical. Backup guest names use current VMID assignments.
 Open a backup date under **Instances → Recovery history** or select a record
 under **Storage → Backups**. **Archive contents** shows the components that
 PBS lists for that backup, their reported sizes and PBS encryption modes.
+Expand **Compare restore points** and select another date to compare
+component lists, reported bytes and encryption modes. The comparison
+only offers records from the same store, guest type and ID with usable
+file metadata. A reused VMID can refer to a different guest.
+**Hide matching metadata** keeps unknown and ambiguous rows visible.
+Sizes describe the listed components. They cannot establish content
+equality, changed blocks or restore capacity. The selected restore point
+stays fixed when you compare it with another backup.
+
 Selecting a restore point shows the same archive details before you check
 the destination. **Recovery checks** flags missing configuration, incomplete
 split filesystem metadata and unrecognized components. It compares VM disk,

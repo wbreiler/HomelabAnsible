@@ -10,7 +10,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, TextFilter, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { activityRows, backupLabel, snapshotOverview, copyCommand, componentRows, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { activityRows, archiveGroup, compareArchiveFiles, backupLabel, snapshotOverview, copyCommand, componentRows, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -448,14 +448,51 @@ function BackupOrigin({ item, points }) {
   </SpaceBetween>;
 }
 
+const archiveSize = f => f.size == null ? "Unknown" : f.size.toLocaleString() + " bytes";
+const archiveMode = f => ({ encrypt: "Encrypted", "sign-only": "Signed only", none: "None" })[f.mode] || "Unknown";
+
+function ArchiveComparison({ item, files, group }) {
+  const [volume, select] = useState(null);
+  const [changes, filter] = useState(false);
+  const options = Array.from(group.values()).filter(r => r.point.Volume !== item.Volume && r.files?.length)
+    .map(({ point }) => ({ label: backupLabel(point), value: point.Volume,
+      description: [point.Size, point.Verification, point.Payload].join(" · ") }));
+  if (!options.length && !volume) return null;
+  const selected = options.find(o => o.value === volume);
+  const peer = selected && group.get(volume);
+  const column = key => ({ id: key, header: key === "left" ? "Selected · " + backupLabel(item) : "Comparison · " + selected.label,
+    cell: row => row[key].length === 0 ? "Not listed" : row[key].length > 1 ? "Multiple entries" :
+      archiveSize(row[key][0]) + " · " + archiveMode(row[key][0]) });
+  return <ExpandableSection headerText="Compare restore points">
+    <SpaceBetween size="s">
+      <Select ariaLabel="Compare restore point with" selectedOption={selected || null} options={options}
+        placeholder="Choose another backup" filteringType="auto" onChange={e => select(e.detail.selectedOption.value)} />
+      {volume && !selected && <Alert type="warning">Comparison unavailable. Select another backup.</Alert>}
+      {peer && <>
+        <SpaceBetween direction="horizontal" size="s">
+          <StatusIndicator type={peer.point.Verification === "Failed" ? "error" : peer.point.Verification === "Verified" ? "success" : "info"}>
+            Comparison · {peer.point.Verification}
+          </StatusIndicator>
+          <span>Protected · {peer.point.Protected} · {peer.point.Payload}</span>
+        </SpaceBetween>
+        {peer.point.Timing && <Alert type="warning">{peer.point.Timing}. Check for VMID reuse.</Alert>}
+        <Checkbox checked={changes} onChange={e => filter(e.detail.checked)}>Hide matching metadata</Checkbox>
+        <Table variant="embedded" wrapLines items={compareArchiveFiles(files, peer.files).filter(r => !changes || r.result !== "Same metadata")}
+          empty="All listed metadata matches." columnDefinitions={[
+            { id: "part", header: "Component", cell: r => r.part }, column("left"), column("right"),
+            { id: "result", header: "Metadata", cell: r => r.result },
+          ]} />
+      </>}
+      Compares listed components, sizes and PBS encryption only. Matching metadata cannot establish identical contents or guest identity.
+      Choosing a comparison leaves the restore selection unchanged.
+    </SpaceBetween>
+  </ExpandableSection>;
+}
+
 export function ArchiveContents({ item, backups, points }) {
-  const matches = backups.filter(b => b.volid === item.Volume);
-  const source = matches.length === 1 && matches[0];
-  const lookup = source && source.vmid === item.ID && source.format === item.Format &&
-    backups.filter(b => b.vmid === source.vmid && b.format === source.format && b.ctime === source.ctime).length === 1 &&
-    source.storage === item.Storage && source.volid === [source.storage, source.format.slice(4), source.vmid, source.ctime].join("/") &&
-    item.Recovery !== "Inventory unavailable" &&
-    <BackupOrigin key={item.Volume} item={item} points={points} />;
+  const group = archiveGroup(item, backups, points);
+  const source = group.get(item.Volume);
+  const lookup = source && <BackupOrigin key={item.Volume} item={item} points={points} />;
   const timing = item.Timing && <Alert type="warning" header={item.Timing}>
     This archive is older than the recorded creation time of the current guest. VMIDs can be reused.
     Verify the source before restoring. PBS verification checks archive integrity.
@@ -476,10 +513,10 @@ export function ArchiveContents({ item, backups, points }) {
     <Table variant="embedded" header={<strong>Archive contents ({files.length})</strong>}
     items={files} wrapLines columnDefinitions={[
       { id: "part", header: "Component", cell: f => f.part },
-      { id: "size", header: "Reported size", cell: f => f.size == null ? "Unknown" : f.size.toLocaleString() + " bytes" },
-      { id: "mode", header: "PBS encryption", cell: f =>
-        ({ encrypt: "Encrypted", "sign-only": "Signed only", none: "None" })[f.mode] || "Unknown" },
+      { id: "size", header: "Reported size", cell: archiveSize },
+      { id: "mode", header: "PBS encryption", cell: archiveMode },
     ]} footer="PBS lists archive components. A filesystem archive does not identify individual mounts. Device IDs can be reused. Matching IDs do not prove disk identity or restore success." />
+    <ArchiveComparison key={item.Volume} item={item} files={files} group={group} />
   </SpaceBetween>;
 }
 

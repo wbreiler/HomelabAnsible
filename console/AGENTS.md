@@ -86,6 +86,10 @@ the server. Never expose arbitrary filenames, logs, keys or file contents.
 Exclude EFI and TPM from data disk counts. Keep verification independent of payload.
 Require a unique archive match. Keep unknown sizes and encryption modes unknown.
 Use the same archive component view for restore selection and backup details.
+Match comparison records by store, guest type, VMID and unique volume and
+time. Compare only known, unique component labels. Do not treat unknown
+sizes or encryption modes as equal. Changing the comparison must never
+change the recovery target or trigger a destination check.
 Compare VM disk IDs only against matching guest type, ID and host. Suppress
 comparisons on failed config reads. Never infer per-mount LXC inclusion.
 Report a verified backup lock before a transitional power state. Do not
