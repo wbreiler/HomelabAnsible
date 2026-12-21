@@ -319,12 +319,23 @@ meter::-webkit-meter-optimum-value {
   height: min(58vh, 640px);
   min-height: 0;
 }
+.console-display {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+.console-display,
 .console-keyboard {
   max-height: 40dvh;
   overflow: auto;
   padding: 4px;
   border-block: 1px solid var(--line);
 }
+.console-display {
+  padding-inline: 12px;
+}
+.console-tab .console-display,
+.guest-viewer:fullscreen .console-display,
 .console-tab .console-keyboard,
 .guest-viewer:fullscreen .console-keyboard {
   max-height: 40%;

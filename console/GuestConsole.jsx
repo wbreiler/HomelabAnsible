@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, ButtonDropdown, Checkbox, Header, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
+import { Alert, Button, ButtonDropdown, Checkbox, FormField, Header, Slider, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
 import { keyboardRows, keyMenu, modifierNames, sendConsoleKey } from "./consoleKeys";
 import { consoleLink, guestKinds } from "./data";
 
@@ -45,10 +45,33 @@ function ConsoleKeyboard({ active }) {
   </SpaceBetween>;
 }
 
+const defaultDisplay = { qualityLevel: 6, compressionLevel: 2, showDotCursor: false };
+
+function DisplaySettings({ display, update }) {
+  return <div className="console-display" role="group" aria-label="Console display settings">
+    <FormField label={"Image quality · " + display.qualityLevel} description="Higher values request a sharper image.">
+      <Slider min={0} max={9} step={1} value={display.qualityLevel} ariaLabel="Image quality"
+        onChange={e => update({ qualityLevel: e.detail.value })} />
+    </FormField>
+    <FormField label={"Compression · " + display.compressionLevel} description="Higher values can save bandwidth and use more CPU.">
+      <Slider min={0} max={9} step={1} value={display.compressionLevel} ariaLabel="Compression"
+        onChange={e => update({ compressionLevel: e.detail.value })} />
+    </FormField>
+    <SpaceBetween size="xs">
+      <Toggle checked={display.showDotCursor} onChange={e => update({ showDotCursor: e.detail.checked })}>
+        Show dot when cursor is hidden
+      </Toggle>
+      <Button onClick={() => update(defaultDisplay)}>Reset display settings</Button>
+    </SpaceBetween>
+  </div>;
+}
+
 export default function GuestConsole({ item, accessConfirmation, standalone = false }) {
   const [state, change] = useState(standalone ? "review" : "closed");
   const [viewOnly, setViewOnly] = useState(false);
   const [fit, setFit] = useState(true);
+  const [display, setDisplay] = useState(defaultDisplay);
+  const [settings, showSettings] = useState(false);
   const [keyboard, showKeyboard] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [displayError, setDisplayError] = useState(false);
@@ -63,6 +86,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
     connection?.rfb?.disconnect();
     connection?.socket?.close();
     setDisplayError(false);
+    showSettings(false);
     showKeyboard(false);
     setFullscreen(false);
     change(next);
@@ -106,6 +130,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
           const rfb = connection.rfb = new RFB(screen.current, socket, { credentials: { password } });
           rfb.viewOnly = viewOnly;
           rfb.scaleViewport = fit;
+          Object.assign(rfb, display);
           rfb.addEventListener("disconnect", () => {
             connection.rfb = null;
             failed();
@@ -158,9 +183,12 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
         if (active.current?.rfb) active.current.rfb.scaleViewport = detail.checked;
         setFit(detail.checked);
       }}>Fit to window</Toggle>
+      <Button disabled={!connected} onClick={() => { showKeyboard(false); showSettings(!settings); }}>
+        {settings ? "Hide display settings" : "Display settings"}
+      </Button>
       <ButtonDropdown items={keyMenu} disabled={!connected || viewOnly}
         onItemClick={({ detail }) => sendConsoleKey(active.current?.rfb, detail.id)}>Send key</ButtonDropdown>
-      <Button disabled={!connected || viewOnly} onClick={() => showKeyboard(!keyboard)}>
+      <Button disabled={!connected || viewOnly} onClick={() => { showSettings(false); showKeyboard(!keyboard); }}>
         {keyboard ? "Hide keyboard" : "Show keyboard"}
       </Button>
       {document.fullscreenEnabled && <Button disabled={!connected} onClick={toggleFullscreen}>
@@ -169,6 +197,11 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
       <Button onClick={() => close()}>Disconnect</Button>
     </SpaceBetween>
     {displayError && <Alert type="warning">Full screen is unavailable. Use the embedded viewer.</Alert>}
+    {settings && connected && <DisplaySettings display={display} update={values => {
+      if (!active.current?.rfb) return;
+      Object.assign(active.current.rfb, values);
+      setDisplay({ ...display, ...values });
+    }} />}
     {keyboard && connected && !viewOnly && <div role="group" aria-label="On-screen keyboard" className="console-keyboard">
       <ConsoleKeyboard active={active} />
     </div>}

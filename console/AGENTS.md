@@ -14,6 +14,8 @@ Never expose PVE tickets or API tokens. Mock all console connections to PVE.
 Test keyboard and pointer blocking in View only, full-screen exit, shortcut
 modifier release and reconnect with a simulated RFB endpoint. Never capture
 console contents or forward shortcuts while input is disabled.
+Keep noVNC quality, compression and fallback cursor preferences in memory.
+Test encoding requests against a simulated RFB peer. Do not resize guests.
 Keep on-screen modifiers local until a supported key is selected. Release
 them in reverse order even on errors. Clear selections on hide, View only
 and disconnect. Do not buffer text or copy from the clipboard.

@@ -438,6 +438,11 @@ Select **View only** before connecting or during a session to block keyboard
 and pointer input in this viewer. This is a local control and leaves guest
 permissions unchanged. Turn off **Fit to window** for native pixels and
 scrollbars. **Full screen** keeps the controls and disconnect button visible.
+Choose **Display settings** to adjust image quality and compression from
+0 to 9 or show a dot when the remote cursor is hidden. The server can ignore
+encoding requests. Higher compression can use more CPU. Reset restores
+quality 6, compression 2 and no dot. Settings survive reconnects in the
+same viewer. They do not change guest resolution or persist across reloads.
 Choose **Show keyboard** to send combinations the browser might intercept.
 Select Ctrl, Alt, Shift or Super before an on-screen key. Modifiers apply
 once. The physical keyboard is independent. Hiding the keyboard, turning
