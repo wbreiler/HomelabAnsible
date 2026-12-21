@@ -638,7 +638,10 @@ def visible_setting(key):
 
 
 def comparable(options):
-    values = {k: v for k, v in options.items() if visible_setting(k)}
+    values = {k: v for k, v in options.items() if k in SETTINGS}
+    for key, value in options.items():
+        if re.fullmatch(r"(?:net|ipconfig)\d+", key):
+            values[key] = ", ".join(f"{k}={v}" for k, v in sorted(network_fields(value).items()))
     for disk in disk_rows({"key": k, "value": v} for k, v in options.items()):
         device = disk.pop("Device")
         disk.pop("State")
@@ -882,16 +885,40 @@ def inspect_resource(kind, resource, view):
             return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])
         if guest and view == "compare":
-            name = request.args.get("snapshot")
-            if not user_snapshot(name) or not any(s["vmid"] == row["vmid"] and s["name"] == name
-                                                  for s in inventory.get("snapshots", [])):
-                abort(404)
-            saved = comparable(api(cfg, base + "/snapshot/" + name + "/config"))
-            current = comparable(api(cfg, base + "/config?current=1"))
-            return jsonify([{"Setting": k, "Snapshot": saved.get(k), "Current": current.get(k),
-                             "Change": "Added" if k not in saved else "Removed" if k not in current else
-                             "Changed" if saved[k] != current[k] else "Unchanged"}
-                            for k in sorted(saved.keys() | current.keys(), key=lambda k: (saved.get(k) == current.get(k), k))])
+            args = request.args
+            pair = "against" in args
+            fields = {"snapshot", "created"} | ({"against", "at"} if pair else set())
+            if set(args) != fields or any(len(args.getlist(k)) != 1 for k in fields):
+                abort(400)
+            if pair and args["against"] == args["snapshot"]:
+                abort(400)
+
+            def resolve(name, stamp):
+                matches = [s for s in inventory.get("snapshots", []) if s["vmid"] == row["vmid"]
+                           and s["name"] == name and s["node"] == row["node"]]
+                if not user_snapshot(name) or len(matches) != 1:
+                    abort(404)
+                snap = matches[0]
+                if (snap.get("state") or type(snap.get("created")) is not int or
+                        snap["created"] <= 0 or str(snap["created"]) != stamp):
+                    abort(409)
+                return snap
+
+            def read(snap):
+                config = api(cfg, base + "/snapshot/" + snap["name"] + "/config")
+                if config.get("snaptime") != snap["created"] or config.get("snapstate"):
+                    abort(409)
+                return comparable(config)
+
+            left = resolve(args["snapshot"], args["created"])
+            right = resolve(args["against"], args["at"]) if pair else None
+            saved = read(left)
+            target = read(right) if right else comparable(api(cfg, base + "/config?current=1"))
+            label = "Target" if pair else "Current"
+            return jsonify([{"Setting": k, "Snapshot": saved.get(k), label: target.get(k),
+                             "Change": "Added" if k not in saved else "Removed" if k not in target else
+                             "Changed" if saved[k] != target[k] else "Unchanged"}
+                            for k in sorted(saved.keys() | target.keys(), key=lambda k: (saved.get(k) == target.get(k), k))])
         if guest and view == "firewall-log":
             return firewall_page(row, base)
         if view not in fields:

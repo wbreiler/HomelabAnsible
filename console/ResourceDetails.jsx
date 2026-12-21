@@ -2,7 +2,7 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, ExpandableSection, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, Checkbox, ExpandableSection, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
@@ -165,10 +165,22 @@ function Records({ rows, onSet, pageSize }) {
   }))} />;
 }
 
+function SnapshotDiff({ rows, source, peer, changed }) {
+  const changes = rows.filter(r => r.Change !== "Unchanged");
+  const target = peer ? peer.name + " · " + date(peer.created) : "Current settings";
+  if (!source) return <Alert type="warning">Refresh the snapshot inventory.</Alert>;
+  return <SpaceBetween size="s">
+    <strong>{source.name} · {date(source.created)} → {target}</strong>
+    {rows.length ? <>{changes.length} of {rows.length} settings differ
+      {(!changed || changes.length > 0) && <Records rows={changed ? changes : rows} />}</> :
+      "No comparable settings returned."}
+  </SpaceBetween>;
+}
+
 function SnapshotTree({ rows, id, inventory }) {
   const [expanded, expand] = useState(rows);
   const [name, select] = useState(null);
-  const selected = inventory.find(s => s.ID === id && s.Snapshot === name);
+  const selected = inventory.find(s => s.vmid === id && s.name === name);
   const [flat, toggle] = useState(false);
   const tree = snapshotTree(rows);
   if (!tree) return <SpaceBetween size="s">
@@ -194,17 +206,22 @@ function SnapshotTree({ rows, id, inventory }) {
         { id: "contents", header: "Contents", cell: r => r.name === "current" ? "—" : Number(r.vmstate) ? "Disk and memory" : "Disk only" },
         { id: "compare", header: "Settings", cell: r => {
           if (r.name === "current" || r.snapstate) return "—";
-          const match = inventory.find(s => s.ID === id && s.Snapshot === r.name);
+          const match = inventory.find(s => s.vmid === id && s.name === r.name && s.created === r.snaptime && !s.state);
           return match ? <Button variant="inline-link" ariaLabel={selected === match ? "Close comparison for " + r.name : "Compare " + r.name + " with current settings"}
             onClick={() => select(selected === match ? null : r.name)}>{selected === match ? "Close" : "Compare"}</Button> : "Refresh inventory";
         } },
       ]} />}
-    {selected && <ResourceDetails key={selected.Snapshot} item={selected} initiallyOpen />}
+    {selected && <ResourceDetails key={selected.name} item={{ ID: id, Snapshot: selected.name, Host: selected.node }}
+      snapshots={inventory} initiallyOpen />}
   </SpaceBetween>;
 }
 
 export default function ResourceDetails({ item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
+  const [peer, compare] = useState(null);
+  const [changed, differences] = useState(false);
+  const points = snapshot ? snapshots.filter(s => s.vmid === item.ID && s.node === item.Host && !s.state) : [];
+  const source = points.find(s => s.name === snapshot);
   const guest = !!item.Type || !!snapshot;
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history", permissions: common.permissions, effective: common.effective }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
     ...(guest && { hardware: item.Type === "VM" ? "Boot order and devices" : "Device access and custom mounts" }),
@@ -234,7 +251,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
+    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
+      "&created=" + source?.created + (peer ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
@@ -266,6 +284,14 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
           onChange={e => { turn(0); pause(false); chooseSet(""); select(e.detail.selectedOption); }} />}
+        {snapshot && <>
+          <Select ariaLabel="Compare snapshot with" filteringType="auto"
+            selectedOption={peer || { label: "Current settings", value: "" }}
+            options={[{ label: "Current settings", value: "" }, ...points.filter(s => s.name !== snapshot)
+              .map(s => ({ label: s.name, value: s.name, name: s.name, created: s.created, description: date(s.created) }))]}
+            onChange={e => compare(e.detail.selectedOption.value ? e.detail.selectedOption : null)} />
+          <Checkbox checked={changed} onChange={e => differences(e.detail.checked)}>Changes only</Checkbox>
+        </>}
         {sets && setName && <Button onClick={() => chooseSet("")}>All IP sets</Button>}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
@@ -281,7 +307,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
-        <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         io ? <DeviceIO rows={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
@@ -292,7 +319,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
       {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
-      {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
+      {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
       {view.value === "effective" && "Proxmox grants these privileges to the dashboard token at this path. Propagation controls inheritance by children. Guest safeguards and approvals still apply."}
@@ -304,6 +331,6 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;
-  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? (initiallyOpen ? snapshot + " compared with current settings" : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
+  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? (initiallyOpen ? snapshot + " compared with " + (peer?.name || "current settings") : peer ? "Compare with " + peer.name : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
 }

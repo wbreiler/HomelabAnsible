@@ -82,7 +82,11 @@ Restrict agent reads to network interfaces, OS metadata and filesystem usage.
 For pending changes, preserve zero values and removals. Use the settings
 allowlist and sanitized device summaries. Count unknown changes without
 disclosing keys or values. Never count failed or mismatched reads as clean.
-Use the settings allowlist for snapshot comparisons and omit raw disk paths.
+Use the settings allowlist and sanitized network and disk fields for
+snapshot comparisons. Require unique names on the same guest and host.
+Match both selected creation times to inventory and the live snapshot
+configurations. Reject busy, duplicate, stale and cross-guest selections.
+Never silently substitute current settings for a missing second snapshot.
 Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current
 as a marker and never offer snapshot operations on it.

@@ -171,15 +171,34 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get("/inspect/guest/104/get-users", **opts).status_code == 404
         vm["status"] = "stopped"
         assert client.get("/inspect/guest/104/os", **opts).status_code == 404
-    with patch.dict(server.state["data"], snapshots=[dict(vmid=104, name="old")]):
-        url = "/inspect/guest/104/compare?snapshot="
+    with patch.dict(server.state["data"], snapshots=[
+            dict(vmid=104, node="src", name="old", created=1),
+            dict(vmid=104, node="src", name="new", created=2),
+            dict(vmid=105, node="src", name="foreign", created=2),
+            dict(vmid=104, node="src", name="busy", created=3, state="delete")]):
+        url = "/inspect/guest/104/compare?created=1&snapshot="
         assert client.get(url + "other", **opts).status_code == 404
         assert client.get(url + "../", **opts).status_code == 404
-        api.side_effect = [dict(cores=1, cipassword="secret", mp0="/private,ro=1"),
+        api.side_effect = [dict(snaptime=1, cores=1, cipassword="secret", mp0="/private,ro=1"),
                            dict(cores=2, sshkeys="secret", mp0="/private,ro=1")]
         diff = client.get(url + "old", **opts).json
         assert diff[0] == dict(Setting="cores", Current=2, Snapshot=1, Change="Changed")
         assert "secret" not in str(diff) and "/private" not in str(diff)
+        pair = url + "old&against=new&at=2"
+        api.side_effect = [dict(snaptime=1, cores=1, memory=1024, net0="bridge=vmbr0,secret=hidden"),
+                           dict(snaptime=2, cores=1, onboot=0, cipassword="secret")]
+        diff = client.get(pair, **opts).json
+        assert {r["Setting"]: r["Change"] for r in diff} == {
+            "cores": "Unchanged", "memory": "Removed", "onboot": "Added", "net0": "Removed"}
+        assert "hidden" not in str(diff) and "secret" not in str(diff)
+        assert next(r["Target"] for r in diff if r["Setting"] == "onboot") == 0
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/snapshot/new/config")
+        api.side_effect = [dict(snaptime=9)]
+        assert client.get(pair, **opts).status_code == 409
+        for req, code in [(pair + "&at=1", 400), (pair.replace("new", "old"), 400),
+                          (pair.replace("new", "foreign"), 404), (pair.replace("new", "current"), 404),
+                          (pair.replace("new", "busy"), 409), (pair.replace("at=2", "at=3"), 409)]:
+            assert client.get(req, **opts).status_code == code
         api.side_effect = None
     api.return_value = [
         dict(key="cores", value=4), dict(key="onboot", value=1, pending=0),

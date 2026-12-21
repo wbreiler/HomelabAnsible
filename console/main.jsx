@@ -448,7 +448,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -708,7 +708,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
-                <ResourceDetails backups={all.backups} startup={startup} snapshots={all.snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
+                <ResourceDetails backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
@@ -1034,7 +1034,7 @@ function App() {
                   restoreVolume={id === "instances" && path.split("/")[2] === "restore" ? path.split("/").slice(3).join("/") : null}
                   destination={id === "instances" && path.split("/")[2] === "migrate" ? path.split("/")[3] : null}
                   errors={d.errors}
-                  reports={d.storage} backups={d.backups}
+                  reports={d.storage} backups={d.backups} snapshots={d.snapshots}
                   jobs={d.jobs}
                   detail={detail}
                   all={rows}

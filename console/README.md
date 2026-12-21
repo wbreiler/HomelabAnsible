@@ -561,7 +561,15 @@ does not change the guest.
 
 Choose **Monitoring and configuration → Snapshot ancestry** on an instance.
 Expand branches to locate **Current state**. Select **Compare** to see how
-saved settings differ from current settings. Use **Search records** for a
+saved settings differ from current settings. Choose another snapshot from
+the same instance in **Compare snapshot with** to compare two saved states.
+The arrow shows the direction. **Added** and **Removed** describe the target
+relative to the first snapshot. Use **Changes only** to hide matching rows.
+You can also start under **Storage → Snapshots**. The comparison checks
+creation times against Proxmox. Refresh inventory and select again if a name
+was reused. Comparisons exclude guest files, pending changes, raw device
+paths and settings outside the display allowlist. No comparison initiates a rollback.
+Use **Search records** for a
 flat list. Refresh inventory if a new snapshot has no comparison yet.
 Incomplete parent data shows a warning and the flat list.
 
