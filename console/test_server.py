@@ -757,6 +757,10 @@ for action, verb, path, expected in (
     ("delete-snapshot", "DELETE", "/nodes/src/lxc/104/snapshot/old", "old"),
 ):
     request = dict(spec, action=action, snapshot="old")
+    if action == "delete-snapshot":
+        assert submit("review", request).status_code == 409
+        assert submit("review", dict(request, created=True)).status_code == 409
+        request["created"] = 100
     with patch.object(server, "review", return_value=(path, {}, "digest", ["warning"])) as review, \
             patch.object(server, "api") as api:
         for wrong in ({}, {"confirmation": "wrong"}):

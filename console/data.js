@@ -462,7 +462,7 @@ export function inventory(d) {
         Capacity: gib(x.maxdisk),
         Content: x.content,
       })),
-    snapshots: d.snapshots.map((x) => ({
+    snapshots: d.snapshots.map((x) => Object.defineProperty({
       Snapshot: x.name,
       Contents: x.memory ? "Disk and memory" : "Disk only",
       Created: date(x.created),
@@ -470,7 +470,7 @@ export function inventory(d) {
       Guest: name(x.vmid),
       ID: x.vmid,
       Host: x.node,
-    })),
+    }, "epoch", { value: x.created })),
     backups,
     coverage: instances.map(guest => {
       const points = backups.filter(b => matchesBackup(guest, b));
@@ -946,7 +946,17 @@ export function bootCommand(guest, devices) {
   return ["console/nash edit", ...args.slice(0, 4), "boot_order", devices.join(",")].join(" ");
 }
 
-export function guestCommand(guest, action, snapshot, memory, target) {
+export const deletionLink = (guest, name, created) =>
+  reviewLink(guest, "delete-snapshot") + "/" + encodeURIComponent(name) + "/" + created;
+
+export function snapshotMatch(guest, row, inventory) {
+  if (!row || row.name === "current" || row.snapstate || !Number.isSafeInteger(row.snaptime) || row.snaptime <= 0) return null;
+  const points = inventory.filter(s => s.vmid === guest.ID && s.name === row.name);
+  const [point] = points;
+  return points.length === 1 && point.node === guest.Host && !point.state && point.created === row.snaptime ? point : null;
+}
+
+export function guestCommand(guest, action, snapshot, memory, target, created) {
   if (action === "migrate") return migrationCommand([{ guest, target }]);
   const args = guestArguments(guest);
   if (!args || !["start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"].includes(action)) return null;
@@ -955,6 +965,10 @@ export function guestCommand(guest, action, snapshot, memory, target) {
     if (typeof snapshot !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(snapshot) ||
         ["current", "pending", "vzdump"].includes(snapshot)) return null;
     parts.push("--snapshot", snapshot);
+    if (action === "delete-snapshot" && created != null) {
+      if (!Number.isSafeInteger(created) || created <= 0) return null;
+      parts.push("--created", created);
+    }
   }
   if (memory) {
     if (action !== "snapshot" || guest.Type !== "VM") return null;

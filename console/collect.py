@@ -1031,13 +1031,41 @@ def review(cfg, body, *, capacity=None):
         name = body.get("snapshot")
         if not user_snapshot(name):
             raise ValueError("Select an existing named snapshot.")
-        snap = next((s for s in api(cfg, base + "/snapshot") if s["name"] == name), None)
-        if not snap or snap.get("snapstate") or not snap.get("snaptime"):
-            raise ValueError("The snapshot is missing or busy. Refresh and review again.")
+        points = api(cfg, base + "/snapshot")
+        tree = {p["name"]: p for p in points}
+        if len(tree) != len(points) or "current" not in tree or name not in tree:
+            raise ValueError("Snapshot list changed or ambiguous. Refresh and review again.")
+        snap = tree[name]
+        created = snap.get("snaptime")
+        if type(created) is not int or created <= 0 or created != body.get("created", created):
+            raise ValueError("Snapshot creation time changed. Refresh and review again.")
+        visited = set()
+        for point in points:
+            key = point["name"]
+            branch = set()
+            while key and key not in visited:
+                if key in branch or key not in tree or tree[key].get("parent") == "current" or (
+                        key != "current" and (not user_snapshot(key) or tree[key].get("snapstate"))):
+                    raise ValueError("Snapshot ancestry is incomplete or busy. Refresh before deleting.")
+                branch.add(key)
+                key = tree[key].get("parent")
+            visited.update(branch)
         path, args = base + "/snapshot/" + name, {}
+        saved = api(cfg, path + "/config")
+        if saved.get("snaptime") != created or saved.get("snapstate"):
+            raise ValueError("Snapshot configuration changed. Refresh before deleting.")
+        children = sorted(p["name"] for p in points if p.get("parent") == name and p["name"] != "current")
         notes = [f"Delete {name} permanently. This removes the local rollback point, including any saved RAM.",
-                 time.strftime("Created %Y-%m-%d %H:%M:%S UTC", time.gmtime(snap["snaptime"])),
-                 "PBS backups are unaffected."]
+                 time.strftime("Created %Y-%m-%d %H:%M:%S UTC", time.gmtime(created)),
+                 "Parent snapshot · " + (snap.get("parent") or "None"),
+                 "Direct child snapshots · " + (", ".join(children) or "None")]
+        if tree["current"].get("parent") == name:
+            notes.append("This snapshot is the immediate parent of the current state.")
+        if snap.get("vmstate"):
+            notes.append("This snapshot contains saved VM memory and device state.")
+        if len(points) == 2:
+            notes.append("This is the last named local snapshot.")
+        notes.append("PBS backups are unaffected.")
     elif action == "snapshot":
         name = body.get("snapshot")
         if not user_snapshot(name):

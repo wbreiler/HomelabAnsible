@@ -9,7 +9,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { adapterSettings, reportedAddresses, processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { adapterSettings, reportedAddresses, processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotMatch, deletionLink, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -675,7 +675,7 @@ function SnapshotTree({ rows, guest, managed, inventory, backups }) {
   const id = guest.ID;
   const [expanded, expand] = useState(rows);
   const [name, select] = useState(null);
-  const selected = inventory.find(s => s.vmid === id && s.name === name);
+  const selected = snapshotMatch(guest, rows.find(r => r.name === name), inventory);
   const [flat, toggle] = useState(false);
   const tree = snapshotTree(rows);
   if (!tree) return <SpaceBetween size="s">
@@ -699,9 +699,11 @@ function SnapshotTree({ rows, guest, managed, inventory, backups }) {
         { id: "time", header: "Created", cell: r => date(r.snaptime) },
         { id: "state", header: "State", cell: r => r.name === "current" ? "Current" : r.snapstate || "Available" },
         { id: "contents", header: "Contents", cell: r => r.name === "current" ? "—" : Number(r.vmstate) ? "Disk and memory" : "Disk only" },
+        ...(managed && !guest.Lock ? [{ id: "delete", header: "Deletion", cell: r =>
+          snapshotMatch(guest, r, inventory) ? <Link href={deletionLink(guest, r.name, r.snaptime)}>Review deletion</Link> : "—" }] : []),
         { id: "compare", header: "Settings", cell: r => {
           if (r.name === "current" || r.snapstate) return "—";
-          const match = inventory.find(s => s.vmid === id && s.name === r.name && s.created === r.snaptime && !s.state);
+          const match = snapshotMatch(guest, r, inventory);
           return match ? <Button variant="inline-link" ariaLabel={selected === match ? "Close comparison for " + r.name : "Compare " + r.name + " with current settings"}
             onClick={() => select(selected === match ? null : r.name)}>{selected === match ? "Close" : "Compare"}</Button> : "Refresh inventory";
         } },
@@ -756,7 +758,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + (notifications ? "notifications" : quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (guest && ["processors", "disks", "network", "interfaces"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
+    "/" + view.value + (guest && ["processors", "disks", "network", "interfaces", "snapshots"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;

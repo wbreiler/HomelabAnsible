@@ -437,9 +437,28 @@ class GuestTest(unittest.TestCase):
         self.assertEqual(review(cfg, stop)[:2], ("/nodes/a/lxc/104/status/stop", {}))
         snap = self.routes["/nodes/a/lxc/104/snapshot"][0]
         snap["snaptime"] = 100
+        points = self.routes["/nodes/a/lxc/104/snapshot"]
+        points.append(dict(name="current", parent="old"))
+        saved = self.routes["/nodes/a/lxc/104/snapshot/old/config"] = dict(snaptime=100)
         plan = review(cfg, delete)
+        self.assertIn("last named", str(plan[3]))
+        self.assertIn("immediate parent", str(plan[3]))
+        for extra in [dict(name="old"), dict(name="bad", parent="bad"), dict(name="busy", snapstate="delete"),
+                      dict(name="missing", parent="gone")]:
+            points.append(extra)
+            with self.assertRaises(ValueError):
+                review(cfg, delete)
+            points.pop()
+        points.append(dict(name="branch", parent="old", snaptime=101))
+        self.assertIn("Direct child snapshots · branch", review(cfg, delete)[3])
+        points.pop()
+        with self.assertRaises(ValueError):
+            review(cfg, delete | {"created": 99})
+        with patch.dict(saved, snaptime=99), self.assertRaises(ValueError):
+            review(cfg, delete)
         self.assertEqual(plan[:2], ("/nodes/a/lxc/104/snapshot/old", {}))
         snap["snaptime"] += 1
+        saved["snaptime"] += 1
         self.assertNotEqual(plan, review(cfg, delete))
         for bad in ["current", "pending", "vzdump", "gone", "../old", "old?force=1", "old/"]:
             with self.assertRaises(ValueError):

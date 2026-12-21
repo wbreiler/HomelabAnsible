@@ -309,6 +309,8 @@ def guest_action(phase):
             if reviews[token][0] <= now:
                 del reviews[token]
         if phase == "review":
+            if body.get("action") == "delete-snapshot" and type(body.get("created")) is not int:
+                raise ValueError("Refresh and select the exact snapshot before reviewing deletion.")
             # Capacity readings vary. Confirmation reruns the checks against fresh data.
             capacity = []
             plan = review(cfg, body, capacity=capacity)

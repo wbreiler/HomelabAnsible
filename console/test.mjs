@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -1026,3 +1026,14 @@ assert.equal(byAdapter[2].current, "Not listed");
 assert.equal(byAdapter[3].guest, "Not set");
 assert.equal(firewallAdapters(scoped, null, null)[0].current, "Unavailable");
 assert.equal(firewallAdapters({ rules: null }, adapterFlags, null)[0].exact, undefined);
+
+const deletePoint = { name: "before", snaptime: 100 };
+const deleteRecord = { vmid: consoleVM.ID, node: consoleVM.Host, name: "before", created: 100 };
+assert.equal(snapshotMatch(consoleVM, deletePoint, [deleteRecord]), deleteRecord);
+for (const delta of [{ node: "other" }, { vmid: 3 }, { name: "other" }, { state: "delete" }, { created: 101 }])
+  assert.equal(snapshotMatch(consoleVM, deletePoint, [{ ...deleteRecord, ...delta }]), null);
+assert.equal(snapshotMatch(consoleVM, deletePoint, [deleteRecord, deleteRecord]), null);
+assert.equal(snapshotMatch(consoleVM, { ...deletePoint, snapstate: "delete" }, [deleteRecord]), null);
+assert.equal(deletionLink(consoleVM, "before", 100), "#instances/4/review/delete-snapshot/qemu/node/machine/before/100");
+assert.equal(guestCommand(cliRoute.guest, "delete-snapshot", "before", false, null, 100),
+  "console/nash guest-check 101 lxc one guest-1 running delete-snapshot --snapshot before --created 100");

@@ -30,6 +30,7 @@ class Client(unittest.TestCase):
             self.assertIn("access service", report["notes"][0])
             self.assertNotRegex(str(report), "private|secret|digest")
         self.assertTrue(report["spec"]["memory"])
+        self.assertEqual(check("delete-snapshot --snapshot old --created 100", 0)["spec"]["created"], 100)
         review.side_effect = ValueError("Guest locked")
         self.assertIn("Guest locked", check("backup", 1)["notes"])
         review.side_effect = KeyError("private")
@@ -37,7 +38,7 @@ class Client(unittest.TestCase):
         review.reset_mock()
         config.return_value["PROTECTED"] = [101]
         self.assertEqual(check("stop", 1)["result"], "Blocked")
-        for bad in ["snapshot", "delete-snapshot --snapshot current", "backup --memory", "pause --snapshot old",
+        for bad in ["snapshot", "stop --created 1", "delete-snapshot --snapshot old --created 0", "delete-snapshot --snapshot current", "backup --memory", "pause --snapshot old",
                     "restart", "reset --apply"]:
             with patch("sys.argv", argv + bad.split()), patch("sys.stderr"), self.assertRaises(SystemExit):
                 client["main"]()

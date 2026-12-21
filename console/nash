@@ -135,6 +135,10 @@ def check_guest(args, parser):
     if args.memory and (args.action != "snapshot" or args.kind != "qemu"):
         parser.error("--memory requires VM snapshot creation.")
     spec = dict(id=args.id, host=args.host, kind=args.kind, name=args.name, state=args.state, action=args.action)
+    if args.created is not None:
+        if args.action != "delete-snapshot" or args.created <= 0:
+            parser.error("--created requires a positive timestamp and delete-snapshot.")
+        spec["created"] = args.created
     if snapshot:
         spec["snapshot"] = args.snapshot
     if args.memory:
@@ -224,6 +228,7 @@ def main():
     guest.add_argument("state", choices=["running", "stopped"])
     guest.add_argument("action", choices=["start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
     guest.add_argument("--snapshot")
+    guest.add_argument("--created", type=int, help="Check exact snapshot time in epoch seconds before deletion")
     guest.add_argument("--memory", action="store_true")
     moves = commands.add_parser("migration-check", help="Check selected migrations and combined capacity without moving guests")
     moves.add_argument("--route", action="append", nargs=6, required=True,

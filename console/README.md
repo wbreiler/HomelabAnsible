@@ -805,7 +805,10 @@ Run the copied command from the repository root on the controller.
 Use `console/nash guest-check VMID KIND HOST NAME STATE ACTION` for
 `start` (stopped), `shutdown` or `reboot` (running), `backup`, `stop`,
 `pause`, `resume`, `reset`, `snapshot` or `delete-snapshot`.
-Both snapshot actions require `--snapshot NAME`. Add `--memory` only to
+Both snapshot actions require `--snapshot NAME`. For deletion checks,
+the copied command includes `--created EPOCH_SECONDS` to verify the exact
+selection. Omitting it checks the snapshot currently using that name.
+Add `--memory` only to
 create a VM snapshot with RAM. The command reads live data with the local
 dashboard credentials. It exits with a nonzero status if the check fails.
 It cannot approve or submit an operation.
@@ -1027,7 +1030,16 @@ does not change the guest.
 ### Recovery history
 
 Choose **Monitoring and configuration → Snapshot ancestry** on an instance.
-Expand branches to locate **Current state**. Select **Compare** to see how
+Expand branches to locate **Current state**. On a managed guest, choose
+**Review deletion** to preselect a named snapshot. The link contains its
+guest identity, host, name and creation time. It submits nothing. Select
+**Review** to check the parent, direct children, saved RAM and whether
+this is the immediate parent of the current state or the last local point.
+Deletion still requires typing the name and confirming. A changed creation
+time, busy entry or incomplete branch blocks the review. Refresh the
+inventory before retrying.
+
+Select **Compare** to see how
 saved settings differ from current settings. Choose another snapshot from
 the same instance in **Compare snapshot with** to compare two saved states.
 The arrow shows the direction. **Added** and **Removed** describe the target

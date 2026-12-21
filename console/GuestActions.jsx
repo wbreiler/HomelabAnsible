@@ -8,7 +8,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -107,12 +107,14 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [memory, includeMemory] = useState(false);
-  const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
   const local = inventory.snapshots.filter(s => s.ID === item.ID);
   const backups = inventory.backups.filter(b => matchesBackup(item, b));
-  const snapshots = local.filter(s => s.State === "available")
-    .map(s => ({ label: s.Snapshot, value: s.Snapshot, description: s.Created }));
+  const snapshots = local.filter(s => s.State === "available" && s.Host === item.Host &&
+    Number.isSafeInteger(s.epoch) && s.epoch > 0 && local.filter(p => p.Snapshot === s.Snapshot).length === 1)
+    .map(s => ({ label: s.Snapshot, value: deletionLink(item, s.Snapshot, s.epoch), description: s.Created, created: s.epoch }));
+  const linked = snapshots.find(s => s.value === reviewPath);
+  const [input, setSnapshot] = useState(linked?.value || "");
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
     .map(n => ({ label: n.Host, value: n.Host, description: n.Memory + " RAM" }));
   const requested = targets.find(t => t.value === destination);
@@ -123,12 +125,15 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
     if (task || !managed || protectedIds.includes(item.ID) || item.Lock) return "";
     if (requested && !item.Migration) return "migrate";
     if (!reviewPath || inventory.instances.filter(g => g.ID === item.ID).length !== 1) return "";
+    if (linked) return "delete-snapshot";
     return actions.find(a => !disabled(a) && reviewLink(item, a) === reviewPath) || "";
   });
   const deleting = action === "delete-snapshot";
+  const point = deleting && snapshots.find(s => s.value === input);
+  const snapshot = deleting ? point?.label || "" : input;
   const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const isPower = power.includes(action);
-  const command = !gated && guestCommand(item, action, snapshot, memory, target?.value);
+  const command = !gated && guestCommand(item, action, snapshot, memory, target?.value, point?.created);
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
     item.Host + (action === "migrate" && target ? " → " + target.value :
       (action === "snapshot" || deleting) ? " · " + snapshot : action === "backup" ? " → Mnemosyne" : "");
@@ -197,6 +202,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
       host: item.Host, state: item.State, action };
     if (action === "migrate") spec.target = target.value;
     if (action === "snapshot" || deleting) spec.snapshot = snapshot;
+    if (deleting) spec.created = point.created;
     if (action === "snapshot" && memory) spec.memory = true;
     try {
       if (!plan) {
@@ -226,6 +232,8 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         {result.text} {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}
+      {reviewPath?.includes("/review/delete-snapshot/") && reviewPath.split("/").length > 7 && !linked &&
+        <Alert type="warning">Snapshot selection changed or unavailable. Refresh inventory and select it again.</Alert>}
       {guided && (move ? <Alert type="info" header={"Offline move · " + move.source + " → " + move.target}>
         <SpaceBetween size="xs">
           <div>Shut down → Migrate while stopped → Start if needed. Each step needs its own review and confirmation.
@@ -253,7 +261,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
                 </FormField>}</> :
               isPower ? "Check live power state, permissions, HA and pending settings." :
               deleting ? <FormField label="Snapshot to delete" description="Permanently remove one local snapshot.">
-                <Select options={snapshots} selectedOption={snapshots.find(s => s.value === snapshot) || null}
+                <Select options={snapshots} selectedOption={point || null}
                   disabled={busy} placeholder="Choose a snapshot" empty="No available snapshots"
                   onChange={({ detail }) => setSnapshot(detail.selectedOption.value)} />
               </FormField> :
@@ -315,7 +323,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
       {restoreVolume && !canEdit && !gated && <Alert type="warning">Restore selection unavailable. Check guest access, locks and active tasks.</Alert>}
       {canEdit ? <GuestSettings key={taskKey(item) + ":" + item.Host} restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
-        history={history} remove={name => begin("delete-snapshot", name)} /> :
+        history={history} remove={s => begin("delete-snapshot", deletionLink(item, s.Snapshot, s.epoch))} /> :
         !action && <RecoveryHistory {...history} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
@@ -381,7 +389,7 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
               href={"#snapshots/" + encodeURIComponent(s.ID + "|" + s.Snapshot)}>{s.Snapshot}</Link> },
             ...columns(["Created", "Contents", "State"]),
             ...(remove ? [{ id: "delete", header: "Action", cell: s => <Button
-              disabled={s.State !== "available"} onClick={() => remove(s.Snapshot)}
+              disabled={s.State !== "available" || !s.epoch} onClick={() => remove(s)}
               ariaLabel={"Review deletion of " + s.Snapshot}>Review deletion</Button> }] : []),
           ]} />}
       {backupError ? <Alert type="warning">PBS inventory unavailable. Refresh the inventory.</Alert> :
