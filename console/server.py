@@ -940,7 +940,7 @@ def inspect_resource(kind, resource, view):
                 abort(409)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
     elif kind == "storage":
-        if view not in ("runtime", "history", "permissions", "effective", "templates") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
+        if view not in ("runtime", "history", "permissions", "effective", "templates", "backups") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
             abort(404)
         node = request.args.get("node")
         row = next((r for r in inventory.get("storage", []) if r["storage"] == resource and r["node"] == node), None)
@@ -984,6 +984,20 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if kind == "storage" and view == "backups":
+            if (row.get("plugintype") != "pbs" or "backup" not in row.get("content", "").split(",")
+                    or len(request.args.getlist("node")) != 1):
+                abort(404)
+            records = []
+            for entry in api(cfg, base + "/content?content=backup"):
+                if entry["content"] != "backup" or not re.fullmatch(
+                        re.escape(resource) + r":backup/(ct|vm)/[0-9]+/[0-9T:Z-]+", entry["volid"]):
+                    raise ValueError("Unexpected backup volume")
+                verification = (entry.get("verification") or {}).get("state")
+                records.append(dict(pick(entry, "vmid format ctime size volid"),
+                                    protected=bool(entry.get("protected")),
+                                    verification=verification if verification in ("ok", "failed") else None))
+            return jsonify(sorted(records, key=lambda r: r["ctime"], reverse=True))
         if kind == "storage" and view == "templates":
             if "vztmpl" not in row.get("content", "").split(",") or len(request.args.getlist("node")) != 1:
                 abort(404)

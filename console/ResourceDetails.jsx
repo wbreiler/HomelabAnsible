@@ -389,7 +389,8 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const points = snapshot ? snapshots.filter(s => s.vmid === item.ID && s.node === item.Host && !s.state) : [];
   const source = points.find(s => s.name === snapshot);
   const guest = !!item.Type || !!snapshot;
-  const views = pool ? options({ runtime: "Pool status", history: "Capacity history", permissions: common.permissions, effective: common.effective }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
+  const views = pool ? options({ runtime: "Pool status",
+    ...(pool.Type === "pbs" && pool.Content?.split(",").includes("backup") && { backups: "Backup contents" }), history: "Capacity history", permissions: common.permissions, effective: common.effective }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
     ...(guest && { hardware: item.Type === "VM" ? "Boot order and devices" : "Device access and custom mounts" }),
     ...(item.Type === "VM" && { cloudinit: "Cloud-Init" }),
     ...(guest && managed && item.State === "running" && { io: "Live disk and network I/O" }),
@@ -483,6 +484,14 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
       {services ? (open && <Services host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        pool && view.value === "backups" ? <SpaceBetween size="s">
+          <div>{result.rows.length} backups visible through {pool.Host} on {pool.Pool}. Permissions can limit this list.
+            A dash means no verification result was reported.</div>
+          {result.rows.length > 0 && <Records pageSize={10} rows={result.rows.map(r => ({
+            ID: r.vmid, Format: r.format, Created: date(r.ctime), Size: gib(r.size),
+            Protected: r.protected ? "Yes" : "No", Verification: r.verification, Volume: r.volid,
+          }))} />}
+        </SpaceBetween> :
         quorum ? <Membership report={result.rows} paused={paused} /> :
         cluster === "options" ? <SpaceBetween size="s">
           <div>Selected cluster settings. A dash means Proxmox did not report a value. Defaults and per-job overrides can still apply.</div>

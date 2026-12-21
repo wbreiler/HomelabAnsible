@@ -55,6 +55,15 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get(url + "history?node=src&period=day&cf=MAX", **opts).json == [dict(time=1, total=100, used=30)]
         api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/rrddata?timeframe=day&cf=MAX")
         assert client.get(url + "templates?node=src", **opts).status_code == 404
+        assert client.get(url + "backups?node=src", **opts).status_code == 404
+        server.state["data"]["storage"][0].update(content="backup", plugintype="pbs")
+        assert client.get(url + "backups?node=src&node=dst", **opts).status_code == 404
+        volume = "local-zfs:backup/ct/110/2026-01-01T00:00:00Z"
+        api.return_value = [dict(volid=volume, content="backup", ctime=1, notes="hidden",
+                                 verification=dict(state="ok", upid="hidden"))]
+        assert client.get(url + "backups?node=src", **opts).json == [
+            dict(volid=volume, ctime=1, verification="ok", protected=False)]
+        api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/content?content=backup")
         server.state["data"]["storage"][0]["content"] = "iso,vztmpl"
         assert client.get(url + "templates?node=dst", **opts).status_code == 404
         assert client.get(url + "templates?node=src&node=dst", **opts).status_code == 404

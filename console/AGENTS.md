@@ -110,6 +110,8 @@ Verify the storage and node pair from inventory before reading status or history
 Use cluster resource pool IDs for guest grouping. Keep them separate from
 storage IDs. Match complete tags and count distinct guests across groups.
 Filters must not change guest identity or authorize guest actions.
+Read PBS pool contents through the selected host and pool. Exclude notes and
+verification task IDs. Never infer a datastore match from VMID and time alone.
 Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Link ISO drives only by exact volume ID and matching host or shared storage.

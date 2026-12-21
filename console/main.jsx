@@ -385,7 +385,7 @@ function PoolDetails({ item, reports, all }) {
     <Select ariaLabel="Reporting host" selectedOption={host} options={hosts}
       onChange={e => choose(e.detail.selectedOption.value)} />
     {item.Content?.split(",").includes("vztmpl") && <Link href={"#templates/" + encodeURIComponent(item.Pool + "|" + host.value)}>Browse LXC templates</Link>}
-    <ResourceDetails pool={{ Pool: item.Pool, Host: host.value }} />
+    <ResourceDetails pool={{ ...item, Host: host.value }} />
     {item.Content?.split(",").includes("backup") && <Link href="#backups">Browse the PBS backup inventory</Link>}
     <Table variant="embedded" wrapLines items={rows.slice((current - 1) * 10, current * 10)}
       header={<Header variant="h3" counter={"(" + rows.length + ")"}

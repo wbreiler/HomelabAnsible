@@ -145,6 +145,11 @@ capacity and availability. **Capacity history** shows utilization, used
 space and capacity for the selected host and interval. A zero capacity
 has no utilization percentage.
 
+On PBS pools choose **Backup contents** to search the reporting host’s visible
+archives by VMID, time, format, volume, protection or verification status.
+**Browse the PBS backup inventory** opens the separate datastore catalog.
+The two accounts can see different sets of backups.
+
 Open **Compute → LXC templates** or select **Browse LXC templates** on a
 compatible storage pool. Choose a pool and reporting host. **Stored** means
 the exact template filename appears in the host catalog and on that pool.
