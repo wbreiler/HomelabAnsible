@@ -125,6 +125,10 @@ For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse
 shutdown and ignored services. Never call startall or stopall.
+Read cached packages with GET only. Keep source paths, URIs, options,
+free-text messages, subscription keys and server IDs out of responses.
+Match repository notices by file and index. Keep absent channel flags
+distinct from disabled channels and failed subscription reads.
 For service monitoring, match the host and unit name. Separate missing
 units from failures. Drop failed hosts from totals and comparisons.
 Stop polling on pause, collapse and navigation. Do not fetch host journals.

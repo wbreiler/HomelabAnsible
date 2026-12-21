@@ -62,6 +62,18 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Host packages and repositories
+
+Under **Hosts → Monitoring and configuration**, open **Available updates**
+for cached candidates or **Package versions** for the Proxmox package list
+and running kernel. A dash means the host omitted the version. Refresh only
+reads the cache. The cache can be stale.
+
+**Repositories and subscription** shows source suites, components, standard
+channels, subscription status and warning counts. Check Proxmox for source
+addresses and detailed warnings. A failed subscription read leaves the
+repository results visible. These views cannot change sources or packages.
+
 ## Host services
 
 Open **Hosts → Monitoring and configuration → Services**. Select **Compare

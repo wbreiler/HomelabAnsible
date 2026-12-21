@@ -16,7 +16,8 @@ const common = {
 const hostViews = {
   startup: "Startup and shutdown order",
   network: "Network", dns: "DNS", clock: "Time", drives: "Disks", zfs: "ZFS",
-  services: "Services", updates: "Available updates", certificates: "Certificates",
+  services: "Services", updates: "Available updates", versions: "Package versions",
+  repositories: "Repositories and subscription", certificates: "Certificates",
 };
 const guestViews = {
   firewall: "Firewall overview", network: "Network adapters", disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
@@ -158,6 +159,33 @@ function DiskHealth({ report, zfs }) {
   </SpaceBetween>;
 }
 
+function Repositories({ report }) {
+  const enabled = (value, fallback) => value == null ? fallback : Number(value) ? "Enabled" : "Disabled";
+  return <SpaceBetween size="s">
+    <strong>Subscription · {report.subscription === "notfound" ? "None found" : report.subscription || "Unavailable"}</strong>
+    {!!(report.errors || report.warnings) && <Alert type="warning">
+      Source file errors · {report.errors} · Warnings · {report.warnings}. Check Proxmox for the full messages.
+    </Alert>}
+    <strong>Configured sources</strong>
+    <Records rows={report.rows.map(r => ({ ...r, Enabled: enabled(r.Enabled, "Unknown"),
+      Types: r.Types.join(", "), Suites: r.Suites.join(", "), Components: r.Components.join(", ") }))} />
+    <strong>Standard channels</strong>
+    <Records rows={report.channels.map(r => ({ Channel: r.handle, Status: enabled(r.status, "Not configured") }))} />
+  </SpaceBetween>;
+}
+
+function Packages({ rows, versions }) {
+  const kernel = rows.find(r => r.RunningKernel)?.RunningKernel;
+  return <SpaceBetween size="s">
+    <strong>{rows.length} {versions ? "Proxmox package records" : "cached update entries"}{kernel && " · Running kernel " + kernel}</strong>
+    <div>Refresh reads the existing package cache. It does not contact package mirrors.</div>
+    {rows.length > 0 && <Records pageSize={15} rows={rows.map(r => ({
+      Package: r.Package, Installed: r.OldVersion ?? "—", Candidate: r.Version ?? "—", Architecture: r.Arch,
+      ...(versions ? { State: r.CurrentState } : { Origin: r.Origin, Section: r.Section, Priority: r.Priority }),
+    }))} />}
+  </SpaceBetween>;
+}
+
 function Services({ host, nodes }) {
   const [all, compare] = useState(false);
   const [paused, pause] = useState(false);
@@ -249,7 +277,7 @@ function Records({ rows, onSet, pageSize, inspect }) {
   const visible = pageSize ? matches.slice((page - 1) * pageSize, page * pageSize) : matches;
   return <Table variant="embedded" wrapLines items={visible} empty="No matches"
     pagination={pages > 1 && <Pagination currentPageIndex={page} pagesCount={pages}
-      ariaLabels={{ nextPageLabel: "Next assignments", previousPageLabel: "Previous assignments", pageLabel: n => "Page " + n }}
+      ariaLabels={{ nextPageLabel: "Next page", previousPageLabel: "Previous page", pageLabel: n => "Page " + n }}
       onChange={e => turn(e.detail.currentPageIndex)} />}
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
       onChange={e => { turn(1); filter(e.detail.filteringText); }} />} columnDefinitions={keys.map(key => ({
@@ -411,6 +439,8 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
       {services ? (open && <Services host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        view.value === "repositories" ? <Repositories report={result.rows} /> :
+        ["updates", "versions"].includes(view.value) ? <Packages key={url} rows={result.rows} versions={view.value === "versions"} /> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :

@@ -76,6 +76,23 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/host/src/network", **opts).json == [
         {"iface": "br0.20", "vlan-id": "20", "vlan-raw-device": "br0", "mtu": 1500}]
     api.assert_called_with(server.cfg, "/nodes/src/network")
+    api.return_value = [dict(Package="pve-manager", OldVersion="1", Version="2", Description="private")]
+    for view in ("versions", "updates"):
+        assert client.get("/inspect/host/src/" + view, **opts).json == [
+            dict(Package="pve-manager", OldVersion="1", Version="2")]
+    repo = dict(Enabled=0, Types=["deb"], Suites=["stable"], Components=["main"], URIs=["private"], Options=["private"])
+    sources = {"files": [{"path": "private", "file-type": "list", "repositories": [repo, repo]}],
+               "infos": [dict(path="private", index=1, kind="warning", message="private"),
+                         dict(path="private", index=0, kind="origin", message="private")],
+               "errors": ["private"], "standard-repos": [dict(handle="enterprise", status=0, description="private")]}
+    api.side_effect = [sources, dict(status="notfound", serverid="private", key="private"),
+                       sources, server.requests.RequestException()]
+    result = client.get("/inspect/host/src/repositories", **opts).json
+    assert result["subscription"] == "notfound" and result["errors"] == result["warnings"] == 1
+    assert [r["Warnings"] for r in result["rows"]] == [0, 1] and "private" not in str(result)
+    assert result["channels"] == [dict(handle="enterprise", status=0)]
+    assert client.get("/inspect/host/src/repositories", **opts).json["subscription"] is None
+    api.side_effect = None
     disk = dict(devpath="/dev/sda", serial="hidden", by_id_link="/private/ata-hidden", used="ZFS")
     api.return_value = [disk]
     drives = "/inspect/host/src/drives"

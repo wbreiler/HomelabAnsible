@@ -844,6 +844,27 @@ def zfs_report(base, pools, name):
                    else "Check the pool status in Proxmox." if status or pool.get("action") else None)
 
 
+def repository_report(base):
+    data = api(cfg, base + "/apt/repositories")
+    rows = []
+    for file in data["files"]:
+        for index, repo in enumerate(file["repositories"]):
+            notes = [i for i in data["infos"] if i["path"] == file["path"] and i["index"] == index]
+            origin = next((i["message"] for i in notes if i["kind"] == "origin"), None)
+            rows.append(dict(Origin=origin if origin in ("Debian", "Proxmox") else "Other" if origin else "Unknown",
+                             Enabled=repo.get("Enabled"), Types=repo["Types"], Suites=repo["Suites"],
+                             Components=repo["Components"], Format=file["file-type"],
+                             Warnings=sum(i["kind"] == "warning" for i in notes)))
+    channels = [pick(r, "handle status") for r in data["standard-repos"]]
+    try:
+        status = api(cfg, base + "/subscription").get("status")
+    except (requests.RequestException, ValueError, AttributeError):
+        status = None
+    return jsonify(rows=rows, channels=channels, errors=len(data["errors"]),
+                   warnings=sum(i["kind"] == "warning" for i in data["infos"]),
+                   subscription=status if status in ("active", "notfound", "new", "invalid", "expired", "suspended") else None)
+
+
 @app.get("/inspect/<kind>/<resource>/<view>")
 def inspect_resource(kind, resource, view):
     inventory = state.get("data", {})
@@ -896,7 +917,8 @@ def inspect_resource(kind, resource, view):
             "drives": ("disks/list", DRIVE_FIELDS),
             "zfs": ("disks/zfs", "name health size alloc free frag dedup"),
             "services": ("services", "name desc state active-state unit-state"),
-            "updates": ("apt/update", "Package OldVersion Version Origin Priority"),
+            "updates": ("apt/update", "Package OldVersion Version Origin Priority Arch Section"),
+            "versions": ("apt/versions", "Package OldVersion Version CurrentState RunningKernel Arch"),
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
@@ -920,6 +942,8 @@ def inspect_resource(kind, resource, view):
                 except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
                     result[key] = None
             return jsonify(result)
+        if kind == "host" and view == "repositories":
+            return repository_report(base)
         if kind == "host" and view in ("drives", "zfs"):
             path, keys = fields[view]
             report = api(cfg, base + "/" + path)
