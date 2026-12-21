@@ -874,6 +874,11 @@ function guestArguments(g) {
   return [g.ID, guestKinds[g.Type], g.Host, g.Name, g.State];
 }
 
+export function retentionCommand(guest, job) {
+  const args = guestArguments(guest);
+  return args && safeArgument(job) ? ["console/nash retention", ...args.slice(0, 4), job].join(" ") : null;
+}
+
 export function bootCommand(guest, devices) {
   const args = guestArguments(guest);
   const prior = guest["Boot order"]?.split(" → ") || [];

@@ -312,6 +312,23 @@ after completion. Schedule selection alone cannot verify an archive.
 Backup jobs show selection, exclusions, next run, compression and retention.
 Check completed tasks before relying on recovery.
 
+### Preview backup retention
+
+1. Under **Storage**, open a job in **Backup jobs** or an instance in
+   **Backup coverage**. Select a managed guest and an enabled Mnemosyne job.
+2. Choose **Preview retention**. Proxmox checks the existing backup group
+   with the current job policy or the storage default. This includes manual
+   backups and can include older guests with the same type and ID.
+3. Check **Keep**, **Protected** and **Would remove**. Select a linked
+   recovery point for its archive details. Use **Recheck retention** after
+   a backup, policy change or protection change.
+
+The preview does not create or delete backups. It does not predict the
+effect of adding the next backup. A failed inventory comparison requires
+a fresh check. The controller command is
+`console/nash retention VMID KIND HOST NAME JOB`. Use `qemu` or `lxc` for
+`KIND`. Add `--json` before `retention` for scripts.
+
 ## Backup runs
 
 Open **Storage → Backup runs** for recent Proxmox backup tasks.

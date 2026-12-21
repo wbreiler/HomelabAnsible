@@ -1,3 +1,4 @@
+import Retention from "./Retention";
 import ResourceNavigation from "./ResourceNavigation";
 import VolumeReferences from "./VolumeReferences";
 import Templates from "./Templates";
@@ -409,12 +410,17 @@ function PoolDetails({ item, reports, all, reportingHost }) {
   </SpaceBetween>;
 }
 
-function BackupSelection({ jobs, item, all, byGuest }) {
+function BackupSelection({ jobs, item, all, byGuest, managedIds }) {
   const [query, filter] = useState("");
   const selected = byGuest ? jobs : jobs.filter(j => j.id === item.Job);
+  const options = [];
   const rows = selected.flatMap(job => (job.members || []).flatMap(member => {
     if (byGuest && (member.vmid !== item.ID || member.type !== guestKinds[item.Type])) return [];
     const guest = all.instances.find(g => g.ID === member.vmid && member.type === guestKinds[g.Type]);
+    if (guest && managedIds?.includes(guest.ID) && job.enabled && job.storage === "mnemosyne") {
+      options.push({ label: guest.Name + " (" + guest.ID + ") · " + job.id, guest, job: job.id,
+        value: JSON.stringify([job.id, guest.ID, guest.Type, guest.Host, guest.Name]) });
+    }
     return (member.disks.length ? member.disks : [null]).map(d => ({
       Job: job.id, Schedule: job.enabled ? job.schedule || "Enabled" : "Disabled",
       Guest: guest?.Name || "Unresolved guest", ID: member.vmid, Device: d?.device || "—",
@@ -427,6 +433,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
     <Link href="#runs">Browse backup runs across all schedules</Link>
     {byGuest && <Link href={"#instances/" + item.ID}>Open instance and recovery history</Link>}
     {selected.some(j => !j.members) && <Alert type="warning">Some job membership information is unavailable.</Alert>}
+    <Retention options={options} backups={all.backups} />
     <Table variant="embedded" wrapLines header={<Header variant="h3">Scheduled disk selection</Header>}
       filter={<TextFilter filteringText={query} filteringAriaLabel="Filter backup disks" filteringPlaceholder="Find a guest or disk"
         onChange={e => filter(e.detail.filteringText)} />}
@@ -705,7 +712,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                 <Link href={"#ha/" + encodeURIComponent(haResource(item))}>Live HA status and rules</Link>}
               {["networks", "addresses", "instances"].includes(id) && <Link href={"#bridges/" + item.ID}>Compare bridges across hosts</Link>}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
-              {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
+              {["jobs", "coverage"].includes(id) && <BackupSelection key={id + "/" + detail} managedIds={managedIds} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {["images", "volumes"].includes(id) && <StorageLinks managed={managedIds?.includes(item.ID)} id={id} item={item} all={all} errors={errors} />}
               {id === "storage" && <PoolDetails key={detail + "/" + reportingHost} reportingHost={reportingHost} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}

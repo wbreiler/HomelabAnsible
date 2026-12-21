@@ -813,3 +813,7 @@ assert.match(grow("40", [hwDisk], []).error, /inventory/);
 assert.match(grow("40", [hwDisk, hwDisk]).error, /one eligible/);
 assert.match(grow("40", [{ ...hwDisk, backup: "0" }]).error, /excluded/);
 assert.match(grow("40", [{ ...hwDisk, State: "Pending removal" }]).error, /pending/);
+
+import { retentionCommand } from "./data.js";
+assert.equal(retentionCommand(cliRoute.guest, "night"), "console/nash retention 101 lxc one guest-1 night");
+assert.equal(retentionCommand(cliRoute.guest, "night;id"), null);

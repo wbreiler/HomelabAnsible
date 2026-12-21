@@ -5,6 +5,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlencode
 
 import requests
 
@@ -241,6 +242,57 @@ def job_members(cfg, job):
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", job["id"]):
         raise ValueError("Invalid job ID")
     return backup_members(api(cfg, "/cluster/backup/" + job["id"] + "/included_volumes"))
+
+
+def retention_preview(cfg, spec, job_id):
+    guest = live_guest(cfg, spec)
+    vmid, kind, node = guest["vmid"], guest["type"], guest["node"]
+    if not managed(cfg, guest) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", node):
+        raise ValueError("Unmanaged guest")
+    jobs = [j for j in api(cfg, "/cluster/backup") if j["id"] == job_id]
+    if len(jobs) != 1 or jobs[0].get("enabled") != 1 or jobs[0].get("storage") != "mnemosyne":
+        raise ValueError("Schedule unavailable")
+    job = jobs[0]
+    if [m["type"] for m in job_members(cfg, job) if m["vmid"] == vmid] != [kind]:
+        raise ValueError("Backup membership changed")
+    policy = job.get("prune-backups", {})
+    if not isinstance(policy, dict) or any(
+            k not in {"keep-all", "keep-last", "keep-hourly", "keep-daily", "keep-weekly", "keep-monthly", "keep-yearly"}
+            or not re.fullmatch(r"[0-9]+", str(v)) for k, v in policy.items()):
+        raise ValueError("Unexpected retention policy")
+    params = dict(vmid=vmid, type=kind)
+    if policy:
+        params["prune-backups"] = ",".join(f"{k}={v}" for k, v in sorted(policy.items()))
+    base = f"/nodes/{node}/storage/mnemosyne/"
+    # Only GET is a dry run. PBS can return partial results on a group error.
+    marks = api(cfg, base + "prunebackups?" + urlencode(params))
+    records = api(cfg, base + f"content?content=backup&vmid={vmid}")
+    group = "vm" if kind == "qemu" else "ct"
+    expected = {}
+    for record in records:
+        if record["subtype"] != kind:
+            continue
+        if record["volid"] in expected or record.get("protected", 0) not in (0, 1):
+            raise ValueError("Ambiguous backup")
+        expected[record["volid"]] = record
+    rows = []
+    for entry in marks:
+        record = expected.pop(entry["volid"], None)
+        stamp, mark = entry["ctime"], entry["mark"]
+        if (not record or entry["type"] != kind or str(entry["vmid"]) != str(vmid)
+                or type(stamp) is not int or not 0 < stamp <= time.time() + 86400
+                or record["ctime"] != stamp or mark not in ("keep", "remove", "protected")
+                or bool(record.get("protected")) != (mark == "protected")):
+            raise ValueError("Inconsistent retention result")
+        date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp))
+        if entry["volid"] != f"mnemosyne:backup/{group}/{vmid}/{date}":
+            raise ValueError("Wrong backup group")
+        rows.append(dict(ctime=stamp, mark=mark))
+    if expected:
+        raise ValueError("Incomplete retention result")
+    return dict(id=vmid, kind=kind, host=node, name=guest["name"], job=job_id,
+                policy=params.get("prune-backups", "Storage default"), checked=int(time.time()),
+                rows=sorted(rows, key=lambda r: r["ctime"], reverse=True))
 
 
 def backup_selection(cfg, guest, options):

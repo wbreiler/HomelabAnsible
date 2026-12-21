@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
+assert client.get("/inspect/guest/104/retention?job=night", **opts).status_code == 401
 assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
 assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code == 401
 assert client.get("/automation", **opts).status_code == 401
@@ -54,6 +55,19 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/host/src/pci", **opts).json == [{"id": "0000:11:00.1", "iommugroup": 0}]
     api.assert_called_once_with(server.cfg, "/nodes/src/hardware/pci?pci-class-blacklist=")
     api.reset_mock()
+    retention = "/inspect/guest/104/retention?job=night"
+    assert client.get(retention, **opts).status_code == 404
+    with patch.dict(server.cfg, PROTECTED=[], MANAGED_GUESTS={"104": ["qemu", "demo"]}), patch.dict(
+            server.state["data"]["guests"][0], name="demo"), patch.object(server, "retention_preview") as read:
+        assert client.get(retention + "&job=night", **opts).status_code == 400
+        assert client.get(retention + "&keep-last=1", **opts).status_code == 400
+        read.assert_not_called()
+        read.return_value = dict(rows=[])
+        assert client.get(retention, **opts).json == {"rows": []}
+        read.assert_called_once_with(server.cfg, dict(id=104, host="src", name="demo", kind="qemu"), "night")
+        read.side_effect = ValueError("private")
+        error = client.get(retention, **opts)
+        assert error.status_code == 502 and b"private" not in error.data
     url = "/inspect/guest/104/disk-check?node=src&device=scsi0&target=b&volume=a:vm-104-disk-0"
     with patch.dict(server.cfg, PROTECTED=[], MANAGED_GUESTS={"104": ["qemu", "demo"]}), patch.dict(
             server.state["data"]["guests"][0], name="demo"), patch.object(server, "disk_check") as check:

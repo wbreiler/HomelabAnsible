@@ -232,11 +232,33 @@ def main():
     disk.add_argument("name")
     disk.add_argument("device")
     disk.add_argument("target")
+    retention = commands.add_parser("retention", help="Preview the schedule retention policy without deleting backups")
+    retention.add_argument("id", type=int)
+    retention.add_argument("kind", choices=["lxc", "qemu"])
+    retention.add_argument("host")
+    retention.add_argument("name")
+    retention.add_argument("job")
     args = parser.parse_args()
     if args.command == "guest-check":
         return check_guest(args, parser)
     if args.command == "migration-check":
         return check_routes(args, parser)
+    if args.command == "retention":
+        import requests
+        from collect import retention_preview
+        from guest_edit import dashboard_config
+        try:
+            report = retention_preview(dashboard_config(), vars(args), args.job)
+        except (OSError, ValueError, KeyError, TypeError, requests.RequestException):
+            parser.error("Cannot verify retention. Check membership, backup inventory and permissions.")
+        if args.json:
+            print(json.dumps(report))
+        else:
+            print(args.id, args.name, report["job"], report["policy"], "· preview only, no backups deleted")
+            for row in report["rows"]:
+                print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(row["ctime"])), row["mark"])
+            print(len(report["rows"]), "recovery points")
+        return
     if args.command == "disk-check":
         import requests
         from collect import disk_check

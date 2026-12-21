@@ -1,10 +1,41 @@
 import unittest
 from unittest.mock import patch
 
-from collect import disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
+from collect import retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
+    @patch("collect.api")
+    def test_retention_preview(self, api):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
+        spec = dict(id=101, host="one", kind="lxc", name="demo")
+        guest = dict(vmid=101, node="one", type="lxc", name="demo")
+        job = {"id": "night", "enabled": 1, "storage": "mnemosyne", "prune-backups": {"keep-last": "3"}}
+        tree = dict(children=[dict(id=101, type="lxc")])
+        base = dict(ctime=100, volid="mnemosyne:backup/ct/101/1970-01-01T00:01:40Z")
+        record = dict(base, subtype="lxc", owner="secret")
+        mark = dict(base, vmid="101", type="lxc", mark="remove", comment="hidden")
+        for decision in ["remove", "keep", "protected"]:
+            api.reset_mock()
+            api.side_effect = [[guest], [job], tree, [dict(mark, mark=decision)], [dict(record, protected=decision == "protected")]]
+            result = retention_preview(cfg, spec, "night")
+            self.assertEqual(result["rows"], [dict(ctime=100, mark=decision)])
+            self.assertEqual(result["policy"], "keep-last=3")
+            self.assertTrue(all(len(c.args) == 2 and not c.kwargs for c in api.call_args_list))
+            self.assertEqual(api.call_args_list[3].args[1],
+                             "/nodes/one/storage/mnemosyne/prunebackups?vmid=101&type=lxc&prune-backups=keep-last%3D3")
+        for marks, records in [([], [record]), ([mark], []), ([mark, mark], [record]),
+                               ([mark], [dict(record, protected=True)]), ([dict(mark, type="qemu")], [record]),
+                               ([dict(mark, mark="unknown")], [record]), ([dict(mark, vmid=102)], [record])]:
+            api.side_effect = [[guest], [job], tree, marks, records]
+            with self.assertRaises(ValueError):
+                retention_preview(cfg, spec, "night")
+        for changed, members in [(dict(job, enabled=0), tree), (dict(job, storage="local"), tree),
+                                 (job, dict(children=[])), (dict(job, **{"prune-backups": {"other": 2}}), tree)]:
+            api.side_effect = [[guest], [changed], members]
+            with self.assertRaises(ValueError):
+                retention_preview(cfg, spec, "night")
+
     def test_disk_check(self):
         cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
         guest = dict(vmid=101, type="lxc", name="demo", node="one", status="running")

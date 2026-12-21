@@ -65,6 +65,12 @@ Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
+For retention use GET only on prunebackups. Require one managed guest,
+an enabled Mnemosyne job and current included_volumes membership.
+Read the policy from Proxmox. Never accept client policy overrides.
+Bind results to the exact backup group, timestamps and protection flags.
+Reject partial or inconsistent results. Share retention_preview with the CLI.
+Never expose deletion or grant additional privileges for this view.
 Use PBS snapshot file metadata only. Map known components and disk IDs on
 the server. Never expose arbitrary filenames, logs, keys or file contents.
 Exclude EFI and TPM from data disk counts. Keep verification independent of payload.

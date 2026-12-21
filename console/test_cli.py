@@ -72,6 +72,16 @@ class Client(unittest.TestCase):
             client["main"]()
         self.assertEqual(review.call_count, 4)
 
+    @patch("collect.retention_preview")
+    @patch("guest_edit.dashboard_config", return_value={})
+    def test_retention(self, config, preview):
+        preview.return_value = {"rows": [{"ctime": 100, "mark": "protected"}]}
+        with patch("sys.argv", "nash --json retention 101 lxc one demo night".split()), patch("builtins.print") as out:
+            client["main"]()
+        self.assertEqual(json.loads(out.call_args.args[0]), preview.return_value)
+        self.assertEqual(preview.call_args.args[2], "night")
+        self.assertEqual(preview.call_args.args[1]["id"], 101)
+
     @patch("collect.disk_check")
     @patch("guest_edit.dashboard_config", return_value={})
     def test_disk_check(self, config, check):
