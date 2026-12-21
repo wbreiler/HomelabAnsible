@@ -275,6 +275,10 @@ infer completion from a transfer, a phase marker or end of log.
 Keep inline log selection across host refreshes. Retry transient task status
 reads only. Require unique guest identity, host and power state for migration
 completion. A matching HA transfer is a log suggestion only.
+Download only through the same owner-protected task pages. Freeze the
+line count at the click, verify contiguous numbering and never save a
+partial file on failure. Keep task references out of filenames and avoid
+persisting content in app storage. Test downloads with synthetic logs.
 Keep earlier log pages separate from the live cursor and progress parsers.
 Classify only native stopped-task exit results. Never expose raw exit text.
 Share the existing activity poll with the Live tasks panel. Keep the selected

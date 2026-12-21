@@ -722,3 +722,14 @@ for (const id of keyboardRows.flat()) {
   assert.equal(events.length, 1, id);
   assert.ok(Number.isInteger(events[0][0]));
 }
+
+import { taskDownload } from "./taskDownload.js";
+const logPage = start => ({ more: start === 0, lines: [1, 2].map(i => ({
+  n: start + i, text: i === 1 ? "[sensitive line hidden]" : "sample · Δ",
+})) });
+const progress = [];
+const savedLog = await taskDownload(3, logPage, n => progress.push(n));
+assert.deepEqual(progress, [2, 3]);
+assert.equal(await savedLog.text(), "1\t[sensitive line hidden]\n2\tsample · Δ\n3\t[sensitive line hidden]\n");
+for (const page of [{ lines: [] }, logPage(1), { ...logPage(0), more: false }])
+  await assert.rejects(taskDownload(3, () => page, () => {}), /incomplete/);

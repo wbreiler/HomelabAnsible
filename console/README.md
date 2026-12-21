@@ -568,6 +568,15 @@ The viewer reports the Proxmox task exit result separately from the end
 of the log. A successful task does not establish guest health or placement.
 **Pause** stops fetching output. It does not suspend the task.
 
+**Download all lines** saves a completed task as numbered UTF-8 text.
+**Download snapshot** saves through the last line the viewer had received
+when you clicked, including earlier pages. Both ignore the search filter
+and reread the same owner-only output. Sensitive-line filtering and the
+4,096-character limit per line still apply. Files can contain private
+details. Inspect before sharing. The browser cancels incomplete downloads
+and rejects files over 32 MiB. Closing the viewer or choosing **Cancel
+download** stops the download without stopping the Proxmox task.
+
 Migration logs show the last recognized phase and destination. Each reported
 disk mirror has its own progress bar. VM state bytes, average speed and
 downtime appear when Proxmox reports them. A ZFS send estimate covers
