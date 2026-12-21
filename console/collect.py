@@ -126,6 +126,16 @@ def backup_members(tree):
     return members
 
 
+def boot_devices(config):
+    boot = config.get("boot") or ""
+    devices = boot[6:].split(";") if boot.startswith("order=") else []
+    if (2 <= len(devices) <= 128 and len(set(devices)) == len(devices)
+            and all(re.fullmatch(r"(?:ide|scsi|sata|virtio|net|hostpci|usb)[0-9]{1,3}", d)
+                    and config.get(d) for d in devices)):
+        return devices
+    return []
+
+
 def collect(cfg):
     errors = []
 
@@ -144,6 +154,8 @@ def collect(cfg):
                 guest["onboot"] = bool(options.get("onboot", 0))
             if guest["vmid"] in cfg.get("ACCESS_SERVICES", []):
                 guest["access_service"] = True
+            if guest["type"] == "qemu":
+                guest["boot_order"] = boot_devices(options)
             if guest["type"] == "qemu" and guest["status"] == "running":
                 guest["qmp"] = (query(path + "/status/current") or {}).get("qmpstatus")
             feature = query(path + "/feature?feature=snapshot") or {}

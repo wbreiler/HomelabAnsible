@@ -361,6 +361,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
       { label: "Dedicated memory (MiB)", value: "memory", description: "Current allocation · " + item.Memory },
     ],
     tags: [{ label: "Add tag", value: "tag-add" }, { label: "Remove tag", value: "tag-remove" }],
+    order: [{ label: "Boot order", value: "boot_order" }],
     boot: [{ label: "Start at boot", value: "onboot" }],
     disk: [{ label: "New total size (GiB)", value: "disk",
       description: disk ? [disk.Device, disk.Storage, disk.Size].join(" · ") : item["Root disk"] }],
@@ -369,8 +370,10 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
       { label: "Maximum relocations", value: "max_relocate", description: "Current · " + (ha?.["Max relocations"] ?? "default") },
     ],
   };
+  const order = item["Boot order"];
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
+    ...(kind === "qemu" && order && { order: "Edit boot order" }),
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = history.backupError ? [] : history.backups.filter(b => b.Verification !== "Failed")
     .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
@@ -379,11 +382,11 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
   const tags = (item.Tags || "").split(";").filter(Boolean);
   const editable = tags.filter(tag => !/^\d+(?:\.\d+)*$/.test(tag));
   const adding = field?.value === "tag-add";
-  const invalid = mode === "tags" ? (adding ?
+  const invalid = mode === "order" ? !order || value.join(" → ") === order : mode === "tags" ? (adding ?
     !/^[a-z0-9_][a-z0-9_.+-]{0,63}$/.test(value) || /^\d+(?:\.\d+)*$/.test(value) || tags.includes(value) :
     !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && !ha);
   function reset(next) {
-    choose(next); setValue(next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
+    choose(next); setValue(next === "order" ? order.split(" → ") : next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
     setPoint(null); show(null); setStorage(null); fail("");
   }
   async function preview() {
@@ -391,7 +394,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
     const guest = { id: item.ID, host: item.Host, kind, name: item.Name };
     try {
       if (edit || report) {
-        const change = edit ? { workflow: "guest-edit", field: field.value, value: mode === "tags" ? value : Number(value) } :
+        const change = edit ? { workflow: "guest-edit", field: field.value, value: mode === "tags" || mode === "order" ? value : Number(value) } :
           { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
             time: mode === "restore" ? Number(point.value) : 0 };
         await request("/automation", { action: "preview", accessConfirmation, spec: {
@@ -418,7 +421,23 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
       }} />}
       {mode && (
         <SpaceBetween size="s">
-          {mode === "boot" ? (
+          {mode === "order" ? <>
+            <Alert type="warning">Current order · {order}. Network boot can start a PXE installer on the next reboot.
+              The controller requires a matching editable Terraform list.</Alert>
+            <Table variant="embedded" header={<strong>Proposed boot order</strong>} items={value}
+              columnDefinitions={[
+                { id: "position", header: "Priority", cell: device => value.indexOf(device) + 1 },
+                { id: "device", header: "Device", cell: device => device },
+                { id: "move", header: "Move", cell: device => <SpaceBetween direction="horizontal" size="xs">
+                  {[-1, 1].map(step => {
+                    const i = value.indexOf(device), j = i + step;
+                    const label = step < 0 ? "Up" : "Down";
+                    return <Button key={step} ariaLabel={label + " " + device} disabled={busy || j < 0 || j >= value.length}
+                      onClick={() => setValue(value.with(i, value[j]).with(j, device))}>{label}</Button>;
+                  })}
+                </SpaceBetween> },
+              ]} />
+          </> : mode === "boot" ? (
             <Alert type="warning" header={value === "1" ? "Enable start at boot?" : "Disable start at boot?"}>
               Currently {boot.toLowerCase()}. This affects future host restarts. Disabling it can leave this guest offline.
               The controller must find one editable Terraform declaration and verify the guest is outside HA.

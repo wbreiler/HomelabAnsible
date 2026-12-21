@@ -47,6 +47,14 @@ class Client(unittest.TestCase):
         self.assertEqual(json.loads(run.call_args.kwargs["input"])["spec"]["value"], "demo")
 
     @patch("subprocess.run")
+    def test_order_preview(self, run):
+        run.return_value.stdout = json.dumps({"jobs": [job]})
+        with patch("sys.argv", ["nash", "edit", "115", "qemu", "node", "example", "boot_order", "net0,scsi0"]), patch.dict(
+                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
+            client["main"]()
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["spec"]["value"], ["net0", "scsi0"])
+
+    @patch("subprocess.run")
     def test_boot_preview(self, run):
         run.return_value.stdout = json.dumps({"jobs": [job]})
         with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "onboot", "1"]), patch.dict(

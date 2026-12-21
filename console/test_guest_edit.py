@@ -133,6 +133,41 @@ class GuestEdit(unittest.TestCase):
                 with self.assertRaises(Blocked):
                     module.verify_live(spec)
 
+    def test_boot_order(self):
+        old = ["scsi0", "net0"]
+        spec = self.spec | dict(kind="qemu", field="boot_order", value=old[::-1])
+        validate_edit(spec)
+        for bad in [dict(kind="lxc"), dict(value=["net0"] * 2), dict(value=["net0", "args"]),
+                    dict(value="scsi0,net0"), dict(value=[{}, "net0"])]:
+            with self.assertRaises(Refused):
+                validate_edit(spec | bad)
+        self.change.update(before=dict(self.before, boot_order=old), after=dict(self.before, boot_order=old[::-1]))
+        self.assertEqual(inspect_plan(self.plan, spec, self.address), old)
+        self.change["after"]["started"] = True
+        with self.assertRaises(Blocked):
+            inspect_plan(self.plan, spec, self.address)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, "TF", Path(tmp)):
+            path = Path(tmp) / "vms.local.tf"
+            source = 'resource "proxmox_virtual_environment_vm" "guest_115" {\n  boot_order = ["scsi0", "net0"]\n}\n'
+            path.write_text(source)
+            self.assertEqual(config_change(Path(tmp), spec, live_order=old)[2], source.replace(json.dumps(old), json.dumps(old[::-1])))
+            self.assertEqual(path.read_text(), source)
+            for value in [old, ["net0", "ide2"]]:
+                with self.assertRaises(Blocked):
+                    config_change(Path(tmp), spec | dict(value=value))
+            with self.assertRaises(Blocked):
+                config_change(Path(tmp), spec, live_order=old[::-1])
+            private = Path(tmp) / "artifacts/deploy/nash-cloud/private"
+            private.mkdir(parents=True)
+            (private / "cloud.json").write_text("{}")
+            conf = dict(boot="order=scsi0;net0", net0="nic", scsi0="disk", digest="abc")
+            with patch.object(module, "live_guest", return_value=dict(status="running")), patch.object(
+                    module, "api", side_effect=[conf, [], conf, [dict(key="net0", delete=1)], conf | dict(net0="")]):
+                self.assertEqual(module.verify_live(spec)[2], old)
+                for _ in range(2):
+                    with self.assertRaises(Blocked):
+                        module.verify_live(spec)
+
     def test_validation(self):
         validate_edit(self.spec)
         for patch in [dict(value=False), dict(value=-1), dict(id=True), dict(path="/etc"),
@@ -157,16 +192,27 @@ class GuestEdit(unittest.TestCase):
             inspect_plan(self.plan, self.spec | dict(value=30), self.address)
 
     def test_review_seal_and_single_apply(self):
+        source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n'
+        self.check_seal(source, source.replace("32", "33"), ["ok"])
+
+    def test_boot_order_approved_plan_only(self):
+        old = ["sata0", "net0"]
+        self.spec.update(field="boot_order", kind="qemu", value=old[::-1])
+        self.entry["address"] = "proxmox_virtual_environment_vm.guest_115"
+        self.change.update(before=dict(self.before, boot_order=old), after=dict(self.before, boot_order=old[::-1]))
+        source = 'resource "proxmox_virtual_environment_vm" "guest_115" {\n  boot_order = ["sata0", "net0"]\n}\n'
+        self.check_seal(source, source.replace(json.dumps(old), json.dumps(old[::-1])), ["ok", "running", old])
+
+    def check_seal(self, original, expected, live):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "artifacts").mkdir()
             path = root / "guests.local.tf"
-            path.write_text('resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n')
-            original = path.read_text()
+            path.write_text(original)
             def execute(args, cwd, directory, label, env):
                 if label == "plan":
                     (directory / "review.tfplan").write_bytes(b"plan")
-            with patch.object(module, "TF", root), patch.object(module, "verify_live", return_value=["ok"]), \
+            with patch.object(module, "TF", root), patch.object(module, "verify_live", return_value=live), \
                     patch.object(module.guests, "load_environment"), patch.object(module, "run", side_effect=execute) as run, \
                     patch.object(module.subprocess, "check_output", return_value=json.dumps(self.plan)), \
                     patch.dict(os.environ, TF_BIN="mock", NASH_GUEST_APPLY="0"):
@@ -185,7 +231,7 @@ class GuestEdit(unittest.TestCase):
                 self.assertEqual(path.read_text(), original)
                 (job / "review.tfplan").write_bytes(b"plan")
                 self.assertEqual(module.edit(self.spec, job, True)[0], "completed")
-                self.assertEqual(path.read_text(), original.replace("32", "33"))
+                self.assertEqual(path.read_text(), expected)
                 self.assertEqual((job / "original.tf.bak").read_text(), original)
                 self.assertFalse((job / "digest").exists())
                 self.assertEqual([c.args[3] for c in run.call_args_list], ["plan", "plan", "apply"])

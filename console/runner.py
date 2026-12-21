@@ -101,6 +101,13 @@ def validate_edit(spec):
             and spec["kind"] in ("lxc", "qemu")
             and all(isinstance(spec[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,126}", spec[k])
                     for k in ("name", "host", "field")), "Invalid guest change")
+    if spec["field"] == "boot_order":
+        devices = spec["value"]
+        require(spec["kind"] == "qemu" and isinstance(devices, list) and 2 <= len(devices) <= 128
+                and all(isinstance(d, str) and re.fullmatch(r"(?:ide|scsi|sata|virtio|net|hostpci|usb)[0-9]{1,3}", d)
+                        for d in devices) and len(set(devices)) == len(devices),
+                "Provide an ordered list of distinct VM boot devices")
+        return
     if spec["field"] in TAG_FIELDS:
         tag = spec["value"]
         require(isinstance(tag, str) and TAG.fullmatch(tag) and not IP_TAG.fullmatch(tag),

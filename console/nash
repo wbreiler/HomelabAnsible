@@ -93,8 +93,8 @@ def main():
     edit.add_argument("kind", choices=["lxc", "qemu"])
     edit.add_argument("host")
     edit.add_argument("name")
-    edit.add_argument("field", choices=["tag-add", "tag-remove", "onboot", "cores", "memory", "disk", "max_restart", "max_relocate"])
-    edit.add_argument("value", help="One user tag or a number. Use 1 or 0 for onboot.")
+    edit.add_argument("field", choices=["boot_order", "tag-add", "tag-remove", "onboot", "cores", "memory", "disk", "max_restart", "max_relocate"])
+    edit.add_argument("value", help="Comma-separated boot devices, one user tag or a number. Use 1 or 0 for onboot.")
     copy = commands.add_parser("copy", help="Review a stopped, isolated clone or restore")
     copy.add_argument("operation", choices=["clone", "restore"])
     copy.add_argument("id", type=int)
@@ -181,7 +181,9 @@ def main():
         spec = dict(tool="terraform", workflow="guest-edit", id=args.id, kind=args.kind,
                     name=args.name, host=args.host, field=args.field, value=args.value)
         try:
-            if args.field not in TAG_FIELDS:
+            if args.field == "boot_order":
+                spec["value"] = args.value.split(",")
+            elif args.field not in TAG_FIELDS:
                 spec["value"] = int(args.value)
             validate_edit(spec)
         except (ValueError, Refused) as exc:

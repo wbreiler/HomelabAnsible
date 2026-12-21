@@ -280,6 +280,15 @@ and tag before approving. The same Mac controller and approval steps below apply
 
 ### Hardware, startup and HA policy
 
+Choose **Edit boot order** on a managed VM with two or more explicit boot
+devices. Move devices up or down and queue a preview. The CLI equivalent is
+`console/nash edit VMID qemu HOST NAME boot_order scsi0,net0` with your exact
+device list in the desired order. The Mac controller checks eligibility during
+preview. It requires one literal Terraform list matching Proxmox and rejects
+pending device changes, duplicates, additions, removals and unchanged orders.
+Review the old and new priorities before approving. Network boot may launch a
+PXE installer on the next restart. This workflow never requests a reboot.
+
 Select **Start at boot** on a managed guest outside HA. The CLI equivalent
 is `console/nash edit VMID lxc HOST NAME onboot 1`. Use `0` to disable it
 or `qemu` for a VM. The controller requires one editable boolean declaration

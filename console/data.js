@@ -92,6 +92,7 @@ export function inventory(d) {
     "Memory used": gib(x.mem),
     "Root disk": gib(x.maxdisk),
     "HA target": x.hastate,
+    ...(x.type === "qemu" && x.boot_order?.length > 1 && { "Boot order": x.boot_order.join(" → ") }),
     ...(x.onboot != null && { "Start at boot": x.onboot ? "Enabled" : "Disabled" }),
     Tags: x.tags,
   });

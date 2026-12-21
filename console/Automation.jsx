@@ -20,6 +20,7 @@ function summary(s, data) {
   if (s.workflow === "guest-edit")
     return [s.name, "ID " + s.id, s.host, s.field === "onboot" ?
       "Start at boot → " + (s.value ? "Enabled" : "Disabled") :
+      s.field === "boot_order" ? "Boot order → " + s.value.join(" → ") :
       s.field === "tag-add" ? "Add tag " + s.value : s.field === "tag-remove" ? "Remove tag " + s.value :
       s.field + " → " + s.value, "Terraform controller"].join(" · ");
   if (s.workflow) return s.workflow + " · Controller · " + s.tool;

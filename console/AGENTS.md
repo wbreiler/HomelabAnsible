@@ -59,6 +59,10 @@ Allow only one reviewed user tag addition or removal on a managed guest.
 Preserve iptag numeric labels and all unrelated tags. Only the temporary plan
 copy may omit tags from that guest's ignore list. Verify exact tag differences,
 live tags, drift, identity and the review seal. Never persist the exception.
+Allow reviewed VM boot_order permutations only. Require matching live,
+declared and planned prior order, attached devices and no pending boot or
+device changes. Preserve every device and reject changes outside boot_order.
+Test previews and mocked applies only. Discard live preview jobs.
 Allow onboot edits only for managed non-HA guests with one literal Terraform
 boot flag. Reject even ignored HA registrations and changes to running state.
 Keep web recovery checks read-only. Only the Mac controller may execute
