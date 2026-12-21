@@ -27,7 +27,9 @@ Require a single-use review for VM pause and resume. Reject HA guests.
 Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
 Match backups to current guests by VMID and guest type. Keep unmatched records
-in the global list. History shortcuts must use existing review and approval flows.
+in the global list. Restore links only preselect a unique, exact volume.
+Never substitute another backup when a link becomes stale. Global and guest
+history shortcuts must use existing review and approval flows.
 Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.

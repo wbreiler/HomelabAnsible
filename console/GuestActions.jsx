@@ -71,7 +71,7 @@ export default function GuestPanel(props) {
   </SpaceBetween>;
 }
 
-function GuestActions({ item, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
+function GuestActions({ item, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
@@ -278,7 +278,8 @@ function GuestActions({ item, destination, nodes, inventory, errors = [], manage
       )}
       {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
         <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
-      {canEdit ? <GuestSettings item={item} inventory={inventory} accessConfirmation={accessConfirmation}
+      {restoreVolume && !canEdit && !gated && <Alert type="warning">Restore selection unavailable. Check guest access, locks and active tasks.</Alert>}
+      {canEdit ? <GuestSettings restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
         history={history} remove={name => begin("delete-snapshot", name)} /> :
         !action && <RecoveryHistory {...history} />}
       <NativeLinks management={management} item={item} />
@@ -336,7 +337,7 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
               href={"#backups/" + encodeURIComponent(b.Volume)}>{b.Created}</Link> },
             ...columns(["Size", "Verification", "Protected"]),
             ...(restore ? [{ id: "restore", header: "Action", cell: b => <Button
-              disabled={b.Verification === "Failed"} onClick={() => restore(b)}
+              disabled={b.Recovery !== "Check destination"} onClick={() => restore(b)}
               ariaLabel={"Select backup from " + b.Created}>Select for restore</Button> }] : []),
           ]} />}
       Matching uses guest ID and type. An older backup can belong to a previous guest. Restore creates an isolated copy after approval.
@@ -344,12 +345,12 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
   </ExpandableSection>;
 }
 
-function GuestSettings({ item, inventory, accessConfirmation, history, remove }) {
-  const [mode, choose] = useState("");
+function GuestSettings({ item, inventory, accessConfirmation, history, remove, restoreVolume }) {
+  const [mode, choose] = useState(restoreVolume ? "restore" : "");
   const [value, setValue] = useState("");
   const [field, setField] = useState(null);
   const [storage, setStorage] = useState(null);
-  const [selected, setPoint] = useState(null);
+  const [selected, setPoint] = useState(restoreVolume);
   const [target, setTarget] = useState({ label: item.Host, value: item.Host });
   const [report, show] = useState(null);
   const [error, fail] = useState("");
@@ -378,8 +379,8 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
-  const points = history.backupError ? [] : history.backups.filter(b => b.Verification !== "Failed")
-    .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
+  const points = history.backupError ? [] : history.backups.filter(b => b.Recovery === "Check destination")
+    .map(b => ({ label: b.Created, description: b.Volume + " · " + b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: encodeURIComponent(b.Volume), time: Number(b.Volume.split("/").at(-1)) }));
   const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
   const tags = (item.Tags || "").split(";").filter(Boolean);
@@ -399,14 +400,14 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
       if (edit || report) {
         const change = edit ? { workflow: "guest-edit", field: field.value, value: mode === "tags" || mode === "order" ? value : Number(value) } :
           { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
-            time: mode === "restore" ? Number(point.value) : 0 };
+            time: mode === "restore" ? point.time : 0 };
         await request("/automation", { action: "preview", accessConfirmation, spec: {
           ...guest, tool: "terraform", ...change,
         } });
         location.hash = "terraform";
       } else {
         show(await request("/guest/recovery", {
-          ...guest, action: mode, target: target.value, time: point ? Number(point.value) : undefined,
+          ...guest, action: mode, target: target.value, time: point ? point.time : undefined,
         }));
       }
     } catch (e) { fail(e.message); }
@@ -420,7 +421,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
             onClick={() => reset(id)}>{label}</Button>)}
       </SpaceBetween>
       {!mode && <RecoveryHistory {...history} remove={remove} restore={b => {
-        reset("restore"); setPoint(b.Volume.split("/").at(-1));
+        reset("restore"); setPoint(encodeURIComponent(b.Volume));
       }} />}
       {mode && (
         <SpaceBetween size="s">
@@ -475,7 +476,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
             <>
               <Alert>The controller creates a new stopped guest only after approval. Automatic startup stays off and network adapters are disconnected. Existing guests cannot be overwritten.</Alert>
               {mode === "restore" && !point && selected && <Alert type="warning">Backup unavailable. Choose another restore point.</Alert>}
-              {mode === "restore" && <FormField label="Mnemosyne restore point">
+              {mode === "restore" && <FormField label="Mnemosyne restore point" constraintText={point && decodeURIComponent(point.value)}>
                 <Select options={points} selectedOption={point} disabled={busy}
                   filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
                   onChange={({ detail }) => { setPoint(detail.selectedOption.value); show(null); setStorage(null); fail(""); }} />

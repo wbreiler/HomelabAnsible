@@ -397,7 +397,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, selections, startup, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -431,10 +431,12 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
   const columns = [...new Set((selections || rows).flatMap((x) => Object.keys(x)))];
+  const [recovery, chooseRecovery] = useState("");
   const params = new URLSearchParams(scope);
   const group = instanceFields.find(key => key === params.get("group"));
   const [folds, fold] = useState({});
   const filtered = rows.filter((x) =>
+    (id !== "backups" || !recovery || x.Recovery === recovery) &&
     (id !== "instances" || matchesInstance(x, params)) &&
     Object.values(x).join(" ").toLowerCase().includes(filter.toLowerCase()),
   );
@@ -489,6 +491,13 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
       : [];
   return (
     <>
+      {id === "backups" && <Select ariaLabel="Filter by recovery status"
+        selectedOption={{ label: recovery || "All recovery statuses", value: recovery }}
+        options={["", ...new Set(rows.map(r => r.Recovery))].map(value => ({
+          label: value || "All recovery statuses", value,
+          description: String(value ? rows.filter(r => r.Recovery === value).length : rows.length) + " backups",
+        }))}
+        onChange={e => { chooseRecovery(e.detail.selectedOption.value); setPage(1); }} />}
       {id === "instances" && <InstanceFilters rows={rows} params={params} group={group} reset={clear => {
         setPage(1); fold({}); if (clear) setFilter("");
       }} />}
@@ -597,9 +606,18 @@ function Listing({ id, selections, startup, scope = "", destination, archive, jo
               {taskPage && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
               {taskPage && item.ref && <TaskLog backups={all.backups} key={item.ref} task={item} rows={rows}
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
+              {id === "backups" && (item.Recovery === "Check destination" ?
+                <Alert type={item.Verification === "Verified" ? "info" : "warning"} header="Isolated restore"
+                  action={<Button href={"#instances/" + item.ID + "/restore/" + encodeURIComponent(item.Volume)}>Select for restore</Button>}>
+                  {item.Verification !== "Verified" && "PBS has not reported a successful verification. "}
+                  Confirm the original identity. The name reflects current inventory and IDs can be reused.
+                  Only a stopped, disconnected copy at a new ID can be approved.
+                </Alert> :
+                <Alert type="warning" header={item.Recovery}>This record cannot start a restore review. Refresh the inventory if the source changed.</Alert>)}
               {id === "instances" && (
                 <GuestPanel
-                  key={[item.Type, item.ID, item.Name, destination].join("/")}
+                  key={[item.Type, item.ID, item.Name, destination, restoreVolume].join("/")}
+                  restoreVolume={restoreVolume}
                   destination={destination}
                   item={item}
                   protectedIds={protectedIds}
@@ -934,6 +952,7 @@ function App() {
                   rows={rows[id]}
                   startup={id === "nodes" && path.split("/")[2] === "startup"}
                   scope={id === "instances" ? hash.slice(path.length) : ""}
+                  restoreVolume={id === "instances" && path.split("/")[2] === "restore" ? path.split("/").slice(3).join("/") : null}
                   destination={id === "instances" && path.split("/")[2] === "migrate" ? path.split("/")[3] : null}
                   errors={d.errors}
                   reports={d.storage}

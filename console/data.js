@@ -166,23 +166,40 @@ export function inventory(d) {
   const instances = guests
     .filter((x) => Object.values(guestKinds).includes(x.type))
     .map(compute);
+  const unavailable = d.errors?.includes("PBS backup inventory");
+  const seenBackups = new Set(), duplicates = new Set();
+  for (const b of d.backups) {
+    const key = [b.format, b.vmid, b.ctime].join("/");
+    if (seenBackups.has(key)) duplicates.add(key);
+    seenBackups.add(key);
+  }
   const backups = d.backups
     .toSorted((a, b) => b.ctime - a.ctime)
-    .map((x) => ({
-      Guest: instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }))?.Name || "Guest " + x.vmid,
-      ID: x.vmid,
-      Created: date(x.ctime),
-      Storage: x.storage,
-      Size: gib(x.size),
-      Format: x.format,
-      Verification: x.verification === "ok" ? "Verified" : x.verification === "failed" ? "Failed" :
-        x.verification || "No result",
-      Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
-      Volume: x.volid,
-    }));
+    .map(x => {
+      const guest = instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }));
+      const expected = [x.storage, x.format?.slice(4), x.vmid, x.ctime].join("/");
+      const Recovery = unavailable ? "Inventory unavailable" :
+        !guest ? "No matching instance" :
+        !d.managed?.includes(guest.ID) || d.protected?.includes(guest.ID) ? "Outside management" :
+        !x.storage || expected !== x.volid || duplicates.has([x.format, x.vmid, x.ctime].join("/")) || !Number.isSafeInteger(x.ctime) || x.ctime < 1 ?
+          "Invalid backup identity" :
+        x.verification === "failed" ? "Verification failed" : guest.Lock ? "Instance locked" : "Check destination";
+      return {
+        Guest: guest?.Name || "Guest " + x.vmid,
+        ID: x.vmid,
+        Created: date(x.ctime),
+        Recovery,
+        Storage: x.storage,
+        Size: gib(x.size),
+        Format: x.format,
+        Verification: x.verification === "ok" ? "Verified" : x.verification === "failed" ? "Failed" :
+          x.verification || "No result",
+        Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
+        Volume: x.volid,
+      };
+    });
   const enabled = d.jobs.filter(j => j.enabled);
   const missing = d.errors?.includes("/cluster/backup") || enabled.some(j => !j.members);
-  const unavailable = d.errors?.includes("PBS backup inventory");
   return {
     instances,
     pending: instances,

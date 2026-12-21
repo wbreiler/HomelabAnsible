@@ -283,3 +283,17 @@ const untrusted = backupChunk({ entries: [] }, runLines([
   "INFO: Finished Backup of VM 101 (00:00:30)",
 ]));
 assert.equal(backupResults(untrusted, true, [point])[0].point, null);
+
+const restorePoint = { storage: "store", vmid: 1, format: "pbs-ct", volid: "store/ct/1/100", ctime: 100 };
+const recoveryStatus = (changes, overrides = {}) => inventory({
+  ...source, managed: [1], backups: [{ ...restorePoint, ...changes }], ...overrides,
+}).backups[0].Recovery;
+assert.equal(recoveryStatus({}), "Check destination");
+assert.equal(recoveryStatus({ verification: "failed" }), "Verification failed");
+assert.equal(recoveryStatus({ format: "pbs-vm" }), "No matching instance");
+assert.equal(recoveryStatus({ volid: "store/ct/1/101" }), "Invalid backup identity");
+assert.equal(recoveryStatus({}, { protected: [1] }), "Outside management");
+assert.equal(recoveryStatus({}, { managed: [] }), "Outside management");
+assert.equal(recoveryStatus({}, { errors: ["PBS backup inventory"] }), "Inventory unavailable");
+assert.equal(recoveryStatus({}, { guests: [{ ...source.guests[0], lock: "backup" }] }), "Instance locked");
+assert.equal(recoveryStatus({}, { backups: [restorePoint, restorePoint] }), "Invalid backup identity");

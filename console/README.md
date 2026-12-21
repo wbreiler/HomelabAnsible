@@ -472,6 +472,11 @@ Mnemosyne backups. Select a snapshot name to compare settings. **Review
 deletion** preselects that snapshot and still requires review and typed
 confirmation. **Select for restore** opens the isolated restore form.
 
+In **Backups**, filter by recovery status and open a record. **Select for
+restore** preselects that exact volume. If it disappears, select another
+point explicitly. **Check destination** checks storage availability.
+Queue a copy separately for controller review and approval.
+
 Backups match by guest ID and type. Names reflect current inventory.
 An ID reused for the same type can still show a previous guest's backups.
 The controller checks the archived name before creating a copy. The global
