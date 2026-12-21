@@ -28,6 +28,15 @@ root disk usage. For VMs, use **Host memory used** for host allocations and
 **Guest filesystems** for current in-guest usage. Missing samples do not count as zero.
 Use **Refresh** in the panel to retry a failed read.
 
+On a running managed guest, choose **Live disk and network I/O**. Guest
+totals show cumulative bytes and throughput. VM device rows show the disk
+or network adapter when Proxmox reports it. Disk rows also show IOPS,
+mean operation latency and cumulative failed operations when available.
+Mean latency divides the change in total operation time by the number of
+operations in the interval. No operations means no latency measurement.
+The first sample after opening, resuming or refreshing sets a baseline.
+Pause updates to inspect a sample. Closing the panel stops polling.
+
 | Area | Available here | Remaining native workflows include |
 | --- | --- | --- |
 | Guests | Runtime, CPU, memory, network and disk rates, pending disk settings, addresses, VM guest OS and filesystems, snapshot comparisons, ACLs, replication and firewall views | Monitor, cloud-init editor, device changes and permission edits |

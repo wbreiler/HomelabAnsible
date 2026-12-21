@@ -70,6 +70,11 @@ VLAN only for a unique MAC within the guest. Preserve partial failure reporting.
 Keep live usage on the single allowlisted cluster resources read. Match
 VMID, type, name and host. Reset rates after failed reads, pause, moves or
 counter resets. Never treat missing values as zero. Stop polling on navigation.
+For single-guest I/O, read status/current on the inventory host and
+guest type only. Check managed identity, running state, name and VMID.
+Keep only numeric counters for recognized disks and the VM's own tap
+devices. Show failure counts only when accounting is enabled. Use uptime
+deltas and discard stale baselines. Never infer LXC device counters from totals.
 Keep bridge comparisons read-only. Match the exact bridge on each host,
 check complete VLAN ranges and flag unavailable reports separately. Never
 use these results to bypass a migration or guest review.

@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -360,6 +360,21 @@ const resource = { vmid: 1, name: "guest", type: "lxc", node: "a", status: "runn
   cpu: 0, mem: 512, maxmem: 1024, disk: 32, maxdisk: 128, uptime: 120, netin: 5000, netout: 0 };
 const baseline = { ...resource, uptime: 110, netin: 3000 };
 const target = [{ ID: 1, Name: "guest", Host: "a", Type: "LXC" }];
+const sampleIO = (uptime, n) => ({ ...resource, uptime, diskread: n, adapters: { net0: { netin: n } },
+  disks: { scsi0: { rd_bytes: n * 10, rd_operations: n, rd_total_time_ns: n * 2000000, failed_rd_operations: 0 } } });
+const ioNow = sampleIO(110, 100);
+const io = guestIO(target[0], ioNow, sampleIO(105, 90));
+assert.equal(io.disks[0].rate, 2);
+assert.equal(io.disks[2].rate, 20);
+assert.equal(io.disks[2].iops, 2);
+assert.equal(io.disks[2].latency, 2);
+assert.equal(io.disks[2].failed, 0);
+assert.equal(io.disks[3].rate, null);
+assert.equal(io.adapters[2].rate, 2);
+for (const old of [undefined, sampleIO(111, 50), sampleIO(108, 101), sampleIO(75, 70), { ...sampleIO(105, 1), node: "b" }])
+  assert.equal(guestIO(target[0], ioNow, old).disks[2].rate, null);
+assert.equal(guestIO(target[0], ioNow, sampleIO(105, 100)).disks[2].latency, null);
+assert.throws(() => guestIO(target[0], { ...ioNow, name: "other" }));
 const [usage] = guestUsage(target, [resource], [baseline]);
 assert.equal(usage.cpu, 0);
 assert.equal(usage.memory, .5);

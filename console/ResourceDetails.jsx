@@ -6,7 +6,8 @@ import {
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
-import { snapshotTree, date, gib, performanceValue } from "./data";
+import { rate } from "./GuestUsage";
+import { guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -81,6 +82,23 @@ function TaskHistory({ result, page, turn, backups }) {
       select({ ...r, label: r.Task + " · " + date(r.start), value: r.ref })} />}
     <Records rows={rows.map(r => ({ Task: r.Task, Host: r.Host, Resource: r.Resource,
       Started: date(r.start), State: r.State }))} />
+  </SpaceBetween>;
+}
+
+function DeviceIO({ rows }) {
+  const amount = n => n == null ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+  const columns = [
+    ["device", "Device"], ["direction", "Direction"], ["rate", "Throughput", rate],
+    ["total", "Total bytes", amount], ["iops", "IOPS", amount], ["latency", "Mean latency (ms)", amount],
+    ["failed", "Failed operations (total)", amount],
+  ].map(([key, header, format]) => ({ id: key, header, cell: r => format ? format(r[key]) : r[key] }));
+  return <SpaceBetween size="s">
+    <Table variant="embedded" header={<strong>Disk I/O</strong>} items={rows.disks}
+      columnDefinitions={rows.disks.length > 2 ? columns : columns.slice(0, 4)} />
+    <Table variant="embedded" header={<strong>Network I/O</strong>} items={rows.adapters}
+      columnDefinitions={columns.slice(0, 4)} />
+    Rates use two consecutive samples, five seconds apart. Device rows appear only when Proxmox reports them.
+    Guest totals include device activity. A dash means the measurement is unavailable.
   </SpaceBetween>;
 }
 
@@ -191,6 +209,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history", permissions: common.permissions, effective: common.effective }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
     ...(guest && { hardware: item.Type === "VM" ? "Boot order and devices" : "Device access and custom mounts" }),
     ...(item.Type === "VM" && { cloudinit: "Cloud-Init" }),
+    ...(guest && managed && item.State === "running" && { io: "Live disk and network I/O" }),
     ...(guest && managed && { "firewall-log": "Firewall log" }),
     ...(guest && (managed || item.Type === "LXC") && item.State === "running" && { interfaces: "Live addresses" }),
     ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
@@ -205,6 +224,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const [open, expand] = useState(startup || initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
+  const io = view.value === "io";
+  const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
   const tasks = view.value === "tasks";
   const history = view.value === "history";
@@ -217,9 +238,9 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
-    if (!open || firewall) return;
+    if (!open || firewall || (io && paused)) return;
     const controller = new AbortController();
-    let timer;
+    let timer, previous;
     async function load() {
       try {
         const response = await fetch(url, { signal: controller.signal });
@@ -230,8 +251,9 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
           return;
         }
         if (controller.signal.aborted) return;
-        update({ url, rows });
-        if ((!cluster && !pool && view.value === "runtime") || history) timer = setTimeout(load, history ? 60000 : 5000);
+        update({ url, rows: io ? guestIO(item, rows, previous) : rows });
+        if (io) previous = rows;
+        if ((!cluster && !pool && view.value === "runtime") || history || io) timer = setTimeout(load, history ? 60000 : 5000);
       } catch {
         if (!controller.signal.aborted) update({ url, error: true });
       }
@@ -239,11 +261,11 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
     update(null);
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [open, url, version, firewall]);
+  }, [open, url, version, firewall, io, paused, item.Name, item.Host, item.Type]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
-          onChange={e => { turn(0); chooseSet(""); select(e.detail.selectedOption); }} />}
+          onChange={e => { turn(0); pause(false); chooseSet(""); select(e.detail.selectedOption); }} />}
         {sets && setName && <Button onClick={() => chooseSet("")}>All IP sets</Button>}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
@@ -251,12 +273,16 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
           onChange={e => summarize(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Metric" options={choices} selectedOption={metric}
           onChange={e => plot(e.detail.selectedOption)} />}
-        {!firewall && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
+        {io && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
+          {paused ? "Resume updates" : "Pause updates"}
+        </Button>}
+        {!firewall && !paused && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        io ? <DeviceIO rows={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
           <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",

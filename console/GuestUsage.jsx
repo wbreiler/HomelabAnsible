@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter } from "@cloudscape-design/components";
 import { gib, guestUsage, pct } from "./data";
 
-function rate(n) {
+export function rate(n) {
   if (n == null) return "—";
   const i = Math.min(3, Math.floor(Math.log2(Math.max(n, 1)) / 10));
   return (n / 1024 ** i).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + ["B", "KiB", "MiB", "GiB"][i] + "/s";

@@ -469,6 +469,33 @@ def cluster_view(view):
 AGENT_READS = {"interfaces": "network-get-interfaces", "os": "get-osinfo", "filesystems": "get-fsinfo"}
 
 
+def guest_io(row, base):
+    if not managed(cfg, row) or row.get("template"):
+        abort(404)
+    current = api(cfg, base + "/status/current")
+    if (current.get("vmid") != row["vmid"] or current.get("name") != row["name"] or
+            current.get("status") != "running" or current.get("qmpstatus", "running") != "running"):
+        return jsonify(error="Guest changed or stopped. Refresh the instance inventory."), 409
+
+    def counters(values, fields):
+        return {k: v for k, v in pick(values, fields).items() if type(v) is int and 0 <= v < 2**53}
+
+    sample = pick(row, "vmid name type node")
+    sample.update(counters(current, "uptime diskread diskwrite netin netout"), disks={}, adapters={})
+    if row["type"] == "qemu":
+        for key, values in (current.get("blockstat") or {}).items():
+            if re.fullmatch(r"(?:scsi|virtio|sata|ide|efidisk|pflash|tpmstate)\d{1,3}", key):
+                fields = "rd_bytes wr_bytes rd_operations wr_operations rd_total_time_ns wr_total_time_ns"
+                if values.get("account_failed") is True:
+                    fields += " failed_rd_operations failed_wr_operations"
+                sample["disks"][key] = counters(values, fields)
+        for key, values in (current.get("nics") or {}).items():
+            match = re.fullmatch(r"tap" + str(row["vmid"]) + r"i(\d{1,3})", key)
+            if match:
+                sample["adapters"]["net" + match[1]] = counters(values, "netin netout")
+    return jsonify(sample)
+
+
 def agent_rows(row, base, view):
     guest = live_guest(cfg, dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"]))
     if guest["status"] != "running" or not managed(cfg, guest):
@@ -763,6 +790,8 @@ def inspect_resource(kind, resource, view):
     try:
         if kind == "host" and view == "startup":
             return jsonify(startup_overview(cfg, row["node"]))
+        if guest and view == "io":
+            return guest_io(row, base)
         if guest and view == "migration":
             target = request.args.get("target")
             if target == row["node"] or not any(n["node"] == target for n in inventory["nodes"]):

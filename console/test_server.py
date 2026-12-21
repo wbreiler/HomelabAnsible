@@ -197,6 +197,21 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert changes[1]["Change"] == "Add" and changes[1]["Current"] is None
         assert changes[2] == dict(Setting="net0", Change="Remove", Current="bridge=vmbr0", Pending=None)
         assert "16G" in changes[3]["Pending"] and changes[5]["Pending"] == "Hidden"
+    assert client.get("/inspect/guest/104/io", **opts).status_code == 404
+    with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
+            server.state["data"]["guests"][0], name="vm"):
+        current = dict(vmid=104, name="vm", status="running", uptime=30, diskread=0, pid=987,
+                       nics={"tap104i0": dict(netin=1, secret=2), "tap1040i0": dict(netin=10)},
+                       blockstat={"scsi0": dict(rd_bytes=12, wr_bytes=-1, rd_operations="secret",
+                       account_failed=True, failed_wr_operations=0), "/private": {}})
+        api.return_value = current
+        assert client.get("/inspect/guest/104/io", **opts).json == dict(
+            vmid=104, name="vm", type="qemu", node="src", uptime=30, diskread=0,
+            adapters={"net0": {"netin": 1}}, disks={"scsi0": dict(rd_bytes=12, failed_wr_operations=0)})
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/status/current")
+        for changed in [dict(vmid=105), dict(name="other"), dict(status="stopped"), dict(qmpstatus="paused")]:
+            api.return_value = current | changed
+            assert client.get("/inspect/guest/104/io", **opts).status_code == 409
     api.return_value = [dict(n=1, t="104 rule"), dict(n=2, t="104 token=hidden"), dict(n=3, t="1040 unrelated")]
     assert client.get("/inspect/guest/104/firewall-log", **opts).status_code == 404
     with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(

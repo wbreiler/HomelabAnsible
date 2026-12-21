@@ -631,6 +631,38 @@ export function bridgeCheck(adapter, interfaces) {
   return { type: "success", text: "Active · " + ports + (tag === "Untagged" ? " · Untagged" : " · VLANs " + bridge.bridge_vids) };
 }
 
+export function guestIO(guest, now, before) {
+  const same = r => r?.vmid === guest.ID && r.type === guestKinds[guest.Type] &&
+    r.node === guest.Host && r.name === guest.Name;
+  if (!same(now)) throw Error("Guest changed");
+  const valid = n => Number.isSafeInteger(n) && n >= 0;
+  const seconds = same(before) && valid(before.uptime) && valid(now.uptime) ? now.uptime - before.uptime : 0;
+  function measure(row, prior, prefix, bytes) {
+    const delta = key => seconds > 0 && seconds <= 30 && valid(row[key]) && valid(prior?.[key]) &&
+      row[key] >= prior[key] ? row[key] - prior[key] : null;
+    const operations = delta(prefix + "_operations");
+    const time = delta(prefix + "_total_time_ns");
+    const change = delta(bytes);
+    return {
+      total: row[bytes], rate: change == null ? null : change / seconds,
+      iops: operations == null ? null : operations / seconds,
+      latency: operations && time != null ? time / operations / 1e6 : null,
+      failed: row["failed_" + prefix + "_operations"],
+    };
+  }
+  function rows(group, directions) {
+    return [["Guest total", now, before], ...Object.entries(now[group]).map(([key, row]) =>
+      [key, row, before?.[group]?.[key]])].flatMap(([device, row, prior]) =>
+      directions.map(([direction, prefix, bytes, total]) => ({
+        device, direction, ...measure(row, prior, prefix, row === now ? total : bytes),
+      })));
+  }
+  return {
+    disks: rows("disks", [["Read", "rd", "rd_bytes", "diskread"], ["Write", "wr", "wr_bytes", "diskwrite"]]),
+    adapters: rows("adapters", [["Receive", "rx", "netin", "netin"], ["Send", "tx", "netout", "netout"]]),
+  };
+}
+
 export function guestUsage(instances, sample, previous = []) {
   const valid = n => Number.isFinite(n) && n >= 0;
   const same = (g, r) => r.vmid === g.ID && r.type === guestKinds[g.Type] &&
