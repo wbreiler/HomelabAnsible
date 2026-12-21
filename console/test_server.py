@@ -84,6 +84,30 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert len(disks) == 4 and disks[1]["size"] == "64G" and disks[0]["Storage"] == "store"
     assert disks[2]["Storage"] == "Host path" and disks[3]["State"] == "Pending removal"
     assert "secret" not in str(disks) and "/private" not in str(disks)
+    api.return_value = [dict(key="boot", value="order=scsi0;net0", pending="order=net0"),
+                        dict(key="serial0", value="socket", pending="/private"),
+                        dict(key="rng0", value="source=/private", delete=1),
+                        dict(key="smbios1", value="secret")]
+    devices = client.get("/inspect/guest/104/hardware", **opts).json
+    assert [d["Device"] for d in devices[:3]] == ["scsi0", "net0", "net0"]
+    assert devices[1]["Role"] == "Boot priority 2" and devices[2]["State"] == "Pending"
+    assert devices[3]["Role"] == "Serial socket" and devices[-1]["State"] == "Pending removal"
+    assert "/private" not in str(devices) and "secret" not in str(devices)
+    api.return_value = [dict(key=k, value="secret", pending="secret") for k in
+                        ("sshkeys", "cipassword", "ciuser", "cicustom", "unknown")] + [
+                            dict(key="ipconfig0", value="ip=dhcp", delete=1), dict(key="ciupgrade", pending=0)]
+    image = client.get("/inspect/guest/104/cloudinit", **opts).json
+    api.assert_called_with(server.cfg, "/nodes/src/qemu/104/cloudinit")
+    assert len(image) == 6 and "secret" not in str(image)
+    assert image[-2]["Image"] == "ip=dhcp" and image[-2]["Pending"] == "Removal" and image[-1]["Pending"] == 0
+    with patch.dict(server.state["data"]["guests"][0], type="lxc"):
+        assert client.get("/inspect/guest/104/cloudinit", **opts).status_code == 404
+        api.side_effect = [[dict(key="dev0", value="path=/dev/net/tun")],
+                           dict(lxc=[["lxc.mount.entry", "/private mount"], ["lxc.hook.start", "secret"]])]
+        devices = client.get("/inspect/guest/104/hardware", **opts).json
+        assert [d["Role"] for d in devices] == ["TUN passthrough", "Custom mount"]
+        assert "secret" not in str(devices) and "/private" not in str(devices)
+        api.side_effect = None
     api.return_value = [dict(path="/", propagate=1), dict(path="/vms", propagate=0),
                         dict(path="/vms/104", roleid="demo", secret="hidden"), dict(path="/vms/1040", propagate=1)]
     assert client.get("/inspect/guest/104/permissions", **opts).json == [

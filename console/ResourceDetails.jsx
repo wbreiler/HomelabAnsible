@@ -101,6 +101,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
+    ...(guest && { hardware: item.Type === "VM" ? "Boot order and devices" : "Device access and custom mounts" }),
+    ...(item.Type === "VM" && { cloudinit: "Cloud-Init" }),
     ...(guest && managed && { "firewall-log": "Firewall log" }),
     ...(guest && (managed || item.Type === "LXC") && item.State === "running" && { interfaces: "Live addresses" }),
     ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
@@ -175,6 +177,10 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
       {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}
       {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
       {guest && view.value === "network" && "Guest configuration and pending changes. VM ipconfig entries are cloud-init settings. Use Live addresses for guest-reported values."}
+      {view.value === "hardware" && (item.Type === "VM" ?
+        "Explicit boot priorities and additional devices. See Disks and mount points or Network adapters for device settings." :
+        "Device passthrough and current raw mount and access rules. Host paths are hidden. See Disks and mount points for managed volumes.")}
+      {view.value === "cloudinit" && "Proxmox reports image settings and pending changes. An empty list does not confirm drive attachment. Login details, keys and custom snippets are hidden."}
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;

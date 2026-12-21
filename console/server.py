@@ -456,6 +456,69 @@ def disk_rows(entries):
     return rows
 
 
+PERIPHERALS = {
+    "dev": "Device passthrough", "hostpci": "PCI passthrough", "usb": "USB",
+    "serial": "Serial port", "parallel": "Parallel port", "rng": "Random number generator",
+    "virtiofs": "Directory sharing", "audio": "Audio", "vga": "Display", "watchdog": "Watchdog",
+}
+
+
+def hardware_rows(entries, raw):
+    rows = []
+    for entry in entries:
+        key = entry["key"]
+        kind = key.rstrip("0123456789")
+        if kind not in PERIPHERALS and key != "boot":
+            continue
+        for field, state_name in (("value", "Current"), ("pending", "Pending")):
+            if field not in entry or entry[field] is None:
+                continue
+            value = str(entry[field])
+            if key == "boot":
+                order = value.removeprefix("order=").split(";")
+                if value.startswith("order=") and all(re.fullmatch(r"(?:ide|scsi|sata|virtio|net|hostpci|usb)\d+", d) for d in order):
+                    for index, device in enumerate(order, 1):
+                        rows.append(dict(Device=device, State=state_name, Role=f"Boot priority {index}"))
+                    continue
+                role = "Legacy or unrecognized boot order"
+            else:
+                role = PERIPHERALS[kind]
+                source = value.split(",")[0].removeprefix("path=")
+                if kind == "dev" and source == "/dev/net/tun":
+                    role = "TUN passthrough"
+                elif kind == "serial" and source == "socket":
+                    role = "Serial socket"
+            rows.append(dict(Device=key, State=state_name, Role=role))
+        if entry.get("delete"):
+            rows.append(dict(Device=key, State="Pending removal", Role=PERIPHERALS.get(kind, "Boot order")))
+    for key, value in raw:
+        if key == "lxc.mount.entry":
+            role = "TUN mount" if value.split()[:1] == ["/dev/net/tun"] else "Custom mount"
+        elif key in ("lxc.cgroup2.devices.allow", "lxc.cgroup.devices.allow"):
+            role = "Device access rule"
+        else:
+            continue
+        rows.append(dict(Device=key, State="Current", Role=role))
+    return rows
+
+
+def cloudinit_rows(entries):
+    rows = []
+    for entry in entries:
+        key = entry["key"]
+        hidden = key in ("cipassword", "sshkeys", "cicustom", "ciuser")
+        if not hidden and key not in ("citype", "ciupgrade", "nameserver", "searchdomain") and not re.fullmatch(r"ipconfig\d+", key):
+            continue
+        row = {"Setting": key}
+        for field, label in (("value", "Image"), ("pending", "Pending")):
+            if field in entry and entry[field] is not None:
+                row[label] = "Configured (hidden)" if hidden else entry[field]
+        if entry.get("delete"):
+            row["Pending"] = "Removal"
+        rows.append(row)
+    return rows
+
+
 SETTINGS = set(("cores sockets cpu cpulimit cpuunits memory balloon swap numa onboot startup "
                 "ostype arch machine bios boot scsihw agent hotplug protection unprivileged "
                 "features nameserver searchdomain citype ciupgrade keyboard tablet acpi kvm "
@@ -562,6 +625,12 @@ def inspect_resource(kind, resource, view):
                                      Firewall=firewall_flag(adapter.get("firewall")),
                                      Bridge=adapter.get("bridge"), VLAN=adapter.get("tag")))
             return jsonify(rows)
+        if guest and view == "hardware":
+            entries = api(cfg, base + "/pending")
+            raw = api(cfg, base + "/config?current=1").get("lxc", []) if row["type"] == "lxc" else []
+            return jsonify(hardware_rows(entries, raw))
+        if guest and row["type"] == "qemu" and view == "cloudinit":
+            return jsonify(cloudinit_rows(api(cfg, base + "/cloudinit")))
         if guest and view == "disks":
             return jsonify(disk_rows(api(cfg, base + "/pending")))
         if view == "tasks":

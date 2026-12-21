@@ -22,6 +22,13 @@ Use **Refresh** in the panel to retry a failed read.
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
 
+Under **Instances → Monitoring and configuration**, open **Boot order and devices**
+for VM boot priorities and additional hardware. **Cloud-Init** compares selected
+image settings and pending changes. Empty results do not establish whether a
+drive exists. For containers, **Device access and custom mounts** shows device
+passthrough, current raw mounts and device allow rules. Check **Disks and mount
+points** separately for managed volumes. These views do not change guest settings.
+
 Datacenter pages fetch current data on selection. They show selected fields only.
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.

@@ -29,6 +29,9 @@ Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
+For Cloud-Init use only the VM cloudinit metadata endpoint, never the generated
+dump. Hide login fields, SSH keys and custom snippets. Classify raw LXC mounts
+and peripheral options on the server without forwarding their values.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
 and available capacity before submitting. Never create a snapshot for testing.
 Resolve named IP sets and firewall groups against their own live scope.
