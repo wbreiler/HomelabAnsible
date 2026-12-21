@@ -142,6 +142,10 @@ per interface and flag failed guest configuration reads. Reuse the selected
 host report for cross-host comparisons.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
 Use the shared network field filter for guest settings and comparisons.
+Bind network and interface detail reads to the selected host. Match live
+addresses in the comparison to current adapters only. Keep pending removals
+and omitted settings distinct. Check current and pending bridges separately
+and exclude ipconfig entries and removal markers from bridge checks.
 Keep operation locks out of snapshot comparisons. Separate pending option
 removal from an explicit zero and do not infer omitted defaults.
 For pending changes, preserve zero values and removals. Use the settings

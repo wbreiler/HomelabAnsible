@@ -7,11 +7,12 @@ export default function BridgeChecks({ adapters, hosts, guest, source, interface
   const [query, filter] = useState("");
   const [issues, toggle] = useState(false);
   const [page, turn] = useState(1);
+  const hostNames = JSON.stringify(hosts.map(h => h.Host));
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     setReports(null);
-    Promise.all(hosts.map(async ({ Host }) => {
+    Promise.all(JSON.parse(hostNames).map(async Host => {
       if (Host === source && interfaces) return interfaces;
       try {
         const response = await fetch("/inspect/host/" + encodeURIComponent(Host) + "/network", { signal });
@@ -21,14 +22,14 @@ export default function BridgeChecks({ adapters, hosts, guest, source, interface
       } catch { return null; }
     })).then(data => { if (!signal.aborted) setReports(data); });
     return () => controller.abort();
-  }, [hosts, source, interfaces]);
+  }, [hostNames, source, interfaces]);
 
   const checks = adapters.filter(a => !guest || String(a.ID) === guest).map(a => ({
     ...a, results: hosts.map((host, i) => bridgeCheck(a, reports?.[i])),
   }));
   const review = a => !a.results.length || a.results.some(r => r.type !== "success");
   const rows = checks.filter(a => (!issues || review(a)) &&
-    [a.ID, a.Guest, a.Interface, a.Host, a.Bridge, a.VLAN, a.Trunks, ...a.results.map(r => r.text)]
+    [a.ID, a.Guest, a.Interface, a.State, a.Host, a.Bridge, a.VLAN, a.Trunks, ...a.results.map(r => r.text)]
       .join(" ").toLowerCase().includes(query.toLowerCase()));
   const pages = Math.ceil(rows.length / 15);
   const current = Math.min(page, pages || 1);
@@ -52,7 +53,7 @@ export default function BridgeChecks({ adapters, hosts, guest, source, interface
       empty={issues || query ? "No matching adapters." : "No configured adapters in this inventory."}
       columnDefinitions={[
         { id: "guest", header: "Guest", cell: a => <Link href={"#instances/" + a.ID}>{a.Guest} ({a.ID})</Link> },
-        { id: "nic", header: "Adapter", cell: a => <Link href={"#networks/" + encodeURIComponent(a.ID + "|" + a.Interface)}>{a.Interface}</Link> },
+        { id: "nic", header: "Adapter", cell: a => a.State ? a.Interface + " · " + a.State : <Link href={"#networks/" + encodeURIComponent(a.ID + "|" + a.Interface)}>{a.Interface}</Link> },
         { id: "host", header: "Current host", cell: a => a.Host },
         { id: "bridge", header: "Bridge", cell: a => a.Bridge || "—" },
         { id: "tag", header: "VLAN", cell: a => a.VLAN + (a.Trunks ? " · Trunks " + a.Trunks : "") },

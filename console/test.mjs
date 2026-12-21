@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -990,3 +990,22 @@ assert.equal(diskOptions.find(f => f.label === "Write burst (MB/s)").right, "12.
 assert.equal(diskOptions.find(f => f.label === "Queues").changed, false);
 assert(!JSON.stringify(diskOptions).includes("hidden"));
 assert(!diskFields({ Device: "rootfs" })[0].changed);
+
+const networkGuest = { ID: 1, Host: "one", Name: "guest" };
+const settings = adapterSettings(networkGuest, [
+  { Setting: "net0", State: "Current", hwaddr: nic.MAC, bridge: "old", tag: "12", firewall: "1", rate: "0" },
+  { Setting: "net0", State: "Pending", hwaddr: nic.MAC, bridge: "new", firewall: "0", link_down: "1", rate: "0" },
+  { Setting: "ipconfig0", State: "Current", ip: "dhcp" },
+  { Setting: "ipconfig0", State: "Pending removal" },
+  { Setting: "net1", State: "Pending", bridge: "extra", tag: "80", trunks: "40;60" },
+]);
+const option = (setting, label) => settings.fields.find(f => f.setting === setting && f.label === label);
+assert.equal(option("net0", "VLAN tag").pending, "Omitted");
+assert.equal(option("net0", "Firewall").pending, "No");
+assert.equal(option("net0", "Rate limit (MB/s)").changed, false);
+assert.equal(option("ipconfig0", "IPv4").pending, "Remove");
+assert.equal(option("net1", "Configuration").pending, "Add");
+assert.equal(settings.adapters.length, 3);
+assert.equal(settings.adapters[1].Link, "Disconnected");
+assert.equal(settings.adapters[2].Trunks, "40;60");
+assert.equal(reportedAddresses(networkGuest, observed, settings.adapters.filter(a => a.State === "Current"))[0].Bridge, "old");

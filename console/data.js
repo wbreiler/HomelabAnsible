@@ -1476,3 +1476,36 @@ export function diskFields(a, b) {
   return Object.entries(diskLabels).filter(([k]) => a[k] != null || b?.[k] != null)
     .map(([k, label]) => ({ label, left: display(k, a[k]), right: display(k, b?.[k]), changed: !!b && a[k] !== b[k] }));
 }
+
+const adapterLabels = {
+  name: "Guest interface", type: "Model", hwaddr: "MAC", bridge: "Bridge", tag: "VLAN tag", trunks: "Trunks",
+  ip: "IPv4", ip6: "IPv6", gw: "IPv4 gateway", gw6: "IPv6 gateway", firewall: "Firewall",
+  mtu: "MTU", queues: "Queues", rate: "Rate limit (MB/s)", link_down: "Disconnected", "host-managed": "Host managed",
+};
+
+export function adapterSettings(guest, rows) {
+  const adapters = [], fields = [];
+  const show = (key, value) => ["link_down", "firewall", "host-managed"].includes(key) && /^[01]$/.test(value) ?
+    (Number(value) ? "Yes" : "No") : value ?? "—";
+  for (const setting of new Set(rows.map(r => r.Setting))) {
+    const group = rows.filter(r => r.Setting === setting);
+    const current = group.find(r => r.State === "Current");
+    const pending = group.find(r => r.State === "Pending");
+    const remove = group.some(r => r.State === "Pending removal");
+    for (const r of group) {
+      if (!/^net\d+$/.test(setting) || r.State === "Pending removal") continue;
+      adapters.push({ ID: guest.ID, Guest: guest.Name, Host: guest.Host, Interface: setting, State: r.State,
+        MAC: r.hwaddr, Bridge: r.bridge, VLAN: r.tag || "Untagged", Trunks: r.trunks,
+        Link: r.link_down === "1" ? "Disconnected" : undefined });
+    }
+    fields.push({ setting, label: "Configuration", current: current ? "Present" : "—",
+      pending: remove ? "Remove" : pending ? current ? "Replace" : "Add" : "—", changed: !!pending || remove });
+    for (const [key, label] of Object.entries(adapterLabels)) {
+      if (current?.[key] == null && pending?.[key] == null) continue;
+      fields.push({ setting, label, current: show(key, current?.[key]),
+        pending: remove ? "Remove" : pending && pending[key] == null ? "Omitted" : show(key, pending?.[key]),
+        changed: remove || (!!pending && current?.[key] !== pending[key]) });
+    }
+  }
+  return { adapters, fields };
+}

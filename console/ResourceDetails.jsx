@@ -9,7 +9,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { adapterSettings, reportedAddresses, processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -510,6 +510,53 @@ function Processors({ report, vm }) {
   </SpaceBetween>;
 }
 
+function GuestNetwork({ guest, rows, hosts, live }) {
+  const [only, limit] = useState(false);
+  const [check, expand] = useState(false);
+  const [addresses, report] = useState(null);
+  const { adapters, fields } = adapterSettings(guest, rows);
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read() {
+      try {
+        const res = await fetch("/inspect/guest/" + guest.ID + "/interfaces?node=" + encodeURIComponent(guest.Host), { signal });
+        if (res.status === 401) return location.assign("/");
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        if (!Array.isArray(data)) throw Error();
+        if (!signal.aborted) report(data);
+      } catch { if (!signal.aborted) report(false); }
+    }
+    read();
+    return () => controller.abort();
+  }, [live, guest.ID, guest.Host]);
+  return <SpaceBetween size="s">
+    <Table variant="embedded" wrapLines items={fields.filter(f => !only || f.changed)}
+      empty={only ? "No pending adapter changes." : "No adapter settings reported."}
+      filter={<Checkbox checked={only} onChange={e => limit(e.detail.checked)}>Pending changes only</Checkbox>}
+      columnDefinitions={[
+        { id: "adapter", header: "Device", cell: f => f.setting },
+        { id: "field", header: "Setting", cell: f => f.changed ? <strong>{f.label}</strong> : f.label },
+        { id: "current", header: "Current", cell: f => f.current },
+        { id: "pending", header: "Pending", cell: f => f.pending },
+      ]} />
+    <div>Omitted means the pending configuration leaves out a previously reported setting. A dash means no value was reported.</div>
+    {!!adapters.length && <ExpandableSection headerText="Check current and pending bridges" expanded={check}
+      onChange={e => expand(e.detail.expanded)}>
+      {check && <BridgeChecks hosts={hosts} adapters={adapters} />}
+    </ExpandableSection>}
+    {live && <>
+      <Header variant="h3" description="Matched by unique current adapter MAC. Pending settings and Cloud-Init addresses are excluded.">Guest-reported addresses</Header>
+      {addresses === false ? <Alert type="warning">Live addresses unavailable. Check the guest and refresh this view.</Alert> :
+        !addresses ? <Spinner /> : !addresses.length ? "No interfaces reported." :
+          <Records pageSize={10} rows={reportedAddresses(guest, addresses, adapters.filter(a => a.State === "Current"))} />}
+    </>}
+    <ExpandableSection headerText="Network records"><Records rows={rows} /></ExpandableSection>
+  </SpaceBetween>;
+}
+
 function GuestOptions({ rows }) {
   const [changes, filter] = useState(false);
   const pending = rows.filter(r => Number(r.delete) || r.pending != null);
@@ -709,7 +756,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + (notifications ? "notifications" : quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (guest && ["processors", "disks"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
+    "/" + view.value + (guest && ["processors", "disks", "network", "interfaces"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
@@ -794,6 +841,8 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         impact ? <RecoveryImpact guest={instance} source={source} report={result.rows} backups={backups} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "processors" ? <Processors report={result.rows} vm={item.Type === "VM"} /> :
+        guest && view.value === "network" ? <GuestNetwork key={url} guest={item} rows={result.rows} hosts={nodes}
+          live={views.some(v => v.value === "interfaces")} /> :
         guest && view.value === "disks" ? <SpaceBetween size="s">
           <DiskSettings key={url} rows={result.rows} />
           <Records key={url} rows={result.rows} />

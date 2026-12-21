@@ -368,7 +368,10 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get("/inspect/guest/104/effective", **opts).status_code == 502
     api.return_value = [dict(key="net0", value="bridge=old,private=secret", pending="bridge=new"),
                         dict(key="ipconfig0", delete=1), dict(key="cipassword", value="secret")]
-    assert client.get("/inspect/guest/104/network", **opts).json == [
+    for view in ("interfaces", "network"):
+        for node in ("dst", "src&node=dst"):
+            assert client.get(f"/inspect/guest/104/{view}?node={node}", **opts).status_code == 409
+    assert client.get("/inspect/guest/104/network?node=src", **opts).json == [
         dict(Setting="net0", State="Current", bridge="old"), dict(Setting="net0", State="Pending", bridge="new"),
         dict(Setting="ipconfig0", State="Pending removal")]
     with patch.dict(server.state["data"]["guests"][0], type="lxc", status="running"):

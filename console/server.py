@@ -1121,7 +1121,7 @@ def inspect_resource(kind, resource, view):
         row = next((g for g in inventory.get("guests", []) if str(g["vmid"]) == resource), None)
         if not row or row["type"] not in ("qemu", "lxc") or not resource.isdecimal():
             abort(404)
-        if view in ("processors", "disks", "snapshots", "snapshot-disks") and "node" in request.args:
+        if view in ("processors", "disks", "network", "interfaces", "snapshots", "snapshot-disks") and "node" in request.args:
             if request.args.getlist("node") != [row["node"]]:
                 abort(409)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)

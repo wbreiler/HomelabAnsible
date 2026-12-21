@@ -588,8 +588,18 @@ native VLAN assignment, firewall reachability or permission to migrate.
 Use **Migration checks** before moving a guest.
 
 In **Instances → Monitoring and configuration → Network adapters**, compare
-current and pending adapter settings. VM ipconfig entries show cloud-init
-configuration. They can differ from the addresses in use.
+current and pending adapter settings. **Pending changes only** shows
+additions, replacements, removals and changed fields. **Omitted** means
+the replacement omits a previously reported value. An explicit zero stays
+visible. VM ipconfig entries describe Cloud-Init configuration.
+
+Expand **Check current and pending bridges** to check each adapter version
+against the hosts. Pending removals retain the current row until removal.
+These checks cannot predict switch or guest connectivity. The live address
+table uses only unique current adapter MAC matches within this guest.
+Guest-only interfaces may have no matching adapter. A failed address read
+leaves the configuration available. Use **Refresh** inside the panel to
+repeat the lookup. **Network records** shows the filtered source fields.
 
 On running VMs, **Live addresses**, **Guest OS** and **Guest filesystems**
 use the QEMU guest agent. Install and enable the agent inside the guest first.
