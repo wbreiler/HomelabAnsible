@@ -5,7 +5,7 @@ import { backupChunk } from "./backupRun";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Header, Link, Pagination, ProgressBar, SpaceBetween, StatusIndicator, TextFilter } from "@cloudscape-design/components";
 
-async function readPage(ref, start, signal) {
+export async function readPage(ref, start, signal) {
   const response = await fetch("/activity/" + ref + "?start=" + start, { signal });
   if (response.status === 401) return location.assign("/");
   const data = await response.json();

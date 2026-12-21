@@ -497,7 +497,7 @@ assert.equal(disabled.Result, "Disabled");
 assert.equal(disabled["Next sync"], "—");
 assert.equal(disabled["Consecutive failures"], 4);
 
-import { backupChunk, backupResults } from "./backupRun.js";
+import { backupChunk, backupResults, backupOrigin } from "./backupRun.js";
 const runLines = texts => texts.map((text, n) => ({ text, n }));
 const started = backupChunk({ entries: [] }, runLines([
   "INFO: starting new backup job: vzdump --storage mnemosyne",
@@ -590,6 +590,46 @@ const untrusted = backupChunk({ entries: [] }, runLines([
   "INFO: Finished Backup of VM 101 (00:00:30)",
 ]));
 assert.equal(backupResults(untrusted, true, [point])[0].point, null);
+
+const sourcePoint = { ...point, Storage: "store" };
+const originTask = { type: "vzdump", node: "a", starttime: 1767225000, endtime: 1767225900, ref: "batch", status: "ERROR" };
+const eventLines = [
+  "INFO: starting new backup job: vzdump --storage mnemosyne",
+  "INFO: Starting Backup of VM 101 (lxc)",
+  ...Array(198).fill("INFO: reading"),
+  "INFO: creating Proxmox Backup Server archive 'ct/101/2026-01-01T00:00:00Z'",
+  "INFO: Finished Backup of VM 101 (00:01:20)",
+  "INFO: Starting Backup of VM 102 (qemu)",
+  "ERROR: Backup of VM 102 failed",
+];
+const readRun = (lines = eventLines) => (ref, start) => ({
+  lines: lines.slice(start, start + 200).map((text, i) => ({ text, n: start + i + 1 })),
+  more: start + 200 <= lines.length, running: false,
+});
+const retained = () => ({ rows: [originTask], more: false });
+const origin = await backupOrigin(sourcePoint, [], params => {
+  assert.equal(params.get("until"), "1767225600");
+  assert.equal(params.has("vmid"), false);
+  assert.equal(params.get("type"), "vzdump");
+  return params.get("page") === "0" ? { rows: [{ ...originTask, id: "102", ref: "foreign" },
+    { ...originTask, endtime: 1767225599, ref: "earlier" }], more: true } : retained();
+}, (ref, start) => {
+  assert.equal(ref, "batch");
+  return readRun()(ref, start);
+});
+assert.equal(origin.task.status, "ERROR");
+assert.equal(origin.entry.result, "Finished");
+const unfinished = await backupOrigin(sourcePoint, [], retained, readRun(eventLines.slice(0, 201)));
+assert.equal(unfinished.entry.result, "Incomplete");
+assert.equal(unfinished.entry.point, null);
+const ongoing = await backupOrigin(sourcePoint, [{ ...originTask, endtime: undefined, status: undefined }],
+  () => ({ rows: [], more: false }), (ref, start) => ({ ...readRun(eventLines.slice(0, 201))(ref, start), running: true }));
+assert.equal(ongoing.entry.result, "In progress");
+assert.equal(ongoing.entry.point, null);
+assert.equal(await backupOrigin(sourcePoint, [], retained, readRun(eventLines.map(l => l.replace("mnemosyne", "other")))), null);
+await assert.rejects(backupOrigin(sourcePoint, [], () => ({ rows: [originTask, { ...originTask, ref: "duplicate" }], more: false }), readRun()));
+await assert.rejects(backupOrigin(sourcePoint, [], retained, () => ({ lines: [{ n: 2, text: "" }], more: false, running: false })));
+await assert.rejects(backupOrigin(sourcePoint, [], retained, () => ({ ...readRun()("batch", 0), running: true })));
 
 const restorePoint = { storage: "store", vmid: 1, format: "pbs-ct", volid: "store/ct/1/100", ctime: 100 };
 const recoveryStatus = (changes, overrides = {}) => inventory({

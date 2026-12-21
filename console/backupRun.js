@@ -120,3 +120,50 @@ export function backupResults(run, done, backups) {
       result: entry.result || (done || index < run.entries.length - 1 ? "Incomplete" : "In progress") };
   });
 }
+
+// A restore point may appear while its batch is still running. Batch tasks often have no VMID.
+export async function backupOrigin(point, recent, archive, read) {
+  const stamp = Number(point.Volume.split("/").at(-1));
+  const kind = { "pbs-vm": "vm", "pbs-ct": "ct" }[point.Format];
+  if (!kind || !Number.isSafeInteger(stamp) || stamp <= 0 ||
+    point.Volume !== [point.Storage, kind, point.ID, stamp].join("/")) throw Error("Invalid backup identity");
+  const tasks = new Map();
+  const inScope = t => t.starttime >= stamp - 86400 && t.starttime <= stamp &&
+    (!t.id || String(t.id) === String(point.ID));
+  for (const t of recent) {
+    if (t.type === "vzdump" && t.ref && Number.isSafeInteger(t.starttime) && !t.endtime && inScope(t))
+      tasks.set(t.ref, t);
+  }
+  for (let page = 0; ; page++) {
+    if (page === 5) throw Error("Too many archive pages");
+    const batch = await archive(new URLSearchParams({ type: "vzdump", since: Math.max(0, stamp - 86400), until: stamp, page }));
+    if (typeof batch.more !== "boolean") throw Error("Incomplete task archive");
+    for (const t of batch.rows) {
+      if (t.type !== "vzdump" || !t.ref || !Number.isSafeInteger(t.starttime) || !Number.isSafeInteger(t.endtime))
+        throw Error("Incomplete task archive");
+      if (inScope(t) && stamp <= t.endtime)
+        tasks.set(t.ref, t);
+    }
+    if (!batch.more) break;
+  }
+  let match;
+  for (const task of tasks.values()) {
+    let run = { entries: [] }, running;
+    for (let start = 0; ; start += 200) {
+      if (start >= 10000) throw Error("Log too long");
+      const page = await read(task.ref, start);
+      running = page.running;
+      if (typeof running !== "boolean" || (task.endtime && running) || page.lines.length > 200 ||
+        page.lines.some((l, i) => l.n !== start + i + 1 || typeof l.text !== "string") ||
+        page.more !== (page.lines.length === 200)) throw Error("Incomplete output");
+      run = backupChunk(run, page.lines);
+      if (!page.more) break;
+    }
+    for (const entry of backupResults(run, !running, [point])) {
+      if (entry.archive !== kind + "/" + point.ID + "/" + stamp) continue;
+      if (match) throw Error("Ambiguous backup");
+      match = { task, entry, running };
+    }
+  }
+  return match || null;
+}

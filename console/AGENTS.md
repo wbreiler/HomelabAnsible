@@ -97,6 +97,11 @@ membership or restore success from a task result. For manual backup
 completion require the tracked single-guest task, ordered log markers
 and a unique matching storage record. Report PBS verification separately.
 Never retry a write when confirmation fails.
+For restore point lookups search both live and archived vzdump tasks
+across hosts, including tasks without a VMID. Require contiguous log
+pages and a unique matching archive marker. Keep unfinished attempts,
+guest results, batch outcomes and PBS verification distinct. Cancel
+requests when the user closes the view or changes the selected point.
 Match live guest task suggestions by source host, VMID and compatible
 task type. Label batch backups separately and never infer lock ownership.
 Keep only recognized LXC sync amounts, durations and phase labels.

@@ -385,6 +385,20 @@ a fresh check. The controller command is
 
 ## Backup runs
 
+Open a Mnemosyne restore point under **Backups** or **Recovery history**.
+Choose **Find backup task** to search all hosts for a matching single or
+batch job. The lookup also works inside the isolated restore form.
+**Show task output** follows the whole job, which can include other guests.
+Recheck to update the summary. A guest can finish before its batch ends
+or another guest fails. An archive can appear before a guest finishes.
+
+The search checks live and archived jobs started up to 24 hours before
+the backup timestamp. It checks up to five archive pages and fewer than
+10,000 lines per candidate. It requires a unique Mnemosyne archive event
+with the exact guest type, ID and UTC time. Expired, incomplete or
+ambiguous logs may prevent identification. Only an explicit guest finish
+event confirms completion. Check PBS verification separately.
+
 After **Back up now**, Nash Cloud checks the completed task against the
 exact Mnemosyne archive. **Open restore point** appears when refreshed
 inventory contains that record. PBS verification is a separate check.

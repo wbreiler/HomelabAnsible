@@ -669,7 +669,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
               }}>Follow in live tasks</Button>}
               {taskPage && item.ref && <TaskLog backups={all.backups} key={item.ref} task={item} rows={rows}
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
-              {id === "backups" && <ArchiveContents item={item} backups={backups} />}
+              {id === "backups" && <ArchiveContents item={item} backups={backups} points={all.backups} />}
               {id === "backups" && (item.Recovery === "Check destination" ?
                 <Alert type={item.Verification === "Verified" && !item.Timing ? "info" : "warning"} header="Isolated restore"
                   action={<Button href={"#instances/" + item.ID + "/restore/" + encodeURIComponent(item.Volume)}>Select for restore</Button>}>

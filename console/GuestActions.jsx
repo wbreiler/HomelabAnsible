@@ -2,14 +2,15 @@ import { ControllerStatus } from "./Automation";
 import { DestinationCapacity } from "./MigrationChecks";
 import PendingChanges from "./PendingChanges";
 import { GuestTaskLinks } from "./TaskPanel";
-import TaskLog from "./TaskLog";
+import TaskLog, { readPage } from "./TaskLog";
+import { backupOrigin } from "./backupRun";
 import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, TextFilter, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { backupLabel, snapshotOverview, copyCommand, componentRows, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { activityRows, backupLabel, snapshotOverview, copyCommand, componentRows, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -404,18 +405,68 @@ export function NativeLinks({ management, item }) {
   );
 }
 
-export function ArchiveContents({ item, backups }) {
+function BackupOrigin({ item, points }) {
+  const [search, find] = useState(0);
+  const [result, show] = useState(null);
+  const [open, expand] = useState(false);
+  useEffect(() => {
+    if (!search) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    request("/activity", null, signal)
+      .then(recent => backupOrigin(item, recent, query => request("/activity/archive?" + query, null, signal),
+        (ref, start) => readPage(ref, start, signal)))
+      .then(match => {
+        if (!signal.aborted) show(match ? { ...match, task: activityRows([match.task])[0] } : {});
+      })
+      .catch(() => { if (!signal.aborted) show({ failed: true }); });
+    return () => controller.abort();
+  }, [search, item.Volume]);
+  const busy = search > 0 && !result;
+  const { task, entry } = result || {};
+  return <SpaceBetween size="s">
+    <SpaceBetween direction="horizontal" size="s" alignItems="center">
+      <Button onClick={() => { show(null); expand(false); find(busy ? 0 : search + 1); }}>
+        {busy ? "Cancel search" : result ? "Recheck backup task" : "Find backup task"}
+      </Button>
+      {busy ? <StatusIndicator type="loading">Checking live and archived logs</StatusIndicator> :
+        "Checks jobs started on any host up to 24 hours before the backup timestamp."}
+    </SpaceBetween>
+    {result && !task && <Alert type="warning">{result.failed ?
+      "Could not confirm one task. Logs may be incomplete, unavailable or ambiguous." :
+      "No exact match in the search window. The job may still be running or its output may have expired."}
+      {" "}<Link href="#activity/archive?type=vzdump">Browse archived backup runs</Link>
+    </Alert>}
+    {task && <>
+      <div><strong>{task.Resource ? "Single guest" : "Batch"} · {task.Host}</strong> · Started {task.Started} · Task at lookup · {result.running ? "Running" : task.State === "In progress" ? "Ended" : task.State}</div>
+      <div>Guest {entry.id} · {entry.result}{entry.duration && " in " + entry.duration} · {entry.warnings} warnings{entry.mode && " · " + entry.mode}
+        {entry.excluded?.length > 0 && " · Excluded " + entry.excluded.join(", ")}</div>
+      {entry.result !== "Finished" && <Alert type="warning">No successful finish confirmed for this guest at lookup. Recheck after the job ends.</Alert>}
+      <Button onClick={() => expand(!open)}>{open ? "Hide task output" : "Show task output"}</Button>
+      {open && <TaskLog key={task.ref} task={task} rows={[task]} backups={points} />}
+    </>}
+  </SpaceBetween>;
+}
+
+export function ArchiveContents({ item, backups, points }) {
+  const matches = backups.filter(b => b.volid === item.Volume);
+  const source = matches.length === 1 && matches[0];
+  const lookup = source && source.vmid === item.ID && source.format === item.Format &&
+    backups.filter(b => b.vmid === source.vmid && b.format === source.format && b.ctime === source.ctime).length === 1 &&
+    source.storage === item.Storage && source.volid === [source.storage, source.format.slice(4), source.vmid, source.ctime].join("/") &&
+    item.Recovery !== "Inventory unavailable" &&
+    <BackupOrigin key={item.Volume} item={item} points={points} />;
   const timing = item.Timing && <Alert type="warning" header={item.Timing}>
     This archive is older than the recorded creation time of the current guest. VMIDs can be reused.
     Verify the source before restoring. PBS verification checks archive integrity.
   </Alert>;
-  const matches = backups.filter(b => b.volid === item.Volume);
-  const files = matches.length === 1 && matches[0].files;
+  const files = source?.files;
   if (!files?.length || item["Recovery checks"] === "Unavailable")
-    return <>{timing}<Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert></>;
+    return <>{timing}{lookup}<Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert></>;
   const review = item["Recovery checks"];
   return <SpaceBetween size="s">
     {timing}
+    {lookup}
     {review !== "—" && <Alert type="warning" header="Recovery checks">
       <ul>{review.split(" • ").map(note => <li key={note}>{note}</li>)}</ul>
     </Alert>}
@@ -692,7 +743,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                   filteringType="auto" placeholder="Choose a backup" empty="No matching backup for this guest type"
                   onChange={({ detail }) => { setPoint(detail.selectedOption.value); show(null); setStorage(null); fail(""); }} />
               </FormField>}
-              {mode === "restore" && point && <ArchiveContents item={point.archive} backups={history.archives} />}
+              {mode === "restore" && point && <ArchiveContents item={point.archive} backups={history.archives} points={inventory.backups} />}
               <FormField label="Destination host">
                 <Select selectedOption={target} disabled={busy}
                   options={inventory.nodes.filter(n => n.State === "online").map(n => ({ label: n.Host, value: n.Host }))}
