@@ -1,6 +1,16 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const identities = identityRows("tokens", { checked: 42, rows: [
+  { owner: "admin@pam", tokenid: "ops", privsep: 0, expire: 42, ownerExpiry: 0, enabled: 0 }
+], assignments: [{ type: "token", ugid: "admin@pam!ops" }, { type: "user", ugid: "admin@pam!ops" },
+  { type: "token", ugid: "admin@pam!ops2" }] });
+assert.equal(identities[0]["Direct assignments"], 1);
+assert.equal(identities[0]["Privilege separation"], "No");
+assert.equal(identities[0]["Owner expiry"], "Never");
+assert.match(identities[0]["Token expiry"], /expired/);
+assert.equal(identityRows("usergroups", { rows: [{ groupid: "ops" }], assignments: null })[0]["Direct assignments"], "Unavailable");
 
 const unit = { name: "daemon", state: "running", "active-state": "active", "unit-state": "enabled" };
 const firstServices = serviceStatus([["a", [unit]], ["b", [unit]]]);

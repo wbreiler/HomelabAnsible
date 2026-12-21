@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -100,6 +100,25 @@ function DeviceIO({ rows }) {
       columnDefinitions={columns.slice(0, 4)} />
     Rates use two consecutive samples, five seconds apart. Device rows appear only when Proxmox reports them.
     Guest totals include device activity. A dash means the measurement is unavailable.
+  </SpaceBetween>;
+}
+
+function Identities({ view, report }) {
+  const [selected, select] = useState("");
+  const rows = identityRows(view, report);
+  const type = { users: "user", tokens: "token", usergroups: "group" }[view];
+  const direct = report.assignments?.filter(a => a.type === type && a.ugid === selected);
+  return <SpaceBetween size="s">
+    <div>Visible to Nash Cloud at {date(report.checked)}. Select an identity to inspect direct assignments.
+      These counts exclude inherited access and do not establish effective privileges.</div>
+    {view === "tokens" && <div>With privilege separation off, the token uses its owner’s privileges. Zero direct assignments does not mean zero access.</div>}
+    {!report.assignments && <Alert type="warning">Assignments unavailable. Refresh to retry.</Alert>}
+    {selected && direct && <>
+      <strong>Direct assignments for {selected}</strong>
+      <Button onClick={() => select("")}>Close assignments</Button>
+      {direct.length ? <Permissions key={selected} rows={direct} cluster /> : "No visible direct assignments."}
+    </>}
+    {rows.length ? <Records rows={rows} pageSize={20} onSet={report.assignments ? select : null} /> : "No visible identities."}
   </SpaceBetween>;
 }
 
@@ -446,6 +465,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} /> :
         io ? <DeviceIO rows={result.rows} /> :
+        ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
           <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",

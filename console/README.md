@@ -108,6 +108,13 @@ reads the current status without starting tests, scrubs or upgrades.
 
 ## Permissions
 
+Open **Datacenter → Users**, **User groups** or **API tokens**. Select a
+name to inspect visible direct assignments and their roles. Account and
+token expiry use the time of the last read. Refresh to check again.
+A token with privilege separation disabled inherits its owner's privileges.
+Direct assignment counts alone cannot establish effective access.
+The dashboard omits token values, contact details and comments.
+
 Open **Datacenter → Permissions** to search visible Proxmox assignments by
 path, identity type, identity or role. Select a role to inspect its privileges.
 Filters match exact values. The text search narrows the filtered table.

@@ -453,6 +453,22 @@ def firewall_members(path, group=False):
 @app.get("/cluster/<view>")
 def cluster_view(view):
     try:
+        if view in ("users", "usergroups", "tokens"):
+            if view == "usergroups":
+                rows = [pick(g, "groupid users") for g in api(cfg, "/access/groups")]
+            else:
+                users = api(cfg, "/access/users?full=1")
+                if view == "users":
+                    rows = [pick(u, "userid enable expire groups realm-type") for u in users]
+                else:
+                    rows = [dict(owner=u["userid"], enabled=u.get("enable"), ownerExpiry=u.get("expire"),
+                                 **pick(t, "tokenid expire privsep"))
+                            for u in users for t in (u.get("tokens") or [])]
+            try:
+                assignments = [pick(a, ACL_FIELDS) for a in api(cfg, "/access/acl")]
+            except (requests.RequestException, TypeError, ValueError, KeyError):
+                assignments = None
+            return jsonify(rows=rows, assignments=assignments, checked=int(time.time()))
         if view == "groups":
             return firewall_members("/cluster/firewall/groups", group=True)
         if view == "ipsets" and "name" in request.args:

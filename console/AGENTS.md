@@ -18,6 +18,10 @@ Run test_console.py on Debian. Keep the single-process limit for session revocat
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,
 guest automation previews and consoles. Preserve the controller exclusion.
+Read users, groups and token metadata only through fixed inventory endpoints.
+Exclude token values, comments, contact details and personal names. Match
+direct assignments by both type and exact ID. Preserve unknown expiry and
+unavailable ACL reads. Do not equate assignment counts with access.
 For ACLs expose only path, identity type, identity, role and propagation.
 Read effective permissions only for the dashboard identity on an inventory
 path. Never accept a caller-supplied principal or ACL path. A propagation

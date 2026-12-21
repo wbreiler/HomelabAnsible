@@ -19,7 +19,8 @@ export const clusterPages = {
   quorum: "Cluster status", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
   aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
-  pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions", roles: "Roles", domains: "Realms",
+  pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions",
+  users: "Users", usergroups: "User groups", tokens: "API tokens", roles: "Roles", domains: "Realms",
   targets: "Notification targets", matchers: "Notification matchers",
 };
 export const sections = {
@@ -647,6 +648,22 @@ export function guestOptions(rows) {
     return { Option: optionNames[key] || key, Key: key, Current: format(value),
       Pending: Number(removal) ? "Remove" : format(pending) };
   }).sort((a, b) => a.Option.localeCompare(b.Option));
+}
+
+export function identityRows(view, { rows, assignments, checked }) {
+  const type = { users: "user", tokens: "token", usergroups: "group" }[view];
+  const expiry = t => t == null ? "Unknown" : Number(t) === 0 ? "Never" :
+    date(t) + (Number(t) <= checked ? " (expired)" : "");
+  const enabled = flag => flag == null ? "Unknown" : Number(flag) ? "Yes" : "No";
+  return rows.map(r => {
+    const name = type === "token" ? r.owner + "!" + r.tokenid : type === "user" ? r.userid : r.groupid;
+    const direct = assignments?.filter(a => a.type === type && a.ugid === name);
+    const fields = type === "token" ? { Owner: r.owner, "Owner enabled": enabled(r.enabled),
+      "Owner expiry": expiry(r.ownerExpiry), "Token expiry": expiry(r.expire), "Privilege separation": enabled(r.privsep) } :
+      type === "user" ? { Enabled: enabled(r.enable), Expires: expiry(r.expire), Groups: r.groups, "Realm type": r["realm-type"] } :
+        { Members: r.users };
+    return { name, ...fields, "Direct assignments": direct?.length ?? "Unavailable" };
+  });
 }
 
 export function serviceStatus(reports, previous = [], time) {

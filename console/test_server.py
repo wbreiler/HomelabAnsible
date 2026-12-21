@@ -154,6 +154,19 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.return_value = [dict(vmid=104, cpu=0, netin=23, tags="private", description="secret", uid="hidden")]
     assert client.get("/cluster/usage", **opts).json == [dict(vmid=104, cpu=0, netin=23)]
     api.assert_called_with(server.cfg, "/cluster/resources?type=vm")
+    users = [dict(userid="user@pam", enable=1, expire=0, email="private", comment="private",
+                  tokens=[dict(tokenid="test", expire=0, privsep=0, value="private")]),
+             dict(userid="other@pam", tokens=None)]
+    api.side_effect = [users, [], users, [dict(type="token", ugid="user@pam!test", comment="private")],
+                       [dict(groupid="ops", users="user@pam", comment="private")], server.requests.RequestException()]
+    accounts = client.get("/cluster/users", **opts).json
+    assert accounts["rows"][0] == dict(userid="user@pam", enable=1, expire=0)
+    tokens = client.get("/cluster/tokens", **opts).json
+    assert tokens["rows"] == [dict(owner="user@pam", enabled=1, ownerExpiry=0, tokenid="test", expire=0, privsep=0)]
+    groups = client.get("/cluster/usergroups", **opts).json
+    assert groups["assignments"] is None and groups["rows"] == [dict(groupid="ops", users="user@pam")]
+    assert "private" not in str((accounts, tokens, groups))
+    api.side_effect = None
     api.return_value = [dict(storage="store", tn_api_key="secret")]
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]
