@@ -153,6 +153,16 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
                 "/inspect/guest/104/ipsets?name=a1&name=b2", "/cluster/groups?name=" + "a" * 19):
         assert client.get(url, **opts).status_code == 400
     api.assert_not_called()
+    now = int(server.time.time())
+    api.side_effect = [[dict(id="daily", enabled=1, schedule="*/15", comment="hidden"),
+                        dict(id="off", enabled=0, schedule="hourly")],
+                       [dict(timestamp=now + 60), dict(timestamp=now + 90000)], ValueError(),
+                       [dict(id="104-0", guest="104", schedule="*/15"), dict(id="105-0", disable=1)]]
+    report = client.get("/cluster/schedules", **opts).json
+    assert report["starts"] == {"*/15": [now + 60]} and api.call_count == 4
+    assert report["warnings"] == ["Guest selection unknown for daily."]
+    assert [j["guests"] for j in report["jobs"]] == [None, [104]] and "hidden" not in str(report)
+    api.reset_mock(side_effect=True)
     for url, path in (("/cluster/ipsets", "/cluster/firewall/ipset"),
                       ("/inspect/guest/104/ipsets", "/nodes/src/qemu/104/firewall/ipset")):
         api.side_effect = [[], [dict(name="allow_1")], [dict(cidr="192.0.2.1", nomatch=1, comment="secret")]]

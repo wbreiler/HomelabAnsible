@@ -1,6 +1,12 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const slots = scheduledStarts({ starts: { daily: [200], hourly: [100, 200] }, jobs: [
+  {kind: "backup", schedule: "daily", guests: [1, 2]}, {kind: "backup", schedule: "daily", guests: null},
+  {kind: "replication", schedule: "hourly", guests: [2]}, {kind: "replication", schedule: "hourly", guests: [3]},
+] });
+assert.deepEqual(slots.map(s => [s.time, s.both, s.shared, s.unknown]), [[100, false, [], false], [200, true, [2], true]]);
 
 const pci = pciRows([["a", [{class: "0x020000", vendor: "0x8086", device: "0x0001", iommugroup: 0},
   {iommugroup: -1}]], ["b", null]]);

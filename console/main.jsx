@@ -419,6 +419,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
     }));
   }));
   return <SpaceBetween size="s">
+    <Link href="#schedules">Compare upcoming backup and replication starts</Link>
     <Link href="#runs">Browse backup runs across all schedules</Link>
     {byGuest && <Link href={"#instances/" + item.ID}>Open instance and recovery history</Link>}
     {selected.some(j => !j.members) && <Alert type="warning">Some job membership information is unavailable.</Alert>}

@@ -266,6 +266,14 @@ record matching guest type, ID and archive time. A missing link can mean
 that inventory needs a refresh or the record is no longer available.
 Neither completion nor a verification result proves a restore.
 
+## Upcoming jobs
+
+Open **Datacenter → Upcoming jobs** to compare enabled backup and replication
+starts over the next 24 hours. Refresh rechecks Proxmox schedules and guest
+selection. Choose a VMID, filter simultaneous starts and select a job or shared VMID for
+details. Calendar predictions exclude retries, delays and running time.
+A partial report may omit starts or guests.
+
 ## Replication
 
 Open **Operations → Replication**. The dashboard reads each host every ten

@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -492,9 +492,57 @@ def datacenter_options():
     return jsonify(rows)
 
 
+def schedule_preview():
+    checked = int(time.time())
+    end = checked + 86400
+    failures = (requests.RequestException, ValueError, TypeError, KeyError, AttributeError)
+    starts, jobs, warnings = {}, [], []
+    for kind in ("backup", "replication"):
+        try:
+            entries = api(cfg, "/cluster/" + kind)
+        except failures:
+            warnings.append(f"Cannot read {kind} schedules.")
+            continue
+        for entry in entries:
+            if not (entry.get("enabled") if kind == "backup" else not entry.get("disable")):
+                continue
+            job = entry["id"]
+            schedule = entry.get("schedule")
+            if not schedule:
+                warnings.append(f"No explicit schedule for {job}.")
+                continue
+            if schedule not in starts:
+                try:
+                    query = urlencode(dict(schedule=schedule, iterations=100))
+                    times = [r["timestamp"] for r in api(cfg, "/cluster/jobs/schedule-analyze?" + query)]
+                    if not times or any(type(t) is not int for t in times):
+                        raise ValueError
+                    if times[-1] < end:
+                        warnings.append(f"Only the first {len(times)} starts available for {schedule}.")
+                    starts[schedule] = [t for t in times if checked <= t < end]
+                except failures:
+                    starts[schedule] = []
+                    warnings.append(f"Cannot expand {schedule}.")
+            guests = None
+            try:
+                if kind == "backup":
+                    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", job):
+                        raise ValueError
+                    tree = api(cfg, "/cluster/backup/" + job + "/included_volumes")
+                    guests = [m["vmid"] for m in backup_members(tree)]
+                else:
+                    guests = [int(entry["guest"])]
+            except failures:
+                warnings.append(f"Guest selection unknown for {job}.")
+            jobs.append(dict(kind=kind, id=job, schedule=schedule, guests=guests))
+    return jsonify(checked=checked, starts=starts, jobs=jobs, warnings=warnings)
+
+
 @app.get("/cluster/<view>")
 def cluster_view(view):
     try:
+        if view == "schedules":
+            return schedule_preview()
         if view == "membership":
             return cluster_membership()
         if view == "options":

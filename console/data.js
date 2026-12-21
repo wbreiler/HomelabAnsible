@@ -16,7 +16,7 @@ export function instanceLink(hash) {
 }
 
 export const clusterPages = {
-  quorum: "Cluster status", options: "Datacenter options", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
+  schedules: "Upcoming jobs", quorum: "Cluster status", options: "Datacenter options", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
   aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
   pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions",
@@ -69,6 +69,23 @@ export const gib = (n) =>
       " GiB";
 export const pct = (n) => (n == null ? "—" : (100 * n).toFixed(1) + "%");
 export const uptime = seconds => seconds == null ? "—" : Math.floor(seconds / 86400) + "d " + Math.floor(seconds % 86400 / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
+export function scheduledStarts(report) {
+  const slots = new Map();
+  for (const job of report.jobs) {
+    for (const time of report.starts[job.schedule]) {
+      if (!slots.has(time)) slots.set(time, { time, backup: [], replication: [] });
+      slots.get(time)[job.kind].push(job);
+    }
+  }
+  return [...slots.values()].sort((a, b) => a.time - b.time).map(slot => {
+    const backup = new Set(slot.backup.flatMap(j => j.guests || []));
+    const shared = [...new Set(slot.replication.flatMap(j => j.guests || []).filter(id => backup.has(id)))];
+    const both = slot.backup.length > 0 && slot.replication.length > 0;
+    const unknown = both && [...slot.backup, ...slot.replication].some(j => j.guests == null);
+    return { ...slot, both, shared, unknown };
+  });
+}
+
 export function pciRows(reports) {
   const classes = { "01": "Storage", "02": "Network", "03": "Display", "04": "Multimedia",
     "05": "Memory", "06": "Bridge", "07": "Communication", "08": "System", "0b": "Processor",

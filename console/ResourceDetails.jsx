@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -224,6 +224,44 @@ function Packages({ rows, versions }) {
       Package: r.Package, Installed: r.OldVersion ?? "—", Candidate: r.Version ?? "—", Architecture: r.Arch,
       ...(versions ? { State: r.CurrentState } : { Origin: r.Origin, Section: r.Section, Priority: r.Priority }),
     }))} />}
+  </SpaceBetween>;
+}
+
+function UpcomingJobs({ report }) {
+  const [together, filter] = useState(false);
+  const [page, turn] = useState(1);
+  const [guest, choose] = useState(null);
+  const guests = [...new Set(report.jobs.flatMap(j => j.guests || []))].sort((a, b) => a - b);
+  const options = [{ label: "All guests", value: "" }, ...guests.map(id => ({ label: "VMID " + id, value: String(id) }))];
+  const slots = scheduledStarts(guest?.value ? { ...report, jobs: report.jobs.filter(j => j.guests?.includes(Number(guest.value))) } : report);
+  const matches = slots.filter(s => !together || s.both);
+  const jobs = list => list.length ? <SpaceBetween size="xxs">{list.map(j =>
+    <Link key={j.id} href={"#" + (j.kind === "backup" ? "jobs" : "replication") + "/" + encodeURIComponent(j.id)}>
+      {j.id} · {j.schedule}
+    </Link>)}</SpaceBetween> : "—";
+  return <SpaceBetween size="s">
+    <div>24 hours from {date(report.checked)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}.
+      Proxmox calendar times exclude retries, delays and job duration. Guest selections can change.</div>
+    {report.warnings.length > 0 && <Alert type="warning" header="Partial schedule">{report.warnings.join(" ")}</Alert>}
+    <Select ariaLabel="Scheduled guest" filteringType="auto" selectedOption={guest || options[0]} options={options}
+      onChange={e => { choose(e.detail.selectedOption); turn(1); }} />
+    {guest?.value && report.jobs.some(j => !j.guests) && <Alert>Guest filtering excludes jobs with unknown selections.</Alert>}
+    <Checkbox checked={together} onChange={e => { filter(e.detail.checked); turn(1); }}>
+      Only times with both backup and replication ({slots.filter(s => s.both).length})
+    </Checkbox>
+    <Table variant="embedded" wrapLines items={matches.slice((page - 1) * 10, page * 10)}
+      empty="No matching starts in the available schedules."
+      pagination={matches.length > 10 && <Pagination currentPageIndex={page} pagesCount={Math.ceil(matches.length / 10)}
+        ariaLabels={{ nextPageLabel: "Next starts", previousPageLabel: "Previous starts", pageLabel: n => "Page " + n }}
+        onChange={e => turn(e.detail.currentPageIndex)} />}
+      columnDefinitions={[
+        { id: "time", header: "Scheduled start", cell: s => date(s.time) },
+        { id: "backup", header: "Backup", cell: s => jobs(s.backup) },
+        { id: "replication", header: "Replication", cell: s => jobs(s.replication) },
+        { id: "shared", header: "VMIDs in both", cell: s => !s.both ? "—" :
+          <SpaceBetween size="xxs">{s.shared.map(id => <Link key={id} href={"#coverage/" + id}>{id}</Link>)}
+            {s.unknown ? "Incomplete" : !s.shared.length && "None"}</SpaceBetween> },
+      ]} />
   </SpaceBetween>;
 }
 
@@ -521,6 +559,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
             Protected: r.protected ? "Yes" : "No", Verification: r.verification, Volume: r.volid,
           }))} />}
         </SpaceBetween> :
+        cluster === "schedules" ? <UpcomingJobs report={result.rows} /> :
         quorum ? <Membership report={result.rows} paused={paused} /> :
         cluster === "options" ? <SpaceBetween size="s">
           <div>Selected cluster settings. A dash means Proxmox did not report a value. Defaults and per-job overrides can still apply.</div>
