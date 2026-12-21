@@ -206,6 +206,18 @@ reads are listed separately. Stopped guests and unmanaged VMs are excluded.
 Bridge and VLAN come from configuration when exactly one adapter on the
 same guest matches the reported MAC. Guest-only interfaces can lack a match.
 
+Use **Networking → Bridge checks** to compare each adapter with the
+network report from every host. Follow an adapter link to its configuration
+or select **Compare bridges across hosts** on an instance for a single guest.
+Filter by guest, VLAN, bridge or port. **Needs review only** keeps missing,
+inactive or ambiguous bridges, unavailable reads, disconnected adapters,
+trunks and VLAN mismatches visible. **Refresh** reads the reports again.
+
+Bridge checks use the configured adapter, which may include pending changes.
+An active bridge and matching tag range do not establish switch connectivity,
+native VLAN assignment, firewall reachability or permission to migrate.
+Use **Migration checks** before moving a guest.
+
 In **Instances → Monitoring and configuration → Network adapters**, compare
 current and pending adapter settings. VM ipconfig entries show cloud-init
 configuration. They can differ from the addresses in use.

@@ -30,6 +30,7 @@ export const sections = {
   },
   Networking: {
     networks: "Networks",
+    bridges: "Bridge checks",
     groups: "Security groups",
     addresses: "IP addresses",
   },
@@ -149,6 +150,8 @@ export function inventory(d) {
     MAC: x.hwaddr,
     Bridge: x.bridge,
     VLAN: x.tag || "Untagged",
+    ...(x.trunks && { Trunks: x.trunks }),
+    ...(x.link_down === "1" && { Link: "Disconnected" }),
     IPv4: x.ip,
     IPv6: x.ip6,
     Gateway: x.gw,
@@ -295,6 +298,7 @@ export function inventory(d) {
       Mode: x.mode,
       Host: x.node || "All",
     })),
+    bridges: nics.filter(a => instances.some(g => g.ID === a.ID)),
     networks: nics.map(
       ({ Bridge, VLAN, Guest, Interface, MAC, Firewall, Host, ID }) => ({
         Bridge,
@@ -552,4 +556,33 @@ export function replicationOverview(inventory, reports) {
       "Inventory state": saved?.State || "Unknown",
     };
   });
+}
+
+export function bridgeCheck(adapter, interfaces) {
+  const warn = text => ({ type: "warning", text });
+  if (!Array.isArray(interfaces) || !interfaces.length || interfaces.some(x => !x?.iface))
+    return warn("Report unavailable");
+  if (!adapter.Bridge) return warn("No configured bridge");
+  const matches = interfaces.filter(x => x.iface === adapter.Bridge);
+  if (!matches.length) return warn("Bridge not listed");
+  if (matches.length !== 1 || matches[0].type !== "bridge") return warn("Verify bridge type");
+  const bridge = matches[0];
+  const ports = bridge.bridge_ports;
+  if (bridge.active !== 1) return warn(bridge.active === 0 ? "Inactive" : "Activity unknown");
+  if (adapter.Link === "Disconnected") return warn("Adapter disconnected");
+  if (adapter.Trunks) return warn("Check trunk VLANs");
+  const tag = adapter.VLAN;
+  if (tag !== "Untagged") {
+    if (bridge.bridge_vlan_aware !== 1) return warn("Verify VLAN awareness");
+    const entries = String(bridge.bridge_vids || "").trim().split(/[ ,]+/);
+    if (!/^\d+$/.test(tag) || entries.some(v => !/^\d+(-\d+)?$/.test(v))) return warn("VLAN range unknown");
+    const ranges = entries.map(v => v.split("-").map(Number));
+    const valid = n => Number.isInteger(n) && n >= 1 && n <= 4094;
+    if (!valid(Number(tag)) || ranges.some(r => r.length > 2 || !r.every(valid) || r[0] > r.at(-1)))
+      return warn("VLAN range unknown");
+    if (!ranges.some(r => r[0] <= Number(tag) && Number(tag) <= r.at(-1)))
+      return warn("VLAN outside " + bridge.bridge_vids);
+  }
+  if (!ports || ports === "none") return warn("No bridge port reported");
+  return { type: "success", text: "Active · " + ports + (tag === "Untagged" ? " · Untagged" : " · VLANs " + bridge.bridge_vids) };
 }

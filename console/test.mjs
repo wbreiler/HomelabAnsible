@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -306,3 +306,20 @@ assert.deepEqual(media.images.slice(0, 2).map(i => i["Configured drives"]), [0, 
 assert.equal(usesImage(media.volumes[0], { ...media.images[0], Host: "Shared" }), true);
 assert.equal(usesImage(media.volumes[0], { ...media.images[1], Volume: iso + ".old" }), false);
 assert.equal(poolContents({ Pool: "local", Host: "b" }, media)[0].ISO, iso);
+
+const bridge = { iface: "vmbr0", type: "bridge", active: 1, bridge_ports: "nic2", bridge_vlan_aware: 1, bridge_vids: "2-40 52,60-90" };
+const adapter = { Bridge: "vmbr0", VLAN: "40" };
+const check = (host, nic = {}) => bridgeCheck({ ...adapter, ...nic }, [{ ...bridge, ...host }]);
+for (const VLAN of ["2", "40", "52", "60", "90"]) assert.equal(check({}, { VLAN }).type, "success");
+for (const VLAN of ["1", "41", "53", "91", "0", "4e1"]) assert.equal(check({}, { VLAN }).type, "warning");
+for (const bridge_vids of [null, "40-1", "2-40-90", "2-4095", "40 bad", "2e1-41"])
+  assert.equal(check({ bridge_vids }).type, "warning");
+assert.equal(check({ bridge_vlan_aware: 0 }, { VLAN: "Untagged" }).type, "success");
+for (const host of [{ iface: "vmbr1" }, { active: 0 }, { bridge_vlan_aware: 0 }, { type: "eth" }, { bridge_ports: "none" }])
+  assert.equal(check(host).type, "warning");
+for (const bad of [null, [], [null], [bridge, bridge]]) assert.equal(bridgeCheck(adapter, bad).type, "warning");
+for (const nic of [{ Trunks: "20;30" }, { Link: "Disconnected" }, { Bridge: undefined }])
+  assert.equal(check({}, nic).type, "warning");
+const mapped = inventory({ ...source, networks: [{ vmid: 1, node: "a", interface: "net0", bridge: "vmbr0", tag: "40", link_down: "1", trunks: "20;30" }] });
+assert.equal(mapped.bridges[0].Link, "Disconnected");
+assert.equal(mapped.bridges[0].Trunks, "20;30");

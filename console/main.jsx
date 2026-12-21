@@ -6,6 +6,7 @@ import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
+import BridgeChecks from "./BridgeChecks";
 import MigrationChecks from "./MigrationChecks";
 import ActivityArchive from "./ActivityArchive";
 import TaskLog from "./TaskLog";
@@ -53,6 +54,7 @@ const notes = {
   coverage: "Enabled schedules and selected disks from Proxmox. PBS dates show when matching backups were created. Reused guest IDs can include older backups of the same type.",
   runs: "Recent backup tasks from both hosts. Open a run for guest results and live output. Run membership can differ from the current schedule.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
+  bridges: "Compare guest VLANs and ports across hosts. Refresh to read both hosts again.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
   addresses:
@@ -668,6 +670,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               </SpaceBetween>}
               {id === "instances" && all.ha.some(r => r.Resource === haResource(item)) &&
                 <Link href={"#ha/" + encodeURIComponent(haResource(item))}>Live HA status and rules</Link>}
+              {["networks", "addresses", "instances"].includes(id) && <Link href={"#bridges/" + item.ID}>Compare bridges across hosts</Link>}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {["images", "volumes"].includes(id) && <StorageLinks id={id} item={item} all={all} errors={errors} />}
@@ -964,6 +967,8 @@ function App() {
                 <HighAvailability inventory={rows}>
                   {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}
                 </HighAvailability>
+              ) : id === "bridges" ? (
+                <BridgeChecks key={(detail || "") + "/" + d.timestamp} adapters={rows.bridges} hosts={rows.nodes} guest={detail} />
               ) : id === "migrations" ? (
                 <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail} />
               ) : archive ? (
