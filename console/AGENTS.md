@@ -26,7 +26,9 @@ against simulated VM and LXC peers. Assert zero guest input during panning
 and preserve scroll position when returning to interactive mode.
 Keep on-screen modifiers local until a supported key is selected. Release
 them in reverse order even on errors. Clear selections on hide, View only
-and disconnect. Do not buffer text or copy from the clipboard.
+and disconnect. Keep on-screen key labels, US keysyms and physical key
+codes aligned. Block Ctrl+Alt+Backspace at both selection and dispatch.
+Do not buffer text or copy from the clipboard.
 Run test_console.py on Debian. Keep the single-process limit for session revocation.
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,

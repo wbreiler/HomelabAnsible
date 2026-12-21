@@ -670,7 +670,10 @@ quality 6, compression 2 and no dot. Settings survive reconnects in the
 same viewer. They do not change guest resolution or persist across reloads.
 Choose **Show keyboard** to send combinations the browser might intercept.
 Select Ctrl, Alt, Shift or Super before an on-screen key. Modifiers apply
-once. The physical keyboard is independent. Hiding the keyboard, turning
+once. Shift changes the labels to uppercase letters and US symbols. Use
+Backspace to correct input. The on-screen keyboard disables Ctrl+Alt+Backspace
+because it can terminate a graphical session. It never reads the clipboard.
+The physical keyboard is independent. Hiding the keyboard, turning
 on View only or disconnecting clears the selection. The guest keyboard
 layout can affect which character appears.
 Use **Send key** for Escape, Tab, F1–F12 or Ctrl+Alt+F1–F12. The latter can

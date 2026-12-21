@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, ButtonDropdown, Checkbox, FormField, Header, Slider, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
-import { keyboardRows, keyMenu, modifierNames, sendConsoleKey } from "./consoleKeys";
+import { keyboardRows, keyDisabled, keyLabel, keyMenu, modifierNames, sendConsoleKey } from "./consoleKeys";
 import { consoleLink, guestKinds } from "./data";
 
 export function AccessWarning({ item, acknowledged, acknowledge, busy }) {
@@ -33,14 +33,15 @@ function ConsoleKeyboard({ active }) {
     sendConsoleKey(active.current?.rfb, id, selected);
   }
   return <SpaceBetween size="xs">
-    <div>Choose modifiers for the next on-screen key. Super is the Windows key. Letters and digits use a US layout.</div>
+    <div>Choose modifiers for the next on-screen key. Super is the Windows key. Keys use a US layout. Shift shows uppercase letters and symbols.</div>
     <SpaceBetween direction="horizontal" size="s" alignItems="center">
       {modifierNames.map(name => <Checkbox key={name} checked={selected.includes(name)}
         onChange={e => select(e.detail.checked ? [...selected, name] : selected.filter(k => k !== name))}>{name}</Checkbox>)}
       <Button disabled={!selected.length} onClick={() => select([])}>Clear modifiers</Button>
     </SpaceBetween>
     {keyboardRows.map(row => <div key={row[0]} className="console-key-row">
-      {row.map(id => <Button key={id} onClick={() => send(id)}>{id}</Button>)}
+      {row.map(id => <Button key={id} disabled={keyDisabled(id, selected)}
+        onClick={() => send(id)}>{keyLabel(id, selected)}</Button>)}
     </div>)}
   </SpaceBetween>;
 }

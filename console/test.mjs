@@ -1,4 +1,4 @@
-import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
+import { keyboardRows, keyLabel, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
 import { snapshotOverview, storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
@@ -838,6 +838,26 @@ for (const id of keyboardRows.flat()) {
   assert.equal(events.length, 1, id);
   assert.ok(Number.isInteger(events[0][0]));
 }
+
+const printable = new Set();
+for (const id of keyboardRows.flat()) {
+  for (const modifiers of [[], ["Shift"]]) {
+    const label = keyLabel(id, modifiers);
+    if (label.length !== 1) continue;
+    printable.add(label);
+    events.length = 0;
+    sendConsoleKey(keyboard, id, modifiers);
+    assert.equal(events[modifiers.length][0], label.charCodeAt(0));
+  }
+}
+assert.equal([...printable].sort().join(""), Array.from({ length: 94 }, (_, i) => String.fromCharCode(i + 33)).join(""));
+events.length = 0;
+sendConsoleKey(keyboard, "Backspace", ["Alt", "Ctrl"]);
+sendConsoleKey(keyboard, "Backspace");
+sendConsoleKey(keyboard, "\\", ["Shift"]);
+sendConsoleKey(keyboard, "/");
+assert.deepEqual(events, [[0xff08, "Backspace"], [0xffe1, "ShiftLeft", true], [124, "Backslash"],
+  [0xffe1, "ShiftLeft", false], [47, "Slash"]]);
 
 import { taskDownload } from "./taskDownload.js";
 const logPage = start => ({ more: start === 0, lines: [1, 2].map(i => ({
