@@ -768,7 +768,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?
           <RuleTable key={url} scopes={[{ label: item.Group || item.Name || item.Host || "Datacenter",
             guest: guest ? item.ID : undefined, rules: result.rows }]} /> :
-        view.value === "startup" ? <StartupOrder data={result.rows} /> :
+        view.value === "startup" ? <StartupOrder host={item.Host} data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} guest={item} managed={managed} backups={backups} inventory={snapshots} /> :
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance choices={choices} plot={plot} metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}

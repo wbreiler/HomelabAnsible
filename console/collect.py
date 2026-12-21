@@ -427,6 +427,8 @@ def startup_overview(cfg, node):
             raise ValueError("Invalid guest")
         targets = [services[key] for key in (f"ct:{vmid}", f"vm:{vmid}") if key in services]
         row = pick(guest, "vmid name type status")
+        row["managed"] = managed(cfg, guest)
+        row["access"] = vmid in cfg.get("ACCESS_SERVICES", [])
         row["ha"] = next((v for v in targets if v != "ignored"), None) if not ignored else None
         row["ignored"] = bool(targets and not row["ha"])
         try:

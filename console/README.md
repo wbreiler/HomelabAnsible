@@ -453,6 +453,15 @@ Shutdown reverses the order and includes manual-start guests if running.
 The default shutdown timeout is 180 seconds. HA handles registered guests
 separately unless the service or cluster is in ignore mode.
 
+Select managed guests in sequence and choose **Check selected**. Boot checks
+cover stopped guests set to start automatically. Shutdown checks cover
+running guests. Filtering keeps selected guests, including hidden rows.
+Changing mode or refreshing clears the selection. The checks read current
+permissions, locks, HA and pending settings. Each result includes a CLI
+check when the identity is safe to copy. Passed results link to individual
+guest reviews. Each action still needs its own confirmation. The checks
+do not reserve capacity or run a host operation.
+
 This read-only view models the default host operations. It does not predict
 completion times or account for failed tasks. Refresh after a migration.
 

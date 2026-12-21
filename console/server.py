@@ -1184,6 +1184,23 @@ def inspect_resource(kind, resource, view):
             return jsonify([guest_runtime(row, api(cfg, base + "/status/current"))])
         if guest and view == "io":
             return guest_io(row, base)
+        if guest and view == "power-check":
+            if set(request.args) != {"action"} or len(request.args.getlist("action")) != 1:
+                abort(400)
+            action = request.args["action"]
+            if action not in ("start", "shutdown"):
+                abort(400)
+            if not managed(cfg, row) or row.get("template"):
+                abort(404)
+            spec = dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"],
+                        state="stopped" if action == "start" else "running", action=action)
+            try:
+                notes = review(cfg, spec)[3]
+            except ValueError as exc:
+                if type(exc) is not ValueError:
+                    raise
+                return jsonify(spec=spec, result="Blocked", notes=[str(exc)])
+            return jsonify(spec=spec, result="Passed", notes=notes)
         if guest and view == "migration":
             target = request.args.get("target")
             if target == row["node"] or not any(n["node"] == target for n in inventory["nodes"]):

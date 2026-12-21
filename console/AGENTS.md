@@ -205,6 +205,10 @@ For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse
 shutdown and ignored services. Never call startall or stopall.
+For host sequence checks use GET only and collect.review for each managed
+guest. Never issue approval tokens or submit operations. Match the returned
+identity, state and action before offering individual review links. Clear
+old results on retry and count hidden selections.
 Read cached packages with GET only. Keep source paths, URIs, options,
 free-text messages, subscription keys and server IDs out of responses.
 Match repository notices by file and index. Keep absent channel flags

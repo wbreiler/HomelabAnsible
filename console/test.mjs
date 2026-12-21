@@ -882,3 +882,17 @@ for (const action of ["start", "shutdown", "reboot"]) {
   assert.equal(guestCommand({ ...cliRoute.guest, State }, action),
     `console/nash guest-check 101 lxc one guest-1 ${State} ${action}`);
 }
+
+import { sequenceCheck } from "./data.js";
+const seqRow = { name: "demo", vmid: 110, type: "lxc", status: "running", position: 1, managed: true };
+const seqReport = { spec: { name: "demo", id: 110, kind: "lxc", state: "running", host: "src", action: "shutdown" },
+  result: "Passed", notes: ["Downtime"] };
+assert.equal(sequenceCheck(seqRow, "src", true, seqReport).href, "#instances/110/review/shutdown/lxc/src/demo");
+assert.equal(sequenceCheck(seqRow, "src", false), null);
+for (const change of [{ position: null }, { managed: false }, { status: "stopped" }])
+  assert.equal(sequenceCheck({ ...seqRow, ...change }, "src", true), null);
+for (const change of [{ id: 111 }, { host: "dst" }, { kind: "qemu" }, { name: "other" }, { state: "stopped" }, { action: "stop" }])
+  assert.equal(sequenceCheck(seqRow, "src", true, { ...seqReport, spec: { ...seqReport.spec, ...change } }).result, "Unavailable");
+assert.equal(sequenceCheck(seqRow, "src", true, { ...seqReport, result: "Blocked" }).href, null);
+assert.equal(sequenceCheck({ ...seqRow, status: "stopped" }, "src", false).command,
+  "console/nash guest-check 110 lxc src demo stopped start");

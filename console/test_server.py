@@ -21,6 +21,7 @@ assert client.get("/inspect/guest/104/retention?job=night", **opts).status_code 
 assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
 assert client.get("/inspect/guest/104/snapshot-impact", **opts).status_code == 401
 assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code == 401
+assert client.get("/inspect/guest/104/power-check?action=start", **opts).status_code == 401
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
@@ -512,6 +513,24 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
 with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
         "guests": [dict(type="lxc", name="example", node="src", vmid=104, status="running")]}), patch.dict(
         server.cfg, MANAGED_GUESTS={"104": ["lxc", "example"]}, PROTECTED=[]), patch("collect.review") as review:
+    check = "/inspect/guest/104/power-check?action="
+    with patch.object(server, "review") as power, patch.object(server, "api") as write:
+        for bad in ("stop", "reset", "shutdown&action=shutdown", "start&force=1"):
+            assert client.get(check + bad, **opts).status_code == 400
+        with patch.dict(server.cfg, PROTECTED=[104]):
+            assert client.get(check + "shutdown", **opts).status_code == 404
+        power.assert_not_called()
+        power.return_value = ("private", {}, "digest", ["Downtime"])
+        for action, state in (("start", "stopped"), ("shutdown", "running")):
+            spec = dict(id=104, name="example", host="src", kind="lxc", state=state, action=action)
+            assert client.get(check + action, **opts).json == dict(spec=spec, result="Passed", notes=["Downtime"])
+            power.assert_called_with(server.cfg, spec)
+        power.side_effect = ValueError("Locked")
+        assert client.get(check + "shutdown", **opts).json["result"] == "Blocked"
+        power.side_effect = server.requests.RequestException("private")
+        assert client.get(check + "shutdown", **opts).status_code == 502
+        write.assert_not_called()
+        assert not server.reviews and not server.tasks
     url = "/inspect/guest/104/migration?target="
     for invalid in ("src", "other", "dst%26force", ""):
         assert client.get(url + invalid, **opts).status_code == 400

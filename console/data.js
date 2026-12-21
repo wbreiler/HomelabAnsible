@@ -1343,3 +1343,21 @@ export function notificationRows({ targets, matchers }, event, byTarget) {
   }
   return rows;
 }
+
+export function sequenceCheck(row, host, shutdown, report) {
+  const action = shutdown ? "shutdown" : "start";
+  const guest = { ID: row.vmid, Type: row.type === "lxc" ? "LXC" : row.type === "qemu" ? "VM" : "",
+    Host: host, Name: row.name, State: row.status };
+  if (!row.position || !row.managed || !guest.Type || !guest.Name ||
+      guest.State !== (shutdown ? "running" : "stopped")) return null;
+  const command = guestCommand(guest, action);
+  if (!report) return { command };
+  const spec = report.spec;
+  if (!spec || spec.id !== guest.ID || spec.kind !== row.type || spec.host !== host || spec.name !== guest.Name ||
+      spec.state !== guest.State || spec.action !== action || !["Passed", "Blocked"].includes(report.result) ||
+      !Array.isArray(report.notes) || !report.notes.every(n => typeof n === "string")) {
+    return { result: "Unavailable", notes: ["Refresh to check identity and placement."] };
+  }
+  return { command, result: report.result, notes: report.notes,
+    href: report.result === "Passed" ? reviewLink(guest, action) : null };
+}
