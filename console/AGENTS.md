@@ -12,6 +12,7 @@ Share action eligibility between the instance menu and guest panel. Bind
 review shortcuts to a unique ID, type, name and host. Only preselect the
 action. Never submit from navigation, skip access acknowledgment or carry
 a review handle in the URL. Preserve instance filters when returning to the list.
+Use the Nash Cloud brand links for home navigation.
 Keep resource and task details on bookmarkable pages with navigation and
 Live tasks available. Keep role comparisons and replication backup output
 inline. Check browser Back, focus return, filters and archive links.

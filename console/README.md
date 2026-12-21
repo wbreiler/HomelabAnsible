@@ -6,6 +6,8 @@ Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://clo
 
 ## Resource navigation
 
+Select **Nash Cloud** in the top bar or sidebar to return to the dashboard.
+
 Select a resource or task to open its own page. The sidebar, search and
 **Live tasks** stay available. Bookmark the URL to reopen the page while
 the resource or task is available. Use the return link or browser Back to

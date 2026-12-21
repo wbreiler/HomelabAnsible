@@ -98,15 +98,11 @@ const notes = {
   nodes: "Compute hosts and current utilization.",
 };
 const navItem = (id) => ({ type: "link", text: labels[id], href: "#" + id });
-const navigation = [
-  navItem("home"),
-  { type: "divider" },
-  ...Object.entries(sections).map(([text, items]) => ({
-    type: "section",
-    text,
-    items: Object.keys(items).map(navItem),
-  })),
-];
+const navigation = Object.entries(sections).map(([text, items]) => ({
+  type: "section",
+  text,
+  items: Object.keys(items).map(navItem),
+}));
 const go = (id) => (location.hash = id);
 function State({ value }) {
   const type =
