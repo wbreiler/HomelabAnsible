@@ -113,3 +113,6 @@ assert.equal(addresses[0].IPv6, "2001:db8::2");
 assert.equal(addresses[0].VLAN, "12");
 assert.equal(reportedAddresses(rows.instances[0], observed, [nic, nic])[0].VLAN, undefined);
 assert.equal(reportedAddresses(rows.instances[0], [{ inet: "192.0.2.1" }], [nic])[0].IPv4, "192.0.2.1");
+
+assert.deepEqual(inventory({ ...source, networks: [{}, { firewall: "0" }, { firewall: "1" }] })
+  .networks.map(n => n.Firewall), ["Not set", "Disabled", "Enabled"]);

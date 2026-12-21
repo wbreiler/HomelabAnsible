@@ -49,7 +49,7 @@ const notes = {
   addresses:
     "Configured values include cloud-init settings. Live addresses come from running guests. Bridge and VLAN match configuration by unique MAC within each guest.",
   groups:
-    "Cluster firewall security groups. Individual guest rules are outside this view.",
+    "Select a security group to inspect its rules. Guest rules are available under Instances.",
   ha: "Target states from the Proxmox HA configuration.",
   replication:
     "Configured replication jobs. Enabled jobs can still have sync errors.",
@@ -497,6 +497,7 @@ function Listing({ id, errors, rows: configured, detail, all, refresh, protected
                 />
               )}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
+              {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}

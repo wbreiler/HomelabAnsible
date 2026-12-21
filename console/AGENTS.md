@@ -29,6 +29,8 @@ Expose only PBS verification state and protection flags for recovery status.
 Keep task identifiers, comments and owner details out of backup responses.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
 and available capacity before submitting. Never create a snapshot for testing.
+Resolve named IP sets and firewall groups against their own live scope.
+Keep comments and digests out of responses. Separate explicit flags from defaults.
 Keep reported addresses separate from configured values. Resolve bridge and
 VLAN only for a unique MAC within the guest. Preserve partial failure reporting.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.

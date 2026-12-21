@@ -109,7 +109,7 @@ export function inventory(d) {
     IPv6: x.ip6,
     Gateway: x.gw,
     "IPv6 gateway": x.gw6,
-    Firewall: x.firewall === "1" ? "Enabled" : "Off",
+    Firewall: x.firewall == null ? "Not set" : x.firewall === "1" ? "Enabled" : x.firewall === "0" ? "Disabled" : "Unknown",
     Host: x.node,
   }));
   const file = (p) => ({

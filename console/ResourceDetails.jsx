@@ -14,7 +14,7 @@ const hostViews = {
   services: "Services", updates: "Available updates", certificates: "Certificates",
 };
 const guestViews = {
-  network: "Network adapters", disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
+  firewall: "Firewall overview", network: "Network adapters", disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
   aliases: "Firewall aliases", ipsets: "Firewall IP sets",
 };
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -80,7 +80,7 @@ function TaskHistory({ result, page, turn }) {
   </SpaceBetween>;
 }
 
-function Records({ rows }) {
+function Records({ rows, onSet }) {
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
   if (!keys.length) return "No entries or explicit overrides.";
@@ -92,7 +92,8 @@ function Records({ rows }) {
   return <Table variant="embedded" wrapLines items={matches} empty="No matches"
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
       onChange={e => filter(e.detail.filteringText)} />} columnDefinitions={keys.map(key => ({
-    id: key, header: key, cell: row => display(key, row[key]),
+    id: key, header: key, cell: row => onSet && key === "name" ?
+      <Button variant="inline-link" onClick={() => onSet(row.name)}>{row.name}</Button> : display(key, row[key]),
   }))} />;
 }
 
@@ -116,8 +117,12 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
   const [result, update] = useState(null);
   const tasks = view.value === "tasks";
   const history = view.value === "history";
-  const url = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
+  const [setName, chooseSet] = useState("");
+  const sets = (cluster || view.value) === "ipsets";
+  const endpoint = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
+  const name = cluster === "groups" ? item.Group : sets && setName;
+  const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -145,7 +150,8 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
-          onChange={e => { turn(0); select(e.detail.selectedOption); }} />}
+          onChange={e => { turn(0); chooseSet(""); select(e.detail.selectedOption); }} />}
+        {sets && setName && <Button onClick={() => chooseSet("")}>All IP sets</Button>}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Sample statistic" options={aggregates} selectedOption={aggregate}
@@ -154,12 +160,16 @@ export default function ResourceDetails({ item = {}, cluster, managed }) {
           onChange={e => plot(e.detail.selectedOption)} />}
         <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
       </SpaceBetween>
+      {sets && setName && <strong>Members of {setName}</strong>}
+      {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
-        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
+        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
       {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
+      {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
+      {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
       {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}
       {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
       {guest && view.value === "network" && "Guest configuration and pending changes. VM ipconfig entries are cloud-init settings. Use Live addresses for guest-reported values."}

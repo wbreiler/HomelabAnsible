@@ -38,6 +38,28 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/guest/104/history?period=all", **opts).status_code == 400
     api.assert_not_called()
     assert client.get("/cluster/unknown", **opts).status_code == 404
+    for url in ("/cluster/ipsets?name=../", "/cluster/groups?name=bad%2Fpath",
+                "/inspect/guest/104/ipsets?name=a1&name=b2", "/cluster/groups?name=" + "a" * 19):
+        assert client.get(url, **opts).status_code == 400
+    api.assert_not_called()
+    for url, path in (("/cluster/ipsets", "/cluster/firewall/ipset"),
+                      ("/inspect/guest/104/ipsets", "/nodes/src/qemu/104/firewall/ipset")):
+        api.side_effect = [[], [dict(name="allow_1")], [dict(cidr="192.0.2.1", nomatch=1, comment="secret")]]
+        assert client.get(url + "?name=absent", **opts).status_code == 404
+        api.assert_called_with(server.cfg, path)
+        assert client.get(url + "?name=allow_1", **opts).json == [dict(cidr="192.0.2.1", nomatch=1)]
+        api.assert_called_with(server.cfg, path + "/allow_1")
+    api.side_effect = [[dict(group="web")], [dict(pos=0, type="in", action="ACCEPT", ipversion=4, digest="secret")]]
+    assert client.get("/cluster/groups?name=web", **opts).json == [dict(pos=0, type="in", action="ACCEPT", ipversion=4)]
+    api.assert_called_with(server.cfg, "/cluster/firewall/groups/web")
+    api.side_effect = [[dict(key="net0", value="bridge=br0,firewall=0", pending="firewall=1"),
+                        dict(key="ipconfig0", value="ip=dhcp"), dict(key="cipassword", value="secret")],
+                       dict(enable=1, policy_in="DROP", secret="hidden"), {}]
+    overview = client.get("/inspect/guest/104/firewall", **opts).json
+    assert [row["Firewall"] for row in overview] == ["Enabled", "Not set", "Disabled", "Enabled"]
+    assert overview[0]["Inbound"] == "DROP" and overview[3]["State"] == "Pending"
+    assert "secret" not in str(overview)
+    api.side_effect = None
     api.return_value = [dict(storage="store", tn_api_key="secret")]
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]

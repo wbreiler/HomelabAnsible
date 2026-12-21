@@ -60,6 +60,13 @@ and pending attachments. Host paths and disk identifiers are hidden.
 It does not calculate effective user access. The guest firewall log shows
 up to 200 current-host entries. Empty logs can mean logging is off.
 
+In **Instances → Monitoring and configuration → Firewall overview**, compare
+datacenter policy, guest settings and current or pending adapter flags.
+**Not set** means the setting was absent. This view does not establish which
+packets reach the guest. **Firewall rules** lists the configured rules.
+Open a guest or datacenter IP set for its members and exclusions. Select
+a **Security groups** entry to see that group's rules.
+
 Open **IP addresses → Read live addresses** to search all reported guest
 interfaces, including IPv6 and addresses assigned inside the guest. Select
 a guest name to open the instance. **Refresh** repeats the lookup. Failed

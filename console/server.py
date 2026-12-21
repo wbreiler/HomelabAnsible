@@ -334,11 +334,12 @@ def recovery_check():
         return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid response."), 409
 
 
+RULE_FIELDS = "pos enable type action iface macro proto ipversion source sport dest dport log icmp-type"
 CLUSTER_VIEWS = {
     "quorum": ("cluster/status", "name type nodeid online quorate nodes version ip"),
     "hastatus": ("cluster/ha/status/current", "id type node state status request_state crm_state max_restart max_relocate"),
     "affinity": ("cluster/ha/rules", "rule type resources nodes strict affinity order disable"),
-    "firewall": ("cluster/firewall/rules", "pos enable type action iface macro proto source sport dest dport log"),
+    "firewall": ("cluster/firewall/rules", RULE_FIELDS),
     "defaults": ("cluster/firewall/options", "enable policy_in policy_out policy_forward ebtables log_ratelimit"),
     "aliases": ("cluster/firewall/aliases", "name cidr"),
     "ipsets": ("cluster/firewall/ipset", "name"),
@@ -355,12 +356,29 @@ CLUSTER_VIEWS = {
 }
 
 
+def firewall_members(path, group=False):
+    name = request.args.get("name", "")
+    if len(request.args.getlist("name")) != 1 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{1,63}", name):
+        abort(400)
+    if group and len(name) > 18:
+        abort(400)
+    field = "group" if group else "name"
+    if not any(row[field] == name for row in api(cfg, path)):
+        abort(404)
+    fields = RULE_FIELDS if group else "cidr nomatch"
+    return jsonify([pick(row, fields) for row in api(cfg, path + "/" + name)])
+
+
 @app.get("/cluster/<view>")
 def cluster_view(view):
-    if view not in CLUSTER_VIEWS:
-        abort(404)
-    path, fields = CLUSTER_VIEWS[view]
     try:
+        if view == "groups":
+            return firewall_members("/cluster/firewall/groups", group=True)
+        if view == "ipsets" and "name" in request.args:
+            return firewall_members("/cluster/firewall/ipset")
+        if view not in CLUSTER_VIEWS:
+            abort(404)
+        path, fields = CLUSTER_VIEWS[view]
         data = api(cfg, "/" + path)
         return jsonify([pick(row, fields) for row in (data if isinstance(data, list) else [data])])
     except (requests.RequestException, TypeError, ValueError, KeyError):
@@ -394,6 +412,24 @@ def interface_rows(data):
             rows.append({**base, **pick(nic, "inet inet6")})
         else:
             rows.extend({**base, **pick(ip, "ip-address ip-address-type prefix")} for ip in nic["ip-addresses"])
+    return rows
+
+
+def firewall_flag(value):
+    return {"1": "Enabled", "0": "Disabled"}.get(str(value), "Not set" if value is None else "Unknown")
+
+
+def network_rows(entries):
+    rows = []
+    for entry in entries:
+        key = entry["key"]
+        if not re.fullmatch(r"(?:net|ipconfig)\d+", key):
+            continue
+        for field, label in (("value", "Current"), ("pending", "Pending")):
+            if entry.get(field):
+                rows.append(dict(Setting=key, State=label, **network_fields(entry[field])))
+        if entry.get("delete"):
+            rows.append(dict(Setting=key, State="Pending removal"))
     return rows
 
 
@@ -458,7 +494,7 @@ def inspect_resource(kind, resource, view):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", row["node"]):
         abort(400)
     fields = {
-        "rules": ("firewall/rules", "pos enable type action iface macro proto source sport dest dport log"),
+        "rules": ("firewall/rules", RULE_FIELDS),
         "policy": ("firewall/options", "enable policy_in policy_out dhcp ipfilter macfilter ndp radv log_level_in log_level_out"),
         "replication": ("replication", "id source target schedule rate last_sync next_sync duration fail_count"),
     }
@@ -498,17 +534,22 @@ def inspect_resource(kind, resource, view):
             path = parent + "/" + resource
             return jsonify([pick(acl, "path type ugid roleid propagate") for acl in api(cfg, "/access/acl")
                             if acl["path"] == path or (acl["path"] in ("/", parent) and acl.get("propagate") == 1)])
-        if guest and view == "network":
+        if guest and view == "ipsets" and "name" in request.args:
+            return firewall_members(base + "/firewall/ipset")
+        if guest and view in ("network", "firewall"):
+            adapters = network_rows(api(cfg, base + "/pending"))
+            if view == "network":
+                return jsonify(adapters)
             rows = []
-            for entry in api(cfg, base + "/pending"):
-                key = entry["key"]
-                if not re.fullmatch(r"(?:net|ipconfig)\d+", key):
-                    continue
-                for field, label in (("value", "Current"), ("pending", "Pending")):
-                    if entry.get(field):
-                        rows.append(dict(Setting=key, State=label, **network_fields(entry[field])))
-                if entry.get("delete"):
-                    rows.append(dict(Setting=key, State="Pending removal"))
+            for label, root in (("Datacenter", "/cluster"), ("Guest", base)):
+                options = api(cfg, root + "/firewall/options")
+                rows.append(dict(Scope=label, Firewall=firewall_flag(options.get("enable")),
+                                 Inbound=options.get("policy_in"), Outbound=options.get("policy_out")))
+            for adapter in adapters:
+                if adapter["Setting"].startswith("net"):
+                    rows.append(dict(Scope=adapter["Setting"], State=adapter["State"],
+                                     Firewall=firewall_flag(adapter.get("firewall")),
+                                     Bridge=adapter.get("bridge"), VLAN=adapter.get("tag")))
             return jsonify(rows)
         if guest and view == "disks":
             return jsonify(disk_rows(api(cfg, base + "/pending")))
