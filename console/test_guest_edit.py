@@ -192,6 +192,36 @@ class GuestEdit(unittest.TestCase):
                 reverted = config_change(root, spec | dict(value=old), live_order=old[::-1])[2]
                 self.assertEqual(json.loads(reverted)["iso_installations"]["example"]["runtime_boot_order"], old)
 
+    def test_runtime_modules(self):
+        for module, name in (("pilot", "terraform-pilot"), ("mc_router", "mc-router")):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = root / (module.replace("_", "-") + ".auto.tfvars.json")
+                config = {"vm_id": 115, "started": True, "routes": {"demo": "192.0.2.3"}}
+                path.write_text(json.dumps({module: config}))
+                with self.assertRaises(Blocked):
+                    config_change(root, self.spec)
+                for field, value, key in (("onboot", 0, "runtime_on_boot"), ("disk", 5, "runtime_disk_gb"),
+                                          ("memory", 1024, "runtime_memory_mb")):
+                    spec = self.spec | dict(name=name, field=field, value=value)
+                    _, address, candidate = config_change(root, spec)
+                    self.assertEqual(address, "proxmox_virtual_environment_container." + module + "[0]")
+                    updated = json.loads(candidate)[module]
+                    self.assertEqual(updated, config | {key: value})
+                    if field == "onboot":
+                        self.assertIs(updated[key], False)
+                self.assertEqual(json.loads(path.read_text()), {module: config})
+
+    def test_installed_runtime_edits_preserve_install_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "iso-install.auto.tfvars.json"
+            vm = dict(vm_id=115, boot_method="pxe", on_boot=True, disk_gb=32)
+            path.write_text(json.dumps({"iso_installations": {"example": vm}}))
+            for field, value, key in (("onboot", 0, "runtime_on_boot"), ("disk", 33, "runtime_disk_gb")):
+                spec = self.spec | dict(kind="qemu", field=field, value=value)
+                _, _, candidate = config_change(Path(tmp), spec)
+                self.assertEqual(json.loads(candidate)["iso_installations"]["example"], vm | {key: value})
+
     def test_validation(self):
         validate_edit(self.spec)
         for patch in [dict(value=False), dict(value=-1), dict(id=True), dict(path="/etc"),

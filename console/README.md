@@ -298,6 +298,12 @@ or `qemu` for a VM. The controller requires one editable boolean declaration
 and checks HA membership again before applying the reviewed plan. A disabled
 guest can stay offline after a host reboot. Current power state stays unchanged.
 
+The pilot and Minecraft router modules support memory, root disk growth
+and start at boot. Installed PXE and ISO VMs support start at boot and
+single-disk growth independently of their installer settings. Changes use
+private Terraform variable files. The controller matches both name and ID.
+A guest managed in a different Terraform state cannot use these HCP edits.
+
 Open **Instances**, choose a guest and select **Edit hardware**, **Grow disk**
 or **HA policy**. Submit one field at a time. The Terraform page shows the
 job, the resource address and the proposed values. A completed preview alone

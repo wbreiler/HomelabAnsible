@@ -66,6 +66,10 @@ For installed PXE and ISO guests, match both name and VMID. Use the module’s
 disk-first default when runtime_boot_order is absent. Never change the boot
 method, installation identity, retired entries or installer triggers.
 Test previews and mocked applies only. Discard live preview jobs.
+For pilot and Minecraft router edits, require the fixed module hostname and
+the private VMID. Use only the corresponding runtime variable for memory,
+disk growth or startup. Keep installed VM growth and startup outside installer
+inputs. Require a single in-place change and preserve the disk backup checks.
 Allow onboot edits only for managed non-HA guests with one literal Terraform
 boot flag. Reject even ignored HA registrations and changes to running state.
 Keep web recovery checks read-only. Only the Mac controller may execute

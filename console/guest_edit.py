@@ -15,6 +15,7 @@ from collect import api, boot_devices, live_guest
 
 BOOT = {"lxc": "start_on_boot", "qemu": "on_boot"}
 FIELDS = {"cores": ("cpu", "cores"), "memory": ("memory", "dedicated"), "disk": ("disk", "size")}
+RUNTIME = {"memory": "runtime_memory_mb", "disk": "runtime_disk_gb", "onboot": "runtime_on_boot"}
 RESOURCE = re.compile(r'^resource "([^"]+)" "([^"]+)" \{\n(.*?)^\}', re.M | re.S)
 
 
@@ -65,7 +66,18 @@ def config_change(root, spec, live_tags=None, live_order=None):
     label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
     matches = []
     installation = root / "iso-install.auto.tfvars.json"
-    if order and installation.is_file():
+    if spec["kind"] == "lxc" and field in RUNTIME:
+        for module, hostname in (("pilot", "terraform-pilot"), ("mc_router", "mc-router")):
+            path = root / (module.replace("_", "-") + ".auto.tfvars.json")
+            if not path.is_file():
+                continue
+            raw = json.loads(path.read_text())
+            guest = raw.get(module)
+            if guest and guest.get("vm_id") == spec["id"]:
+                check(hostname == spec["name"], "Container module identity differs")
+                guest[RUNTIME[field]] = value
+                matches.append((path, f"{kind}.{module}[0]", json.dumps(raw, indent=2) + "\n"))
+    if spec["kind"] == "qemu" and (order or boot or field == "disk") and installation.is_file():
         raw = json.loads(installation.read_text())
         for name, vm in raw.get("iso_installations", {}).items():
             if vm.get("vm_id") != spec["id"]:
@@ -74,8 +86,11 @@ def config_change(root, spec, live_tags=None, live_order=None):
             method = vm.get("boot_method", "iso")
             check(method in ("iso", "pxe"), "Unknown installation method")
             default = ["scsi0", "net0" if method == "pxe" else "ide2"]
-            check_order(vm.get("runtime_boot_order", default), spec, live_order)
-            vm["runtime_boot_order"] = value
+            if order:
+                check_order(vm.get("runtime_boot_order", default), spec, live_order)
+                vm["runtime_boot_order"] = value
+            else:
+                vm[RUNTIME[field]] = value
             matches.append((installation, guests.address(spec), json.dumps(raw, indent=2) + "\n"))
     if not ha:
         block, key = FIELDS.get(field, (None, field))
