@@ -416,6 +416,9 @@ before registering archived log handles. Never accept a caller-supplied node, ta
 Resolve archive filters against inventory and fixed task API parameters.
 Verify each host and VMID before registering a batch. Never return a partial
 archive as complete. Filter sensitive status text as well as output lines.
+Reuse the archive filters in resource panels. Keep guest VMID or host fixed
+when searching and paging. Clear output on a query change and preserve
+the non-enumerable task handle when selecting a row or following a transfer.
 Test incremental reads on a live task and verify completed output separately.
 Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded

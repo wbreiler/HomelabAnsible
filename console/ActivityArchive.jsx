@@ -12,14 +12,17 @@ const periods = [
   { label: "Last 7 days", value: "168" }, { label: "Last 30 days", value: "720" },
 ];
 
-export default function ActivityArchive({ hosts, query, children }) {
+export default function ActivityArchive({ hosts, query: route, scope, children }) {
+  const [local, navigate] = useState(() => scope && new URLSearchParams(scope).toString());
+  const query = scope ? local : route;
   const params = new URLSearchParams(query);
   const page = Number(params.get("page") || 0);
   const [fields, set] = useState(() => {
     const hours = (Number(params.get("until")) - Number(params.get("since"))) / 3600;
     return { ...Object.fromEntries(params), period: periods.find(p => Number(p.value) === hours)?.value || "" };
   });
-  const [data, update] = useState(null);
+  const [response, update] = useState(null);
+  const data = response?.query === query ? response : null;
   const [retry, reload] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -32,9 +35,9 @@ export default function ActivityArchive({ hosts, query, children }) {
         if (!res.ok) throw Error(res.status === 400 ? "Check the task type, host, time range and VMID." :
           "Could not read every selected archive. Try one host or retry.");
         const result = await res.json();
-        if (!signal.aborted) update({ ...result, rows: activityRows(result.rows) });
+        if (!signal.aborted) update({ query, ...result, rows: activityRows(result.rows) });
       } catch (e) {
-        if (!signal.aborted) update({ error: e.message });
+        if (!signal.aborted) update({ query, error: e.message });
       }
     }
     read();
@@ -48,13 +51,16 @@ export default function ActivityArchive({ hosts, query, children }) {
       if (fields[key]?.trim()) next.set(key, fields[key].trim());
     }
     if (fields.period) next.set("since", until - Number(fields.period) * 3600);
-    const target = "#activity/archive?" + next;
-    if (location.hash === target) reload(n => n + 1);
-    else location.hash = target;
+    go(next);
   }
   function turn(number) {
     params.set("page", number);
-    location.hash = "#activity/archive?" + params;
+    go(params);
+  }
+  function go(next) {
+    if (next.toString() === query) reload(n => n + 1);
+    else if (scope) navigate(next.toString());
+    else location.hash = "#activity/archive?" + next;
   }
   function select(key, label, options) {
     return <FormField label={label}>
@@ -67,11 +73,11 @@ export default function ActivityArchive({ hosts, query, children }) {
       <form onSubmit={e => { e.preventDefault(); search(); }}>
         <SpaceBetween size="s">
           <SpaceBetween direction="horizontal" size="s" alignItems="end">
-            {select("host", "Host", [{ label: "All hosts", value: "" }, ...hosts.map(h => ({ label: h.Host, value: h.Host }))])}
+            {!scope?.host && select("host", "Host", [{ label: "All hosts", value: "" }, ...hosts.map(h => ({ label: h.Host, value: h.Host }))])}
             {select("status", "Result", results)}
             {select("period", "Started", periods)}
-            <FormField label="VMID"><Input placeholder="Any ID" value={fields.vmid || ""}
-              onChange={e => set({ ...fields, vmid: e.detail.value })} /></FormField>
+            {!scope?.vmid && <FormField label="VMID"><Input placeholder="Any ID" value={fields.vmid || ""}
+              onChange={e => set({ ...fields, vmid: e.detail.value })} /></FormField>}
             <FormField label="Task type"><Input placeholder="e.g. vzdump" value={fields.type || ""}
               onChange={e => set({ ...fields, type: e.detail.value })} /></FormField>
             <Button variant="primary" formAction="submit">Search archive</Button>
@@ -79,7 +85,7 @@ export default function ActivityArchive({ hosts, query, children }) {
           <SpaceBetween direction="horizontal" size="s" alignItems="center">
             <Button formAction="none" disabled={!page || !data} onClick={() => turn(page - 1)}>Newer</Button>
             <Button formAction="none" disabled={!data?.more} onClick={() => turn(page + 1)}>Older</Button>
-            <span>Batch {page + 1} · Up to 50 tasks per host. Reused VMIDs can include past guests.</span>
+            <span>{scope && (scope.host || "VMID " + scope.vmid) + " · "}Batch {page + 1} · Up to 50 tasks per host. Reused VMIDs can include past guests.</span>
           </SpaceBetween>
         </SpaceBetween>
       </form>

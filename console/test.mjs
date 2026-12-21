@@ -9,6 +9,9 @@ const recent = activityRows([
 assert.deepEqual(recent.filter(t => t.State === "In progress").map(t => t.ref), ["moving"]);
 assert.equal(Object.keys(recent[0]).includes("ref"), false);
 
+assert.deepEqual(activityRows([100, 115, 99, undefined].map(endtime => ({ starttime: 100, endtime })))
+  .map(t => t["Duration (s)"]), [0, 15, "—", "—"]);
+
 const slots = scheduledStarts({ starts: { daily: [200], hourly: [100, 200] }, jobs: [
   {kind: "backup", schedule: "daily", guests: [1, 2]}, {kind: "backup", schedule: "daily", guests: null},
   {kind: "replication", schedule: "hourly", guests: [2]}, {kind: "replication", schedule: "hourly", guests: [3]},

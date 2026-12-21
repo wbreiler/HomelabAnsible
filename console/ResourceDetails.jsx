@@ -6,13 +6,14 @@ import React, { useEffect, useState } from "react";
 import {
   Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
+import ActivityArchive from "./ActivityArchive";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { adapterSettings, reportedAddresses, processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotMatch, deletionLink, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { activityRows, adapterSettings, reportedAddresses, processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotMatch, deletionLink, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
-  runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
+  runtime: "Runtime", history: "Performance", tasks: "Task history", archive: "Task archive", rules: "Firewall rules",
   permissions: "Permissions", effective: "Nash Cloud privileges", policy: "Firewall options", replication: "Replication status",
 };
 const hostViews = {
@@ -86,26 +87,16 @@ function display(key, value) {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function TaskHistory({ result, page, turn, backups }) {
+function TaskOutput({ rows, backups }) {
   const [task, select] = useState(null);
-  const rows = result.rows.map(r => ({
-    Task: r.type, Resource: r.id, Host: r.node, start: r.starttime, ref: r.ref, State: r.status || "In progress",
-  }));
+  const option = r => ({ label: r.Task + " · " + r.Started, value: r.ref,
+    description: [r.Host, r.Resource, r.State].filter(Boolean).join(" · ") });
   return <SpaceBetween size="s">
-    <SpaceBetween direction="horizontal" size="s">
-      <Button disabled={!page} onClick={() => turn(page - 1)}>Newer</Button>
-      <Button disabled={!result.more} onClick={() => turn(page + 1)}>Older</Button>
-      Page {page + 1} · Up to 50 tasks per host
-    </SpaceBetween>
     <Select ariaLabel="Task output" placeholder="Select a task to follow" empty="No recorded tasks"
-      selectedOption={task} filteringType="auto"
-      options={rows.map(r => ({ ...r, label: r.Task + " · " + date(r.start), value: r.ref,
-        description: [r.Host, r.Resource, r.State].filter(Boolean).join(" · ") }))}
-      onChange={e => select(e.detail.selectedOption)} />
-    {task && <TaskLog backups={backups} key={task.ref} task={task} rows={rows} onTransfer={r =>
-      select({ ...r, label: r.Task + " · " + date(r.start), value: r.ref })} />}
-    <Records rows={rows.map(r => ({ Task: r.Task, Host: r.Host, Resource: r.Resource,
-      Started: date(r.start), State: r.State }))} />
+      selectedOption={task ? option(task) : null} filteringType="auto" options={rows.map(option)}
+      onChange={e => select(rows.find(r => r.ref === e.detail.selectedOption.value))} />
+    {task && <TaskLog backups={backups} key={task.ref} task={task} rows={rows} onTransfer={select} />}
+    {rows.length ? <Records rows={rows} onTask={select} /> : "No tasks found."}
   </SpaceBetween>;
 }
 
@@ -589,13 +580,13 @@ function HostNetwork({ rows, host, nodes, adapters, errors }) {
   </SpaceBetween>;
 }
 
-function Records({ rows, onSet, pageSize, inspect, onGroup }) {
+function Records({ rows, onTask, onSet, pageSize, inspect, onGroup }) {
   const [page, turn] = useState(1);
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
   if (inspect) keys = keys.filter(k => k !== "ref");
   if (!keys.length) return "No entries or explicit overrides.";
-  if (!inspect && !pageSize && rows.length === 1 && keys.length > 4) {
+  if (!onTask && !inspect && !pageSize && rows.length === 1 && keys.length > 4) {
     rows = keys.map(key => ({ Field: key, Value: display(key, rows[0][key]) }));
     keys = ["Field", "Value"];
   }
@@ -608,7 +599,10 @@ function Records({ rows, onSet, pageSize, inspect, onGroup }) {
       onChange={e => turn(e.detail.currentPageIndex)} />}
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
       onChange={e => { turn(1); filter(e.detail.filteringText); }} />} columnDefinitions={keys.map(key => ({
-    id: key, header: key, cell: row => inspect && (key === "name" || (key === "devpath" && row.ref)) ?
+    id: key, header: key, cell: row => onTask && key === "Task" ?
+      <Button variant="inline-link" ariaLabel={"Follow " + row.Task + " on " + row.Host + " at " + row.Started}
+        onClick={() => onTask(row)}>{row.Task}</Button> :
+      inspect && (key === "name" || (key === "devpath" && row.ref)) ?
       <Button variant="inline-link" onClick={() => inspect(row.ref || row.name)}>{row[key]}</Button> :
       onGroup && key === "IOMMU" && row.IOMMU != null ?
       <Button variant="inline-link" ariaLabel={"Group " + row.IOMMU + " on " + row.Host} onClick={() => onGroup(row)}>{row.IOMMU}</Button> :
@@ -747,7 +741,8 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
   const liveHosts = !cluster && !pool && !guest && ["services", "runtime", "pci"].includes(view.value);
-  const selfUpdating = firewall || liveHosts;
+  const archive = !cluster && view.value === "archive";
+  const selfUpdating = firewall || liveHosts || archive;
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const [device, inspect] = useState("");
@@ -819,7 +814,9 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
-      {liveHosts ? (open && <LiveHosts key={view.value} view={view.value} host={item.Host} nodes={nodes} />) :
+      {archive ? (open && <ActivityArchive hosts={nodes} scope={guest ? { vmid: item.ID } : { host: item.Host }}>
+        {rows => <TaskOutput rows={rows} backups={backups} />}
+      </ActivityArchive>) : liveHosts ? (open && <LiveHosts key={view.value} view={view.value} host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (impact ? "Recovery review unavailable. Refresh inventory and check the guest, snapshot and Mnemosyne." : snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         pool && view.value === "backups" ? <SpaceBetween size="s">
@@ -863,7 +860,15 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
             guest: guest ? item.ID : undefined, rules: result.rows }]} /> :
         view.value === "startup" ? <StartupOrder host={item.Host} data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} guest={item} managed={managed} backups={backups} inventory={snapshots} /> :
-        tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
+        tasks ? <SpaceBetween size="s">
+          <SpaceBetween direction="horizontal" size="s">
+            <Button disabled={!page} onClick={() => turn(page - 1)}>Newer</Button>
+            <Button disabled={!result.rows.more} onClick={() => turn(page + 1)}>Older</Button>
+            <Button onClick={() => select(views.find(v => v.value === "archive"))}>Search task archive</Button>
+            Page {page + 1} · Up to 50 tasks per host
+          </SpaceBetween>
+          {open && <TaskOutput key={url} rows={activityRows(result.rows.rows)} backups={backups} />}
+        </SpaceBetween> :
         history ? <Performance choices={choices} plot={plot} metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
       {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
       {snapshot && !impact && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}

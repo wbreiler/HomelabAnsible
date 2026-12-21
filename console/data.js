@@ -277,6 +277,8 @@ export function activityRows(records) {
       Resource: x.id,
       Started: date(x.starttime),
       Ended: date(x.endtime),
+      "Duration (s)": Number.isSafeInteger(x.endtime) && Number.isSafeInteger(x.starttime) &&
+        x.endtime >= x.starttime ? x.endtime - x.starttime : "—",
     }, { ref: { value: x.ref }, start: { value: x.starttime } }));
 }
 

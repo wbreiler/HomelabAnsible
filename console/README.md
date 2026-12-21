@@ -771,7 +771,12 @@ changes to the archive can make a saved link unavailable. **Live activity**
 resumes polling. An open log stays visible if the recent list rotates.
 
 For guest or node output, open **Monitoring and configuration → Task history**.
-Select a task to follow it. Guest history checks both hosts by VMID.
+Select a task name or use **Task output** to follow it. End time and duration
+appear when Proxmox supplies the timestamps. Choose **Search task archive**
+to filter completed tasks by result, time window and task type in the same panel.
+Guest searches keep the VMID fixed and can narrow results to a host. Host
+searches keep the host fixed and accept an optional VMID. Switching archive
+pages clears the previous output. Guest history checks both hosts by VMID.
 Host history checks only the selected host. Each page contains up to 50 tasks
 per host. New tasks can shift the page boundaries. A reused VMID can include
 older guest records. Treat output as private even with sensitive-line filtering.
