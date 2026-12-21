@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Checkbox, Header, Link, Pagination, SpaceBetween, StatusIndicator, Table, TextFilter } from "@cloudscape-design/components";
 import { bridgeCheck } from "./data";
 
-export default function BridgeChecks({ adapters, hosts, guest }) {
+export default function BridgeChecks({ adapters, hosts, guest, source, interfaces }) {
   const [reports, setReports] = useState(null);
   const [query, filter] = useState("");
   const [issues, toggle] = useState(false);
@@ -12,6 +12,7 @@ export default function BridgeChecks({ adapters, hosts, guest }) {
     const { signal } = controller;
     setReports(null);
     Promise.all(hosts.map(async ({ Host }) => {
+      if (Host === source && interfaces) return interfaces;
       try {
         const response = await fetch("/inspect/host/" + encodeURIComponent(Host) + "/network", { signal });
         if (response.status === 401) location.assign("/");
@@ -20,7 +21,7 @@ export default function BridgeChecks({ adapters, hosts, guest }) {
       } catch { return null; }
     })).then(data => { if (!signal.aborted) setReports(data); });
     return () => controller.abort();
-  }, [hosts]);
+  }, [hosts, source, interfaces]);
 
   const checks = adapters.filter(a => !guest || String(a.ID) === guest).map(a => ({
     ...a, results: hosts.map((host, i) => bridgeCheck(a, reports?.[i])),

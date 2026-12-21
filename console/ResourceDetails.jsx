@@ -1,3 +1,4 @@
+import BridgeChecks from "./BridgeChecks";
 import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
@@ -376,15 +377,25 @@ function GuestOptions({ rows }) {
   </SpaceBetween>;
 }
 
-function HostNetwork({ rows }) {
+function HostNetwork({ rows, host, nodes, adapters, errors }) {
   const [name, select] = useState("");
   const current = rows.find(r => r.iface === name);
+  const paths = hostNetwork(rows, adapters, host);
+  const selected = paths.find(r => r.name === name);
+  const incomplete = errors.some(e => e === "/cluster/resources" ||
+    (e.startsWith("/nodes/" + host + "/") && e.endsWith("/config")));
+  const missing = adapters.filter(a => a.Host === host && !rows.some(r => r.iface === a.Bridge));
   return <SpaceBetween size="s">
     <div>Follow configured paths from VLANs through bridges and bonds. Active reflects the host interface flag. It does not verify connectivity.</div>
+    <div>Counts include configured guest adapters on this host, including disconnected adapters and paths through bonds. Select an interface to compare bridges across hosts.</div>
+    {incomplete && <Alert type="warning">Guest configuration reads failed. Adapter and guest counts may be incomplete.</Alert>}
+    {!!missing.length && <Alert type="warning">Adapters without a matching host interface ({missing.length}). <Link href="#bridges">Review bridge checks</Link></Alert>}
     {current && <><strong>Interface settings · {name}</strong>
       <Button onClick={() => select("")}>All interfaces</Button>
+      <div>Guests ({selected.Guests}) · Configured adapters via {name} ({selected.Adapters})</div>
+      {!!selected.Adapters && <BridgeChecks key={name} adapters={selected.members} hosts={nodes} source={host} interfaces={rows} />}
       <Records key={name} rows={Object.entries(current).map(([Field, Value]) => ({ Field, Value }))} /></>}
-    <Records rows={hostNetwork(rows)} onSet={select} />
+    <Records rows={paths.map(({ members, ...row }) => row)} onSet={select} />
   </SpaceBetween>;
 }
 
@@ -469,7 +480,7 @@ function SnapshotTree({ rows, id, inventory }) {
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ nodes = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
+export default function ResourceDetails({ nodes = [], adapters = [], errors = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const [peer, compare] = useState(null);
   const [changed, differences] = useState(false);
@@ -591,7 +602,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
-        !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} /> :
+        !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
         io ? <DeviceIO rows={result.rows} /> :
         ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :

@@ -940,9 +940,11 @@ export function serviceStatus(reports, previous = [], time) {
   return { rows, changes, unavailable };
 }
 
-export function hostNetwork(rows) {
+export function hostNetwork(rows, adapters = [], host) {
   const byName = new Map(rows.map(r => [r.iface, r]));
+  const origins = new Map(rows.map(r => [r.iface, new Set()]));
   function path(name, seen) {
+    origins.get(name)?.add(seen[0] ?? name);
     if (seen.includes(name)) return name + " (cycle)";
     const r = byName.get(name);
     if (!r) return name + " (unlisted)";
@@ -951,10 +953,18 @@ export function hostNetwork(rows) {
     const children = String(links).split(/[,;\s]+/).filter(Boolean).map(n => path(n, [...seen, name]));
     return name + " → " + (children.length > 1 ? "(" + children.join(", ") + ")" : children[0]);
   }
-  const yes = value => Number(value) === 1 ? "Yes" : "No";
-  return rows.map(r => ({ name: r.iface, Type: r.type, Active: yes(r.active), Autostart: yes(r.autostart),
-    Path: path(r.iface, []), VLAN: r["vlan-id"] ?? r.tag ?? r.bridge_vids, MTU: r.mtu,
-    Addresses: [r.cidr, r.cidr6].filter(Boolean).join(", ") || "—" }));
+  const paths = rows.map(r => path(r.iface, []));
+  const local = adapters.filter(a => a.Host === host);
+  const yes = value => value == null ? "Unknown" : Number(value) === 1 ? "Yes" : "No";
+  return rows.map((r, i) => {
+    const members = local.filter(a => origins.get(r.iface).has(a.Bridge));
+    return {
+      name: r.iface, Guests: new Set(members.map(a => a.ID)).size, Adapters: members.length, members,
+      Type: r.type, Active: yes(r.active), Autostart: yes(r.autostart),
+      Path: paths[i], VLAN: r["vlan-id"] ?? r.tag ?? r.bridge_vids, MTU: r.mtu,
+      Addresses: [r.cidr, r.cidr6].filter(Boolean).join(", ") || "—",
+    };
+  });
 }
 
 export function bridgeCheck(adapter, interfaces) {

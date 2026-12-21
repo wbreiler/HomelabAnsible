@@ -130,7 +130,16 @@ Open **Hosts → Monitoring and configuration → Network**. Select an interface
 name to see the reported settings, including gateways and bridge options.
 Paths follow configured VLAN parents, bridge ports and bond members on this
 host. An unlisted member has no matching interface in the response.
-An active interface does not prove that a guest can reach its gateway.
+Each row counts distinct guests and configured adapters that use the
+interface directly or through another interface on this host. For example,
+select a physical port to see adapters on a bridge above it. A bond can
+list the same guest on multiple ports. Counts include disconnected adapters
+and can include pending settings. Refresh inventory after guest changes.
+
+Select an interface to compare those adapters across hosts, including
+VLAN and trunk checks. An unlisted bridge or incomplete guest inventory
+requires review. These paths describe configuration. They cannot establish
+which bond member carries traffic or whether a guest can reach its gateway.
 
 ## Host disk health
 

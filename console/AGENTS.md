@@ -95,6 +95,10 @@ Drop failed host samples and show missing Secure Boot data as unknown.
 Keep bridge comparisons read-only. Match the exact bridge on each host,
 check complete VLAN ranges and flag unavailable reports separately. Never
 use these results to bypass a migration or guest review.
+Scope interface dependencies by current host and exact bridge. Trace only
+configured members, retain disconnected adapters, count each guest once
+per interface and flag failed guest configuration reads. Reuse the selected
+host report for cross-host comparisons.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
 Use the shared network field filter for guest settings and comparisons.
 Keep operation locks out of snapshot comparisons. Separate pending option

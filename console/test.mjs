@@ -67,11 +67,23 @@ const options = guestOptions([{ key: "tags", value: "lab", delete: 1 },
 assert.deepEqual(options.map(o => o.Pending), ["No", "0 MiB", "Remove"]);
 assert.equal(options[0].Current, "Yes");
 
-const paths = hostNetwork([
+const topology = [
   { iface: "v20", "vlan-id": 20, "vlan-raw-device": "br", active: 1 },
   { iface: "br", bridge_ports: "bond" }, { iface: "bond", slaves: "eth0 eth1" },
   { iface: "eth0", active: "0" }, { iface: "loop", bridge_ports: "loop" },
-]);
+];
+const paths = hostNetwork(topology, [
+  { ID: 1, Interface: "net0", Host: "a", Bridge: "br" },
+  { ID: 1, Interface: "net1", Host: "a", Bridge: "br", Link: "Disconnected" },
+  { ID: 2, Interface: "net0", Host: "b", Bridge: "br" },
+  { ID: 3, Interface: "net0", Host: "a", Bridge: "v20" },
+  { ID: 4, Interface: "net0", Host: "a", Bridge: "loop" },
+  { ID: 5, Interface: "net0", Host: "a", Bridge: "br2" },
+], "a");
+assert.deepEqual(paths.map(p => p.Guests), [1, 2, 2, 2, 1]);
+assert.deepEqual(paths[3].members.map(m => m.ID), [1, 1, 3]);
+assert.equal(paths[2].Adapters, 3);
+assert.equal(paths[2].Active, "Unknown");
 assert.equal(paths[0].Path, "v20 → br → bond → (eth0, eth1 (unlisted))");
 assert.equal(paths[0].Active, "Yes");
 assert.equal(paths[3].Active, "No");
