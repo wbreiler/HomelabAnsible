@@ -22,6 +22,7 @@ assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
 assert client.get("/activity", **opts).status_code == 401
+assert client.get("/activity/archive", **opts).status_code == 401
 assert client.get("/activity/demo", **opts).status_code == 401
 assert client.post("/power", headers={"Origin": origin}, **opts).status_code == 401
 assert client.get("/callback?code=invalid&state=invalid", **opts).status_code == 403
@@ -176,6 +177,25 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.return_value = [dict(node="src", id="105")]
     assert client.get("/inspect/guest/104/tasks", **opts).status_code == 502
     assert all(len(call.args) == 2 for call in api.call_args_list)
+
+with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}]}), patch.object(server, "api") as api:
+    archive = "/activity/archive?"
+    for param in ("host=other", "page=-1", "vmid=abc", "type=foo%26extra", "status=bogus",
+                  "since=100&until=99", "until=bad", "source=active", "upid=foo"):
+        assert client.get(archive + param, **opts).status_code == 400
+    api.assert_not_called()
+    task = dict(node="src", id="104", upid="UPID:src:demo", type="vzdump", status="token=secret", starttime=5)
+    api.return_value = [task]
+    page = client.get(archive + "host=src&vmid=104&type=vzdump&status=ok&since=1&until=9&page=2", **opts).json
+    api.assert_called_once_with(server.cfg, "/nodes/src/tasks?source=archive&limit=51&start=100&vmid=104&typefilter=vzdump&statusfilter=ok&since=1&until=9")
+    assert not page["more"] and "UPID" not in str(page) and "secret" not in str(page)
+    api.side_effect = [[task] * 51, [task | dict(node="dst", upid="UPID:dst:demo", starttime=6)]]
+    page = client.get(archive, **opts).json
+    assert page["more"] and len(page["rows"]) == 51 and page["rows"][0]["node"] == "dst"
+    api.side_effect = None
+    for invalid in [dict(node="dst"), dict(upid="UPID:dst:other"), dict(id="105")]:
+        api.return_value = [task | invalid]
+        assert client.get(archive + "host=src&vmid=104", **opts).status_code == 502
 
 with patch.object(server, "api") as api:
     assert client.get("/activity/unknown", **opts).status_code == 404

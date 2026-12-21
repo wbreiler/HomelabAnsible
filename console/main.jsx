@@ -1,6 +1,7 @@
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
+import ActivityArchive from "./ActivityArchive";
 import TaskLog from "./TaskLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
@@ -386,7 +387,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -456,8 +457,12 @@ function Listing({ id, jobs, reports, errors, rows: configured, detail, all, ref
   }
   const pages = Math.ceil(filtered.length / 15),
     current = Math.min(page, pages || 1);
-  const item =
-    detail != null ? configured.find((x) => String(token(id, x)) === detail) : null;
+  const selected = detail != null ? configured.find(x => String(token(id, x)) === detail) : null;
+  const [held, hold] = useState(null);
+  useEffect(() => {
+    if (id === "activity" && !archive && (selected || !detail)) hold(selected);
+  }, [id, archive, selected, detail]);
+  const item = selected || (held && held.ref === detail ? held : null);
   const related = id === "instances"
     ? ["activity", "volumes", "addresses"]
     : id === "nodes"
@@ -488,7 +493,7 @@ function Listing({ id, jobs, reports, errors, rows: configured, detail, all, ref
           sortingField: key,
           cell: (x) =>
             i === 0 ? (
-              <Link href={live ? "#instances/" + x.ID : "#" + id + "/" + token(id, x)}>
+              <Link href={live ? "#instances/" + x.ID : archive ? "#activity/archive/" + x.ref + archive : "#" + id + "/" + token(id, x)}>
                 {x[key] || "Unknown"}
               </Link>
             ) : key === "State" ? (
@@ -541,13 +546,15 @@ function Listing({ id, jobs, reports, errors, rows: configured, detail, all, ref
         <Modal
           visible
           size="large"
-          header={item?.[columns[0]] || (id === "activity" ? "Looking up task" : "Resource unavailable")}
-          onDismiss={() => go(id)}
+          header={item?.[columns[0]] || item?.Task || (id === "activity" ? "Looking up task" : "Resource unavailable")}
+          onDismiss={() => go(archive ? "activity/archive" + archive : id)}
           closeAriaLabel="Close details"
         >
           {item ? (
             <SpaceBetween size="l">
-              {id === "activity" && item.ref && <TaskLog key={item.ref} task={item} rows={rows} />}
+              {id === "activity" && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
+              {id === "activity" && item.ref && <TaskLog key={item.ref} task={item} rows={rows}
+                onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
               {id === "instances" && (
                 <GuestPanel
                   key={[item.Type, item.ID, item.Name].join("/")}
@@ -613,6 +620,7 @@ function Listing({ id, jobs, reports, errors, rows: configured, detail, all, ref
               })}
             </SpaceBetween>
           ) : (
+            archive ? "This task is outside the selected archive batch. Close and search again." :
             id === "activity" ? "Waiting for this task in recent activity. Older tasks may have expired." :
               "Refresh the inventory and select a resource."
           )}
@@ -630,7 +638,9 @@ function App() {
   const id = Object.hasOwn(labels, route) ? route : "home";
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
-  const followTasks = id === "activity" || (id === "instances" && detail != null);
+  const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
+  const query = archive ? hash.split("?")[1] || "" : "";
+  const followTasks = (id === "activity" && !archive) || (id === "instances" && detail != null);
   useEffect(() => {
     if (!followTasks) {
       setLiveTasks(null);
@@ -792,11 +802,13 @@ function App() {
           <SpaceBetween size="l">
             <Header
               variant="h1"
-              description={notes[id] || "Proxmox VE · Nashville"}
+              description={archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
-                  {d && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}
-                  {!Object.hasOwn(clusterPages, id) && <Button
+                  {id === "activity" && <Button href={archive ? "#activity" : "#activity/archive"}>
+                    {archive ? "Live activity" : "Task archive"}</Button>}
+                  {d && !archive && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}
+                  {!archive && !Object.hasOwn(clusterPages, id) && <Button
                     variant="primary"
                     iconName="refresh"
                     loading={state.loading}
@@ -833,6 +845,11 @@ function App() {
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
+              ) : archive ? (
+                <ActivityArchive key={query} hosts={rows.nodes} query={query}>
+                  {tasks => <Listing id="activity" archive={"?" + query} rows={tasks} all={rows}
+                    detail={hash.split("?")[0].split("/")[2]} />}
+                </ActivityArchive>
               ) : (
                 <Listing
                   key={id}

@@ -71,6 +71,19 @@ export function poolContents(pool, inventory) {
   ];
 }
 
+export function activityRows(records) {
+  return records
+    .toSorted((a, b) => b.starttime - a.starttime)
+    .map((x) => Object.defineProperties({
+      Task: x.type,
+      State: x.status || "In progress",
+      Host: x.node,
+      Resource: x.id,
+      Started: date(x.starttime),
+      Ended: date(x.endtime),
+    }, { ref: { value: x.ref }, start: { value: x.starttime } }));
+}
+
 export function inventory(d) {
   const guests = d.guests.filter((x) => !x.template);
   const name = (id) => guests.find((g) => g.vmid == id)?.name || "Guest " + id;
@@ -277,16 +290,7 @@ export function inventory(d) {
       State: x.disable ? "Disabled" : "Enabled",
       Schedule: x.schedule || "Default",
     })),
-    activity: d.activity
-      .toSorted((a, b) => b.starttime - a.starttime)
-      .map((x) => Object.defineProperties({
-        Task: x.type,
-        State: x.status || "In progress",
-        Host: x.node,
-        Resource: x.id,
-        Started: date(x.starttime),
-        Ended: date(x.endtime),
-      }, { ref: { value: x.ref }, start: { value: x.starttime } })),
+    activity: activityRows(d.activity),
     terraform: d.terraform.map(file),
     ansible: d.ansible.map(file),
   };

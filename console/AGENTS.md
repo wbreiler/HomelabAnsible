@@ -95,6 +95,9 @@ completion. A matching HA transfer is a log suggestion only.
 Keep task logs behind the same owner session. Resolve task references only
 from PVE inventory or paginated node task lists. Verify node and guest ID
 before registering archived log handles. Never accept a caller-supplied node, task ID or API path.
+Resolve archive filters against inventory and fixed task API parameters.
+Verify each host and VMID before registering a batch. Never return a partial
+archive as complete. Filter sensitive status text as well as output lines.
 Test incremental reads on a live task and verify completed output separately.
 Mock every guest write, including power.
 Use only read-only preflights for live verification. Keep the single threaded

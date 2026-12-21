@@ -64,9 +64,19 @@ def task_ref(upid):
     return hashlib.sha256(upid.encode()).hexdigest()
 
 
+private_line = re.compile(
+    r"password|passwd|secret|token|credential|authorization|api[_-]?key|private key|"
+    r"bearer\s|://[^/\s]+@|[A-Za-z0-9+/=_-]{80,}", re.I)
+
+
 def activity(rows):
-    return [dict(pick(row, "node type id status starttime endtime"), ref=task_ref(row["upid"]))
-            for row in rows]
+    result = []
+    for row in rows:
+        task = pick(row, "node type id status starttime endtime")
+        if private_line.search(task.get("status") or ""):
+            task["status"] = "[sensitive status hidden]"
+        result.append(dict(task, ref=task_ref(row["upid"])))
+    return result
 
 
 def user_snapshot(name):

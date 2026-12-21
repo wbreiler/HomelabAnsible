@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import private_line, activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -130,9 +130,6 @@ def update():
 # Only PVE can supply the task ID and host. Retain recent tasks as the cluster list rotates.
 log_tasks = {}
 log_lock = threading.Lock()
-private_line = re.compile(
-    r"password|passwd|secret|token|credential|authorization|api[_-]?key|private key|"
-    r"bearer\s|://[^/\s]+@|[A-Za-z0-9+/=_-]{80,}", re.I)
 
 
 def register_tasks(records):
@@ -153,6 +150,67 @@ def recent_tasks():
         return jsonify(register_tasks(records))
     except (requests.RequestException, KeyError, ValueError):
         return jsonify(error="Could not refresh cluster tasks."), 502
+
+
+def task_page(nodes, vmid, archive=None):
+    page = request.args.get("page", "0")
+    if not re.fullmatch(r"[0-9]{1,5}", page):
+        abort(400)
+    query = dict(source="archive" if archive is not None else "all", limit=51, start=int(page) * 50)
+    if vmid:
+        query["vmid"] = vmid
+    if archive is not None:
+        query.update(archive)
+    records = []
+    for node in nodes:
+        name = node["node"]
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", name):
+            abort(400)
+        batch = api(cfg, f"/nodes/{name}/tasks?" + urlencode(query))
+        if any(t["node"] != name or not t["upid"].startswith(f"UPID:{name}:")
+               or (vmid and str(t.get("id")) != vmid) for t in batch):
+            raise ValueError("Unexpected task scope")
+        records.append(batch)
+    rows = register_tasks([t for batch in records for t in batch[:50]])
+    return jsonify(rows=sorted(rows, key=lambda t: t["starttime"], reverse=True),
+                   more=any(len(batch) > 50 for batch in records))
+
+
+@app.get("/activity/archive")
+def archived_tasks():
+    args = request.args
+    if set(args) - {"page", "host", "vmid", "type", "status", "since", "until"}:
+        abort(400)
+    nodes = (state.get("data") or {}).get("nodes", [])
+    if not nodes:
+        return jsonify(error="Refresh host inventory before searching."), 503
+    if args.get("host"):
+        nodes = [n for n in nodes if n["node"] == args["host"]]
+        if not nodes:
+            abort(400)
+    vmid = args.get("vmid", "")
+    if vmid and not re.fullmatch(r"[1-9][0-9]{2,8}", vmid):
+        abort(400)
+    filters = {}
+    if args.get("type"):
+        if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}", args["type"]):
+            abort(400)
+        filters["typefilter"] = args["type"]
+    if args.get("status"):
+        if args["status"] not in ("ok", "error", "warning", "unknown"):
+            abort(400)
+        filters["statusfilter"] = args["status"]
+    for key in ("since", "until"):
+        if args.get(key):
+            if not re.fullmatch(r"[0-9]{1,10}", args[key]):
+                abort(400)
+            filters[key] = int(args[key])
+    if filters.get("since", 0) > filters.get("until", int(time.time())):
+        abort(400)
+    try:
+        return task_page(nodes, vmid, filters)
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        return jsonify(error="Could not read all selected task archives. Try one host."), 502
 
 
 @app.get("/activity/<ref>")
@@ -634,23 +692,7 @@ def inspect_resource(kind, resource, view):
         if guest and view == "disks":
             return jsonify(disk_rows(api(cfg, base + "/pending")))
         if view == "tasks":
-            page = request.args.get("page", "0")
-            if not re.fullmatch(r"[0-9]{1,5}", page):
-                abort(400)
-            records = []
-            nodes = inventory["nodes"] if guest else [row]
-            for node in nodes:
-                name = node["node"]
-                if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", name):
-                    abort(400)
-                path = f"/nodes/{name}/tasks?source=all&limit=51&start={int(page) * 50}"
-                batch = api(cfg, path + ("&vmid=" + resource if guest else ""))
-                if any(t["node"] != name or (guest and str(t["id"]) != resource) for t in batch):
-                    raise ValueError("Unexpected task scope")
-                records.append(batch)
-            rows = register_tasks([t for batch in records for t in batch[:50]])
-            return jsonify(rows=sorted(rows, key=lambda t: t["starttime"], reverse=True),
-                           more=any(len(batch) > 50 for batch in records))
+            return task_page(inventory["nodes"] if guest else [row], resource if guest else "")
         if view == "history":
             period = request.args.get("period", "hour")
             statistic = request.args.get("cf", "AVERAGE")

@@ -160,7 +160,15 @@ Scroll up to read earlier output. Select **Latest line** to follow the tail.
 HA requests and transfers have separate logs. The viewer links a single matching
 transfer on the same source host for the same guest within five minutes
 of the request. Multiple candidates require manual selection. Check the resource and time before relying on that match.
-For older output, open **Monitoring and configuration → Task history**.
+For completed tasks across hosts, use **Activity log → Task archive**.
+Search Proxmox by host, result, time window, VMID and exact task type
+(for example, `vzdump`). **Older** and **Newer** change the batch fetched
+from each selected host. Table search and sorting apply to the current batch.
+Opening output preserves the search and batch in the URL. Expired logs or
+changes to the archive can make a saved link unavailable. **Live activity**
+resumes polling. An open log stays visible if the recent list rotates.
+
+For guest or node output, open **Monitoring and configuration → Task history**.
 Select a task to follow it. Guest history checks both hosts by VMID.
 Host history checks only the selected host. Each page contains up to 50 tasks
 per host. New tasks can shift the page boundaries. A reused VMID can include
