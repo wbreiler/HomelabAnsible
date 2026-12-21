@@ -1,3 +1,4 @@
+import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ExpandableSection, LineChart, Link, Select, SpaceBetween, Spinner, Table, TextFilter,
@@ -11,6 +12,7 @@ const common = {
   permissions: "Permissions", policy: "Firewall options", replication: "Replication status",
 };
 const hostViews = {
+  startup: "Startup and shutdown order",
   network: "Network", dns: "DNS", clock: "Time", drives: "Disks", zfs: "ZFS",
   services: "Services", updates: "Available updates", certificates: "Certificates",
 };
@@ -138,7 +140,7 @@ function SnapshotTree({ rows, id, inventory }) {
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ item = {}, cluster, managed, pool, snapshots = [], initiallyOpen = false }) {
+export default function ResourceDetails({ item = {}, cluster, managed, pool, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
@@ -147,7 +149,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
     ...(guest && managed && { "firewall-log": "Firewall log" }),
     ...(guest && (managed || item.Type === "LXC") && item.State === "running" && { interfaces: "Live addresses" }),
     ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
-  const [view, select] = useState(views[0]);
+  const [view, select] = useState((startup && views.find(o => o.value === "startup")) || views[0]);
   const [page, turn] = useState(0);
   const choices = pool ? options({ utilization: "Utilization", used: "Used space", total: "Capacity" }) : options({ ...metrics, ...(guest ? { disk: "Disk I/O",
     ...(item.Type === "LXC" ? { diskUsage: "Root disk usage" } : { memhost: "Host memory used" }) } :
@@ -155,7 +157,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
   const [metric, plot] = useState(choices[0]);
   const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
-  const [open, expand] = useState(initiallyOpen || !!cluster || !!pool);
+  const [open, expand] = useState(startup || initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
   const firewall = view.value === "firewall-log";
@@ -210,6 +212,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, sna
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <FirewallLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}

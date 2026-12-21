@@ -419,3 +419,14 @@ export function instanceGroups(rows, field) {
   }
   return [...groups.values()].sort((a, b) => a.Name.localeCompare(b.Name, "en", { numeric: true }));
 }
+
+export function hostSequence(guests, shutdown) {
+  const local = guests.filter(g => !g.unavailable && !g.ha && (shutdown || g.onboot));
+  local.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.vmid - b.vmid);
+  if (shutdown) local.reverse();
+  const separate = guests.filter(g => !local.includes(g)).sort((a, b) => a.vmid - b.vmid);
+  return [...local, ...separate].map((guest, i) => ({
+    ...guest, position: i < local.length ? i + 1 : null,
+    reason: guest.ha ? "HA · " + guest.ha : guest.unavailable ? "Unavailable" : !guest.onboot ? "Manual start" : "",
+  }));
+}

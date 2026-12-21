@@ -147,6 +147,51 @@ def boot_devices(config):
     return []
 
 
+def startup_settings(config, kind):
+    if config.get("onboot", 0) not in (0, 1) or not config.get("digest"):
+        raise ValueError("Missing startup configuration")
+    settings = dict(onboot=bool(config.get("onboot")), up=3 if kind == "qemu" else 0, down=180)
+    for part in config.get("startup", "").split(","):
+        if not part.strip():
+            continue
+        match = re.fullmatch(r"(?:(order|up|down)=)?([0-9]+)", part)
+        if not match or int(match[2]) > 2**53 - 1:
+            raise ValueError("Invalid startup configuration")
+        settings[match[1] or "order"] = int(match[2])
+    return settings
+
+
+def startup_overview(cfg, node):
+    resources = api(cfg, "/cluster/resources?type=vm")
+    guests = [g for g in resources if g["node"] == node and not g.get("template")]
+    services = {r["sid"]: r.get("state", "started") for r in api(cfg, "/cluster/ha/resources")}
+    manager = api(cfg, "/cluster/ha/status/manager_status")["manager_status"]
+    if not isinstance(manager, dict) or not manager.get("timestamp"):
+        raise ValueError("HA status unavailable")
+    ignored = (manager.get("disarm") or {}).get("mode") == "ignore"
+    delay = api(cfg, f"/nodes/{node}/config").get("startall-onboot-delay", 0)
+    if type(delay) is not int or not 0 <= delay <= 300:
+        raise ValueError("Invalid host delay")
+
+    def read(guest):
+        vmid, kind = guest["vmid"], guest["type"]
+        if type(vmid) is not int or kind not in ("lxc", "qemu"):
+            raise ValueError("Invalid guest")
+        targets = [services[key] for key in (f"ct:{vmid}", f"vm:{vmid}") if key in services]
+        row = pick(guest, "vmid name type status")
+        row["ha"] = next((v for v in targets if v != "ignored"), None) if not ignored else None
+        row["ignored"] = bool(targets and not row["ha"])
+        try:
+            config = api(cfg, f"/nodes/{node}/{kind}/{vmid}/config?current=1")
+            row.update(startup_settings(config, kind))
+        except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
+            row["unavailable"] = True
+        return row
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return dict(delay=delay, disarmed=ignored, guests=list(pool.map(read, guests)))
+
+
 def collect(cfg):
     errors = []
 

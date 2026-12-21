@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import private_line, activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import startup_overview, private_line, activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -708,6 +708,8 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if kind == "host" and view == "startup":
+            return jsonify(startup_overview(cfg, row["node"]))
         if guest and view == "migration":
             target = request.args.get("target")
             if target == row["node"] or not any(n["node"] == target for n in inventory["nodes"]):

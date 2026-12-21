@@ -51,6 +51,11 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get(url + "history?node=src&period=day&cf=MAX", **opts).json == [dict(time=1, total=100, used=30)]
         api.assert_called_with(server.cfg, "/nodes/src/storage/local-zfs/rrddata?timeframe=day&cf=MAX")
     api.reset_mock()
+    with patch.object(server, "startup_overview", return_value={"guests": []}) as overview:
+        assert client.get("/inspect/host/dst/startup", **opts).status_code == 404
+        assert client.get("/inspect/guest/104/startup", **opts).status_code == 404
+        assert client.get("/inspect/host/src/startup", **opts).json == {"guests": []}
+        overview.assert_called_once_with(server.cfg, "src")
     assert client.get("/cluster/unknown", **opts).status_code == 404
     for url in ("/cluster/ipsets?name=../", "/cluster/groups?name=bad%2Fpath",
                 "/inspect/guest/104/ipsets?name=a1&name=b2", "/cluster/groups?name=" + "a" * 19):

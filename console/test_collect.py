@@ -1,10 +1,39 @@
 import unittest
 from unittest.mock import patch
 
-from collect import backup_members, config, power
+from collect import startup_overview, startup_settings, backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_startup(self):
+        cfg = dict(digest="private", onboot=1)
+        self.assertEqual(startup_settings(cfg, "qemu"), dict(onboot=True, up=3, down=180))
+        self.assertEqual(startup_settings(dict(cfg, startup="0,up=0,down=45"), "qemu"),
+                         dict(order=0, onboot=True, up=0, down=45))
+        with self.assertRaises(ValueError):
+            startup_settings(dict(cfg, startup="up=-2"), "lxc")
+        def get(_, path):
+            return {
+                "/cluster/resources?type=vm": [dict(vmid=i, node="a", type="lxc", template=i == 4)
+                                              for i in range(1, 5)],
+                "/cluster/ha/resources": [dict(sid="ct:1", state="stopped"), dict(sid="ct:2", state="ignored")],
+                "/cluster/ha/status/manager_status": dict(manager_status=manager),
+                "/nodes/a/config": {"startall-onboot-delay": 5},
+                "/nodes/a/lxc/1/config?current=1": cfg,
+                "/nodes/a/lxc/2/config?current=1": dict(cfg, startup="order=7"),
+            }[path]
+        manager = dict(timestamp=1)
+        with patch("collect.api", side_effect=get):
+            overview = startup_overview({}, "a")
+            self.assertEqual(overview["delay"], 5)
+            a, b, c = overview["guests"]
+            self.assertEqual(a["ha"], "stopped")
+            self.assertTrue(b["ignored"] and b["order"] == 7 and b["up"] == 0)
+            self.assertTrue(c["unavailable"])
+            self.assertNotIn("private", str(overview))
+            manager["disarm"] = {"mode": "ignore"}
+            self.assertTrue(startup_overview({}, "a")["guests"][0]["ignored"])
+
     def test_backup_selection(self):
         disk = {"id": "1:mp0", "included": 0, "reason": "/private"}
         guest = {"id": 1, "type": "lxc", "name": "/private", "children": [

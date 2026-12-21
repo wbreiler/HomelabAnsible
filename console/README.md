@@ -79,6 +79,24 @@ A verified archive can still omit mounts and does not prove a successful restore
 
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Host startup and shutdown
+
+Open **Hosts**, select a host and choose **Startup and shutdown order**.
+Switch between boot and shutdown to see the local dispatch sequence.
+Search keeps the original positions. Select a guest to inspect its settings.
+The page reads current configuration. Check **Pending changes** separately.
+
+At boot, the host starts local guests with Start at boot enabled.
+Lower numbers go first. Unordered guests follow. VMID breaks ties.
+Workers can overlap within a priority. Default start delays are three
+seconds for VMs and zero for containers. The host delay applies once.
+Shutdown reverses the order and includes manual-start guests if running.
+The default shutdown timeout is 180 seconds. HA handles registered guests
+separately unless the service or cluster is in ignore mode.
+
+This read-only view models the default host operations. It does not predict
+completion times or account for failed tasks. Refresh after a migration.
+
 ## Find instances
 
 Under **Instances**, group VMs and containers by host, type, state,

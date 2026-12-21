@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -197,3 +197,13 @@ assert.deepEqual(matching("Type=LXC&Pool=games&State=running&Host=src&Tag=db"), 
 assert.deepEqual(matching("Host=dst&Tag=app"), []);
 assert.deepEqual(matching("Tag="), [3]);
 assert.deepEqual(matching("Pool="), [4, 3]);
+
+const startupGuests = [
+  { vmid: 12, onboot: true }, { vmid: 7, order: 1, onboot: true }, { vmid: 4, order: 1, onboot: true },
+  { vmid: 99, order: 0, onboot: true }, { vmid: 1, ha: "stopped", onboot: true },
+  { vmid: 2, unavailable: true }, { vmid: 3, onboot: false }, { vmid: 5, ignored: true, onboot: true },
+];
+const sequence = stop => hostSequence(startupGuests, stop).filter(g => g.position).map(g => g.vmid);
+assert.deepEqual(sequence(false), [99, 4, 7, 5, 12]);
+assert.deepEqual(sequence(true), [12, 5, 3, 7, 4, 99]);
+assert.equal(hostSequence(startupGuests, false).length, startupGuests.length);

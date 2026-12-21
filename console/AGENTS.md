@@ -60,6 +60,10 @@ Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
 samples are percentages. Leave missing samples and zero capacities blank.
+For startup order, verify the host in inventory. Read current settings,
+host delay and live HA policy. Show failed reads, separate HA-managed guests
+and preserve zero priority and delay. Test numeric VMID ties, reverse
+shutdown and ignored services. Never call startall or stopall.
 Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
 from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion
