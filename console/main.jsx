@@ -459,8 +459,8 @@ function Listing({ id, rows, detail, all, refresh, protectedIds, managedIds, man
                 />
               )}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
-              {["instances", "nodes"].includes(id) &&
-                <ResourceDetails key={[item.Host, item.ID, item.Type, item.State].join("/")} item={item} />}
+              {["instances", "nodes", "snapshots"].includes(id) &&
+                <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}
               <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({

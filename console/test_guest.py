@@ -194,6 +194,31 @@ class GuestTest(unittest.TestCase):
             with patch.dict(self.conf, mp0=self.conf["mp0"].replace(flag, "")), self.assertRaises(ValueError):
                 review(cfg, self.spec)
 
+    def test_snapshot_memory_is_explicit_and_rechecked(self):
+        cfg = {"PROTECTED": [], "MANAGED_GUESTS": {"104": ["qemu", "demo"]}}
+        self.live["type"] = "qemu"
+        base = "/nodes/a/qemu/104"
+        self.routes[base + "/feature?feature=snapshot"] = {"hasFeature": 1}
+        self.routes[base + "/snapshot"] = []
+        runtime = self.routes[base + "/status/current"] = dict(name="demo", qmpstatus="running")
+        store = dict(storage="local", content="images", active=1, avail=4 << 30)
+        self.routes["/nodes/a/storage"] = [store]
+        self.conf.update(memory="1024", scsi0="local:disk,size=4G")
+        spec = dict(self.spec, kind="qemu", action="snapshot", snapshot="example", vmstate=1)
+        self.assertEqual(review(cfg, spec)[1], {"snapname": "example"})
+        for invalid in [1, "true", None]:
+            with self.assertRaises(ValueError):
+                review(cfg, dict(spec, memory=invalid))
+        spec["memory"] = True
+        self.assertEqual(review(cfg, spec)[1], {"snapname": "example", "vmstate": 1})
+        for obj, changes in [(runtime, dict(qmpstatus="paused")), (store, dict(avail=100)),
+                             (store, dict(active=0)), (self.conf, dict(efidisk0="different:vol"))]:
+            with patch.dict(obj, changes), self.assertRaises(ValueError):
+                review(cfg, spec)
+        self.live.update(status="stopped")
+        with self.assertRaises(ValueError):
+            review(cfg, dict(spec, state="stopped"))
+
     def test_vm_power(self):
         cfg = {"PROTECTED": [], "MANAGED_GUESTS": {"104": ["qemu", "demo"]}}
         self.live["type"] = "qemu"

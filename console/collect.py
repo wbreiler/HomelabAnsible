@@ -144,7 +144,8 @@ def collect(cfg):
             for snap in snapshots:
                 if user_snapshot(snap["name"]):
                     data["snapshots"].append(dict(name=snap["name"], vmid=guest["vmid"], node=guest["node"],
-                                                  created=snap.get("snaptime"), state=snap.get("snapstate")))
+                                                  created=snap.get("snaptime"), state=snap.get("snapstate"),
+                                                  memory=bool(snap.get("vmstate"))))
     seen = set()
     for store in data["storage"]:
         node, name = store["node"], store["storage"]
@@ -368,6 +369,34 @@ def migration(cfg, guest, options, base, target):
     return args, notes
 
 
+def ram_snapshot(cfg, guest, base, options):
+    if guest["type"] != "qemu" or guest["status"] != "running" or not managed(cfg, guest):
+        raise ValueError("Only a managed running VM can include memory.")
+    current = api(cfg, base + "/status/current")
+    if current.get("name") != guest["name"] or current.get("qmpstatus") != "running":
+        raise ValueError("VM runtime changed. Refresh before retrying.")
+    memory = str(options.get("memory", "")).split(",")[0].removeprefix("current=")
+    if not memory.isdecimal() or not int(memory):
+        raise ValueError("Cannot verify VM memory.")
+    # PVE 9 QemuConfig allocates twice current RAM plus 500 MiB for device state.
+    required = (2 * int(memory) + 500) * 2**20
+    store = options.get("vmstatestorage")
+    if not store:
+        devices = {"volumes": [], "networks": []}
+        config(guest, devices, options)
+        stores = {d["storage"] for d in devices["volumes"]}
+        if len(stores) != 1:
+            raise ValueError("Cannot determine a single VM state storage. Use a disk-only snapshot.")
+        store = stores.pop()
+    storage = next((r for r in api(cfg, f"/nodes/{guest['node']}/storage") if r["storage"] == store), {})
+    if not storage.get("active") or not {"images", "vm-state"}.intersection(storage.get("content", "").split(",")):
+        raise ValueError("Cannot verify VM state storage. Use a disk-only snapshot.")
+    if (storage.get("avail") or 0) < required:
+        raise ValueError("Insufficient free space for VM memory. Use a disk-only snapshot.")
+    return [f"Include RAM and device state. Estimated state allocation on {store} is {required / 2**30:.2f} GiB.",
+            "Saved memory may contain passwords and keys. The VM may pause briefly. This snapshot is not a backup."]
+
+
 def review(cfg, body):
     guest = live_guest(cfg, body)
     vmid, host, kind = guest["vmid"], guest["node"], guest["type"]
@@ -434,7 +463,13 @@ def review(cfg, body):
         if any(x["name"] == name for x in api(cfg, base + "/snapshot")):
             raise ValueError("This snapshot name already exists.")
         args = {"snapname": name}
-        notes = ["Disk snapshot only. Memory is excluded. A snapshot uses guest storage and does not replace a backup."]
+        if type(body.get("memory", False)) is not bool:
+            raise ValueError("Invalid memory option.")
+        if body.get("memory"):
+            notes = ram_snapshot(cfg, guest, base, options)
+            args["vmstate"] = 1
+        else:
+            notes = ["Disk snapshot only. Memory is excluded. A snapshot uses guest storage and does not replace a backup."]
     else:
         if "Datastore.AllocateSpace" not in permissions.get("/storage/mnemosyne", {}):
             raise ValueError("Backup storage permission is missing.")

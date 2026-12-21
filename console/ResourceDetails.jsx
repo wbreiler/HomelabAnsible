@@ -7,14 +7,14 @@ import { date, gib } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
-  policy: "Firewall options", replication: "Replication status",
+  permissions: "Permissions", policy: "Firewall options", replication: "Replication status",
 };
 const hostViews = {
   network: "Network", dns: "DNS", clock: "Time", drives: "Disks", zfs: "ZFS",
   services: "Services", updates: "Available updates", certificates: "Certificates",
 };
 const guestViews = {
-  settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
+  disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
   aliases: "Firewall aliases", ipsets: "Firewall IP sets",
 };
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -50,7 +50,7 @@ function Performance({ data, guest, period }) {
 function display(key, value) {
   if (value == null) return "—";
   if (["time", "notafter", "notbefore", "snaptime", "last_sync", "next_sync"].includes(key)) return date(value);
-  if (["size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
+  if (typeof value === "number" && ["total-bytes", "used-bytes", "size", "alloc", "free", "mem", "maxmem", "swap", "maxswap", "disk", "maxdisk",
     "diskread", "diskwrite", "netin", "netout"].includes(key)) return gib(value);
   if (key === "uptime") return Math.floor(value / 86400) + "d " + Math.floor(value % 86400 / 3600) + "h " + Math.floor(value % 3600 / 60) + "m";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -95,10 +95,13 @@ function Records({ rows }) {
   }))} />;
 }
 
-export default function ResourceDetails({ item = {}, cluster }) {
-  const guest = !!item.Type;
-  const views = options({ ...common, ...(guest ? guestViews : hostViews),
-    ...(item.Type === "LXC" && item.State === "running" && { interfaces: "Live addresses" }) });
+export default function ResourceDetails({ item = {}, cluster, managed }) {
+  const snapshot = item.Snapshot;
+  const guest = !!item.Type || !!snapshot;
+  const views = snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
+    ...(guest && managed && { "firewall-log": "Firewall log" }),
+    ...(guest && (managed || item.Type === "LXC") && item.State === "running" && { interfaces: "Live addresses" }),
+    ...(managed && item.Type === "VM" && item.State === "running" && { os: "Guest OS", filesystems: "Guest filesystems" }) });
   const [view, select] = useState(views[0]);
   const [page, turn] = useState(0);
   const [period, range] = useState(periods[0]);
@@ -108,7 +111,7 @@ export default function ResourceDetails({ item = {}, cluster }) {
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const url = cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (history ? "?period=" + period.value : tasks ? "?page=" + page : "");
+    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) : history ? "?period=" + period.value : tasks ? "?page=" + page : "");
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -117,8 +120,11 @@ export default function ResourceDetails({ item = {}, cluster }) {
       try {
         const response = await fetch(url, { signal: controller.signal });
         if (response.status === 401) return location.assign("/");
-        if (!response.ok) throw Error();
         const rows = await response.json();
+        if (!response.ok) {
+          if (!controller.signal.aborted) update({ url, error: true, message: rows.error });
+          return;
+        }
         if (controller.signal.aborted) return;
         update({ url, rows });
         if ((!cluster && view.value === "runtime") || history) timer = setTimeout(load, history ? 60000 : 5000);
@@ -132,20 +138,23 @@ export default function ResourceDetails({ item = {}, cluster }) {
   }, [open, url, version]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
-        {!cluster && <Select ariaLabel="Resource view" options={views} selectedOption={view}
+        {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
           onChange={e => { turn(0); select(e.detail.selectedOption); }} />}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
         <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>
       </SpaceBetween>
       {result?.url !== url ? <Spinner /> : result.error ?
-        <Alert type="error">Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.</Alert> :
+        <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
         history ? <Performance guest={guest} data={result.rows} period={period.value} /> : <Records rows={result.rows} />}
       {!cluster && view.value === "runtime" && "Runtime refreshes every five seconds."}
+      {snapshot && "Selected settings and disk options compared with the current configuration. Pending changes and file contents are excluded."}
+      {view.value === "firewall-log" && "Up to 200 recorded firewall events from the current host. Empty logs do not establish that traffic was allowed."}
+      {view.value === "permissions" && "Direct assignments and propagating parent rules. Group membership, pools and overrides can change effective access."}
+      {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
-      {item.Type === "VM" && view.value === "runtime" && " Live guest-agent addresses require additional permission."}
     </SpaceBetween>;
-  return cluster ? content : <ExpandableSection headerText="Monitoring and configuration" expanded={open}
+  return cluster ? content : <ExpandableSection headerText={snapshot ? "Compare with current settings" : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
 }

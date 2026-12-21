@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import activity, api, check_access, collect, live_guest, managed, power, review, task_ref
+from collect import activity, api, check_access, collect, live_guest, managed, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -351,8 +351,6 @@ CLUSTER_VIEWS = {
 
 @app.get("/cluster/<view>")
 def cluster_view(view):
-    from collect import pick
-
     if view not in CLUSTER_VIEWS:
         abort(404)
     path, fields = CLUSTER_VIEWS[view]
@@ -363,10 +361,66 @@ def cluster_view(view):
         return jsonify(error="Cluster data unavailable."), 502
 
 
+AGENT_READS = {"interfaces": "network-get-interfaces", "os": "get-osinfo", "filesystems": "get-fsinfo"}
+
+
+def agent_rows(row, base, view):
+    guest = live_guest(cfg, dict(id=row["vmid"], kind=row["type"], host=row["node"], name=row["name"]))
+    if guest["status"] != "running" or not managed(cfg, guest):
+        raise ValueError("VM unavailable")
+    data = api(cfg, base + "/agent/" + AGENT_READS[view])["result"]
+    if view == "os":
+        return [pick(data, "pretty-name name version kernel-release machine")]
+    if view == "filesystems":
+        return [pick(fs, "mountpoint type total-bytes used-bytes") for fs in data]
+    return [dict(pick(nic, "name hardware-address"), **pick(ip, "ip-address ip-address-type prefix"))
+            for nic in data for ip in (nic.get("ip-addresses") or [{}])]
+
+
+def disk_rows(entries):
+    rows = []
+    for entry in entries:
+        key = entry["key"]
+        if not re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|mp|efidisk|tpmstate|unused)\d+", key):
+            continue
+        for field in ("value", "pending"):
+            if not entry.get(field):
+                continue
+            source, *settings = entry[field].split(",")
+            source = source.removeprefix("file=").removeprefix("volume=")
+            storage = source.partition(":")[0]
+            if ":" not in source or not re.fullmatch(r"[a-zA-Z][\w.-]*", storage):
+                storage = "Empty" if source == "none" else "Host path"
+            flags = dict(part.split("=", 1) for part in settings if "=" in part)
+            details = pick(flags, "size media cache discard ssd iothread aio backup replicate ro shared mbps iops")
+            rows.append({"Device": key, "State": "Current" if field == "value" else "Pending",
+                         "Storage": storage, **details})
+        if entry.get("delete"):
+            rows.append({"Device": key, "State": "Pending removal"})
+    return rows
+
+
+SETTINGS = set(("cores sockets cpu cpulimit cpuunits memory balloon swap numa onboot startup "
+                "ostype arch machine bios boot scsihw agent hotplug protection unprivileged "
+                "features nameserver searchdomain citype ciupgrade keyboard tablet acpi kvm "
+                "console cmode tty shares vcpus").split())
+
+
+def visible_setting(key):
+    return key in SETTINGS or re.fullmatch(r"(?:net|ipconfig)\d+", key)
+
+
+def comparable(options):
+    values = {k: v for k, v in options.items() if visible_setting(k)}
+    for disk in disk_rows({"key": k, "value": v} for k, v in options.items()):
+        device = disk.pop("Device")
+        disk.pop("State")
+        values[device] = ", ".join(f"{k}={v}" for k, v in sorted(disk.items()))
+    return values
+
+
 @app.get("/inspect/<kind>/<resource>/<view>")
 def inspect_resource(kind, resource, view):
-    from collect import pick
-
     inventory = state.get("data", {})
     guest = kind == "guest"
     if guest:
@@ -410,6 +464,20 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if guest and row["type"] == "qemu" and view in AGENT_READS:
+            if row.get("status") != "running" or not managed(cfg, row):
+                abort(404)
+            try:
+                return jsonify(agent_rows(row, base, view))
+            except (requests.RequestException, KeyError, TypeError, ValueError):
+                return jsonify(error="Cannot read the guest agent. Check VM placement, agent service and VM.GuestAgent.Audit."), 502
+        if view == "permissions":
+            parent = "/vms" if guest else "/nodes"
+            path = parent + "/" + resource
+            return jsonify([pick(acl, "path type ugid roleid propagate") for acl in api(cfg, "/access/acl")
+                            if acl["path"] == path or (acl["path"] in ("/", parent) and acl.get("propagate") == 1)])
+        if guest and view == "disks":
+            return jsonify(disk_rows(api(cfg, base + "/pending")))
         if view == "tasks":
             page = request.args.get("page", "0")
             if not re.fullmatch(r"[0-9]{1,5}", page):
@@ -435,12 +503,25 @@ def inspect_resource(kind, resource, view):
             fields[view] = ("rrddata?timeframe=" + period,
                             "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait")
         if guest and view == "settings":
-            allowed = set(("cores sockets cpu cpulimit cpuunits memory balloon swap numa onboot startup "
-                           "ostype arch machine bios boot scsihw agent hotplug protection unprivileged "
-                           "features nameserver searchdomain citype ciupgrade keyboard tablet acpi kvm "
-                           "console cmode tty shares vcpus").split())
             return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
-                            if r["key"] in allowed or re.fullmatch(r"(?:net|ipconfig)\d+", r["key"])])
+                            if visible_setting(r["key"])])
+        if guest and view == "compare":
+            name = request.args.get("snapshot")
+            if not user_snapshot(name) or not any(s["vmid"] == row["vmid"] and s["name"] == name
+                                                  for s in inventory.get("snapshots", [])):
+                abort(404)
+            saved = comparable(api(cfg, base + "/snapshot/" + name + "/config"))
+            current = comparable(api(cfg, base + "/config?current=1"))
+            return jsonify([{"Setting": k, "Snapshot": saved.get(k), "Current": current.get(k),
+                             "Change": "Added" if k not in saved else "Removed" if k not in current else
+                             "Changed" if saved[k] != current[k] else "Unchanged"}
+                            for k in sorted(saved.keys() | current.keys(), key=lambda k: (saved.get(k) == current.get(k), k))])
+        if guest and view == "firewall-log":
+            if not managed(cfg, row):
+                abort(404)
+            lines = api(cfg, base + "/firewall/log?limit=200")
+            return jsonify([{"Line": line["n"], "Event": line["t"][:1024] if not private_line.search(line["t"])
+                             else "[sensitive line hidden]"} for line in lines if line["t"].startswith(resource + " ")])
         if view not in fields:
             abort(404)
         path, keys = fields[view]

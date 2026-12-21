@@ -42,6 +42,49 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]
     assert client.get("/inspect/guest/104/settings", **opts).json == [dict(key="cores", value=2, pending=4)]
+    api.return_value = [dict(key="scsi0", value="file=store:drive,cache=none,size=32G",
+                             pending="store:disk,size=64G,serial=secret"),
+                        dict(key="mp0", value="/private/path,mp=/host,ro=1", delete=1),
+                        dict(key="cipassword", value="secret")]
+    disks = client.get("/inspect/guest/104/disks", **opts).json
+    assert len(disks) == 4 and disks[1]["size"] == "64G" and disks[0]["Storage"] == "store"
+    assert disks[2]["Storage"] == "Host path" and disks[3]["State"] == "Pending removal"
+    assert "secret" not in str(disks) and "/private" not in str(disks)
+    api.return_value = [dict(path="/", propagate=1), dict(path="/vms", propagate=0),
+                        dict(path="/vms/104", roleid="demo", secret="hidden"), dict(path="/vms/1040", propagate=1)]
+    assert client.get("/inspect/guest/104/permissions", **opts).json == [
+        dict(path="/", propagate=1), dict(path="/vms/104", roleid="demo")]
+    vm = dict(type="qemu", node="src", vmid=104, name="vm", status="running")
+    with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), \
+            patch.dict(server.state, data={"guests": [vm]}), patch("collect.api", return_value=[vm]):
+        api.return_value = {"result": [{"name": "eth0", "secret": "private", "ip-addresses": [
+            {"ip-address": "192.0.2.2", "prefix": 24, "extra": "private"}]}]}
+        assert client.get("/inspect/guest/104/interfaces", **opts).json == [
+            {"name": "eth0", "ip-address": "192.0.2.2", "prefix": 24}]
+        api.assert_called_with(server.cfg, "/nodes/src/qemu/104/agent/network-get-interfaces")
+        api.return_value = {"result": [{"mountpoint": "/", "disk": "secret", "used-bytes": 1}]}
+        assert client.get("/inspect/guest/104/filesystems", **opts).json == [{"mountpoint": "/", "used-bytes": 1}]
+        api.return_value = {"result": {"pretty-name": "Linux", "other": "secret"}}
+        assert client.get("/inspect/guest/104/os", **opts).json == [{"pretty-name": "Linux"}]
+        assert client.get("/inspect/guest/104/get-users", **opts).status_code == 404
+        vm["status"] = "stopped"
+        assert client.get("/inspect/guest/104/os", **opts).status_code == 404
+    with patch.dict(server.state["data"], snapshots=[dict(vmid=104, name="old")]):
+        url = "/inspect/guest/104/compare?snapshot="
+        assert client.get(url + "other", **opts).status_code == 404
+        assert client.get(url + "../", **opts).status_code == 404
+        api.side_effect = [dict(cores=1, cipassword="secret", mp0="/private,ro=1"),
+                           dict(cores=2, sshkeys="secret", mp0="/private,ro=1")]
+        diff = client.get(url + "old", **opts).json
+        assert diff[0] == dict(Setting="cores", Current=2, Snapshot=1, Change="Changed")
+        assert "secret" not in str(diff) and "/private" not in str(diff)
+        api.side_effect = None
+    api.return_value = [dict(n=1, t="104 rule"), dict(n=2, t="104 token=hidden"), dict(n=3, t="1040 unrelated")]
+    assert client.get("/inspect/guest/104/firewall-log", **opts).status_code == 404
+    with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
+            server.state["data"]["guests"][0], name="vm"):
+        assert client.get("/inspect/guest/104/firewall-log", **opts).json == [
+            {"Line": 1, "Event": "104 rule"}, {"Line": 2, "Event": "[sensitive line hidden]"}]
     api.return_value = [dict(time=1, cpu=0.5, token="secret")]
     assert client.get("/inspect/host/src/history?period=day", **opts).json == [dict(time=1, cpu=0.5)]
     api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day")

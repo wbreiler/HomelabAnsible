@@ -34,6 +34,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, report] = useState(null);
+  const [memory, includeMemory] = useState(false);
   const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
   const deleting = action === "delete-snapshot";
@@ -98,6 +99,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       host: item.Host, state: item.State, action };
     if (action === "migrate") spec.target = target.value;
     if (action === "snapshot" || deleting) spec.snapshot = snapshot;
+    if (action === "snapshot" && memory) spec.memory = true;
     try {
       if (!plan && !isPower) {
         setPlan(await request("/guest/review", spec));
@@ -167,9 +169,13 @@ export default function GuestActions({ item, nodes, inventory, management, prote
                     onChange={({ detail }) => select(detail.selectedOption)} />
                 </FormField>
               ) : action === "snapshot" ? (
-                <FormField label="Snapshot name" description="Start with a letter. Use up to 40 letters, numbers, hyphens or underscores.">
+                <SpaceBetween size="xs"><FormField label="Snapshot name" description="Start with a letter. Use up to 40 letters, numbers, hyphens or underscores.">
                   <Input value={snapshot} disabled={busy} onChange={({ detail }) => setSnapshot(detail.value)} />
                 </FormField>
+                {item.Type === "VM" && item.Runtime === "running" && <Checkbox checked={memory}
+                  disabled={busy} onChange={e => includeMemory(e.detail.checked)}>
+                  Include VM memory and device state. Saved RAM can contain secrets and uses extra storage.
+                </Checkbox>}</SpaceBetween>
               ) : "Check availability for a single guest backup to Mnemosyne."}
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
@@ -196,7 +202,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
               ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
               <Button key={a} disabled={gated || !!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
                 || (a === "snapshot" && item.Snapshots === "Unavailable")}
-                onClick={() => { report(null); confirm(""); setSnapshot(""); choose(a); }}>
+                onClick={() => { report(null); confirm(""); setSnapshot(""); includeMemory(false); choose(a); }}>
                 {labels[a]}
               </Button>
             ))}

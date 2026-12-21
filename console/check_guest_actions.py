@@ -34,6 +34,12 @@ def check_guest(cfg, guest):
             if not allowed or plan != collect.review(cfg, request):
                 raise RuntimeError(f"Unexpected or unstable review for {spec['id']} {action}")
             counts[action] += 1
+            if action == "snapshot" and spec["kind"] == "qemu" and spec["state"] == "running":
+                ram = dict(request, memory=True)
+                saved = collect.review(cfg, ram)
+                if saved[1].get("vmstate") != 1 or saved != collect.review(cfg, ram):
+                    raise RuntimeError("VM memory review changed")
+                counts["RAM snapshot"] += 1
         except ValueError as error:
             if not allowed and str(error) in ("Protected or invalid guest", "The console lacks permission for this guest.",
                                               "This guest is outside the managed guest list."):

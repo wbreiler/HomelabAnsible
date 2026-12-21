@@ -164,6 +164,7 @@ export function inventory(d) {
       })),
     snapshots: d.snapshots.map((x) => ({
       Snapshot: x.name,
+      Contents: x.memory ? "Disk and memory" : "Disk only",
       Created: date(x.created),
       State: x.state || "available",
       Guest: name(x.vmid),

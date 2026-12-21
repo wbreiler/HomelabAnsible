@@ -25,6 +25,10 @@ Check live QMP state at review, confirmation and task completion for both.
 Use a single-use review and typed guest name for VM hard reset.
 Expose only PBS verification state and protection flags for recovery status.
 Keep task identifiers, comments and owner details out of backup responses.
+Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
+and available capacity before submitting. Never create a snapshot for testing.
+Restrict agent reads to network interfaces, OS metadata and filesystem usage.
+Use the settings allowlist for snapshot comparisons and omit raw disk paths.
 Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
 from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion

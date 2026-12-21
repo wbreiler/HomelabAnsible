@@ -13,7 +13,7 @@ Use **Refresh** in the panel to retry a failed read.
 
 | Area | Available here | Remaining native workflows include |
 | --- | --- | --- |
-| Guests | Runtime, CPU, memory, network and disk rates, selected pending settings, LXC addresses, snapshot ancestry, replication and firewall views | Monitor, guest agent queries, cloud-init editor, device changes and permissions |
+| Guests | Runtime, CPU, memory, network and disk rates, pending disk settings, addresses, VM guest OS and filesystems, snapshot comparisons, ACLs, replication and firewall views | Monitor, cloud-init editor, device changes and permission edits |
 | Hosts | Runtime, performance, network, DNS, time, disks, ZFS, firewall, services, updates, certificates and replication | Shell, updates, service controls, disk operations and network changes |
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
@@ -48,6 +48,25 @@ Backups and restore choices show PBS verification and protection status.
 not test a guest restore. Protection prevents ordinary pruning on PBS.
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Inspect guest changes
+
+Select **Monitoring and configuration → Disks and mount points** for current
+and pending attachments. Host paths and disk identifiers are hidden.
+**Permissions** lists direct assignments and propagating parent rules.
+It does not calculate effective user access. The guest firewall log shows
+up to 200 current-host entries. Empty logs can mean logging is off.
+
+On running VMs, **Live addresses**, **Guest OS** and **Guest filesystems**
+use the QEMU guest agent. Install and enable the agent inside the guest first.
+The dedicated `NashCloudAgentAudit` role contains only `VM.GuestAgent.Audit`.
+Assign it separately to the service user and its token on approved VM paths
+without propagation. Check inherited grants independently. The dashboard reads
+only the three listed agent results, never signed-in users or file contents.
+
+Open **Snapshots**, select a snapshot and expand **Compare with current settings**.
+Changed settings appear first. The comparison excludes pending changes, host
+paths, credentials and disk contents. It cannot prove a snapshot will restore.
+
 ## Interactive guest console
 
 1. Select a running, managed guest in **Instances**.
@@ -97,7 +116,7 @@ a lock clears. Proxmox reserves temporary backup snapshots for its own use.
 | Force stop | Immediately cut power to a running guest. This can corrupt data. Try Shut down first. Review and type the guest name. HA can delay the stop. |
 | Delete snapshot | Select one named local snapshot, review its creation time and type its name. Deletion permanently removes that rollback point, including saved RAM. PBS backups remain intact. |
 | Migrate | Select another online host. A running LXC stops and restarts. A running VM requests live migration. A stopped guest stays offline. |
-| Create snapshot | Choose a unique name. The snapshot excludes RAM and consumes guest storage. |
+| Create snapshot | Choose a unique name. Disk-only is the default. Running VMs can opt into RAM. Review the state volume estimate and sensitive data warning. |
 | Back up now | Submit one snapshot-mode backup to Mnemosyne without requesting pruning. Containers can fall back to suspend mode. Excluded disks and bind mounts remain excluded. |
 | Open in Proxmox | Open the native console, hardware, firewall, replication, restore or task tab. Host details also link to the shell and cluster administration. |
 
@@ -173,7 +192,7 @@ ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_migrations.
 ssh "$CONSOLE" 'cd /opt/nash-cloud && python3 -Bu -' < console/check_guest_actions.py
 ```
 
-These read-only checks cover guest migrations, backup, snapshot creation,
+These read-only checks cover guest migrations, backup, disk-only snapshots, eligible RAM snapshots,
 existing snapshot deletion and force stop for running guests.
 They review reset and pause or resume when VM runtime and HA state permit. They repeat
 successful reviews to check stability. Inspect every refusal. The action
