@@ -918,3 +918,13 @@ assert.equal(checkPort(null, 443, { Macro: "HTTPS" }), "Inspect reference");
 assert.equal(checkPort(null, 443, { Direction: "group" }), "Inspect reference");
 assert.equal(checkPort("8", 8, { Protocol: "icmp" }), null);
 assert.equal(firewallPort({ "Destination port": "80", "Source port": "53" }, "Source port", 80), null);
+
+import { processorRows } from "./data.js";
+const cpuTable = processorRows({ host: "one", settings: [{ key: "cpu", value: "cputype=host,flags=+aes" }],
+  hosts: [{ host: "one", flags: ["aes", "avx"], models: [{ name: "host", custom: 0 }] },
+    { host: "two", flags: ["aes"], models: [] }, { host: "three" }] });
+assert.deepEqual(cpuTable.differences, ["avx"]);
+assert.equal(cpuTable.models[0].Guest, "Configured");
+assert.equal(cpuTable.models[0].two, "Not listed");
+assert.equal(cpuTable.flags[1].three, "Unavailable");
+assert.equal(cpuTable.hardware[0].Placement, "Current");

@@ -8,7 +8,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { processorRows, notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -21,6 +21,7 @@ const hostViews = {
   repositories: "Repositories and subscription", certificates: "Certificates",
 };
 const guestViews = {
+  processors: "CPU and memory",
   firewall: "Firewall overview", network: "Network adapters", disks: "Disks and mount points", settings: "Configuration and pending changes", snapshots: "Snapshot ancestry",
   aliases: "Firewall aliases", ipsets: "Firewall IP sets",
 };
@@ -482,6 +483,32 @@ function LiveHosts({ host, nodes, view }) {
   </SpaceBetween>;
 }
 
+function Processors({ report, vm }) {
+  const [only, filter] = useState(false);
+  const { hardware, configured, flags, models, differences } = processorRows(report);
+  const missing = report.hosts.filter(h => !h.flags || !h.model || (vm && !h.models?.length));
+  return <SpaceBetween size="s">
+    <Header variant="h3">Guest settings</Header>
+    {configured === "host" && <Alert type="warning">Host CPU passthrough exposes host-specific features. Nash Cloud requires an offline move for this VM.</Alert>}
+    {Object.entries(report.pins).map(([label, value]) => <div key={label}><strong>{label}</strong> · {value}</div>)}
+    {!!Object.keys(report.pins).length && <Alert>Pinning is from the current configuration. Check online CPU IDs and NUMA placement on each host before moving.</Alert>}
+    <GuestOptions rows={report.settings} />
+    <Header variant="h3" description="Current host readings. Available memory can include reclaimable memory. These checks do not establish migration compatibility.">Host comparison</Header>
+    {!!missing.length && <Alert type="warning">Incomplete processor inventory on {missing.map(h => h.host).join(", ")}. Refresh to retry.</Alert>}
+    <Records pageSize={10} rows={hardware} />
+    <ExpandableSection headerText={"Host CPU flags (" + flags.length + ")"}>
+      <SpaceBetween size="s">
+        <Checkbox checked={only} onChange={e => filter(e.detail.checked)}>Differences between reporting hosts ({differences.length})</Checkbox>
+        <Records key={String(only)} pageSize={12} rows={only ? flags.filter(r => differences.includes(r["CPU flag"])) : flags} />
+      </SpaceBetween>
+    </ExpandableSection>
+    {vm && <ExpandableSection headerText={"QEMU CPU models (" + models.length + ")"}>
+      <div>Configured model · {configured || "Not specified"}. Listed models can still require hardware features. Abstract models are listed for reference.</div>
+      <Records pageSize={12} rows={models} />
+    </ExpandableSection>}
+  </SpaceBetween>;
+}
+
 function GuestOptions({ rows }) {
   const [changes, filter] = useState(false);
   const pending = rows.filter(r => Number(r.delete) || r.pending != null);
@@ -681,7 +708,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + (notifications ? "notifications" : quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
+    "/" + view.value + (guest && view.value === "processors" ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
@@ -765,6 +792,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         impact ? <RecoveryImpact guest={instance} source={source} report={result.rows} backups={backups} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
+        guest && view.value === "processors" ? <Processors report={result.rows} vm={item.Type === "VM"} /> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
         runtime ? <GuestRuntime report={result.rows} paused={paused} metric={liveMetric} select={plotLive} /> :

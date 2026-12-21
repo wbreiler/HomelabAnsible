@@ -123,6 +123,10 @@ and validate numeric balloon fields and pressure percentages. LXC pressure
 can arrive as decimal strings. Never expose the raw monitor, device paths
 or process IDs. Reset live history on identity or runtime state changes,
 nonadvancing uptime, long gaps, pause and failed reads.
+For guest CPU comparisons match the current name on the inventory host.
+Allowlist numeric affinity and cpuset lists only. Keep pending settings
+separate from current pinning. Distinguish unavailable host data from
+missing flags or models. Never use the display to bypass migration checks.
 Allowlist nested host status fields. Keep free and available memory distinct.
 Drop failed host samples and show missing Secure Boot data as unknown.
 Keep bridge comparisons read-only. Match the exact bridge on each host,

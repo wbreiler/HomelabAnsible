@@ -1386,3 +1386,29 @@ export function sequenceCheck(row, host, shutdown, report) {
   return { command, result: report.result, notes: report.notes,
     href: report.result === "Passed" ? reviewLink(guest, action) : null };
 }
+
+export function processorRows({ hosts, settings, host }) {
+  const configured = settings.find(r => r.key === "cpu")?.value?.split(",")[0].replace(/^cputype=/, "");
+  const fields = (label, names, describe) => names.map(name => ({
+    [label]: name, ...Object.fromEntries(hosts.map(h => [h.host, describe(h, name)])),
+  }));
+  const names = [...new Set(hosts.flatMap(h => h.models?.map(m => m.name) || []))].sort();
+  const flags = [...new Set(hosts.flatMap(h => h.flags || []))].sort();
+  return {
+    configured,
+    hardware: hosts.map(h => ({
+      Host: h.host, Placement: h.host === host ? "Current" : "Other", Processor: h.model || "Unavailable",
+      Sockets: h.sockets, "Physical cores": h.cores, "Logical CPUs": h.cpus,
+      Memory: gib(h.memory?.total), Available: gib(h.memory?.available), Flags: h.flags?.length,
+    })),
+    models: fields("CPU model", names, (h, name) => {
+      if (!h.models) return "Unavailable";
+      const models = h.models.filter(m => m.name === name);
+      if (models.length !== 1) return models.length ? "Ambiguous" : "Not listed";
+      const m = models[0];
+      return [m.vendor, m.custom ? "Custom" : "Built-in", m.abstract ? "Abstract" : ""].filter(Boolean).join(" · ");
+    }).map(r => ({ ...r, Guest: r["CPU model"] === configured ? "Configured" : "—" })),
+    flags: fields("CPU flag", flags, (h, name) => !h.flags ? "Unavailable" : h.flags.includes(name) ? "Reported" : "Not listed"),
+    differences: flags.filter(name => hosts.some(h => h.flags && !h.flags.includes(name))),
+  };
+}

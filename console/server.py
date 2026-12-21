@@ -635,6 +635,53 @@ def counters(values, fields):
     return {k: v for k, v in pick(values, fields).items() if type(v) is int and 0 <= v < 2**53}
 
 
+def processor_report(row, base, nodes):
+    vm = row["type"] == "qemu"
+    current = api(cfg, base + "/config?current=1")
+    if not row.get("name") or current.get("name" if vm else "hostname") != row["name"]:
+        raise ValueError("Guest changed")
+    keys = "cpu sockets cores vcpus cpulimit cpuunits memory balloon swap shares numa".split()
+    settings = [setting_row(r) for r in api(cfg, base + "/pending") if r["key"] in keys]
+    pins = {}
+    def pin(label, value):
+        if label in pins or not isinstance(value, str) or not re.fullmatch(
+                r"[0-9]{1,6}(?:-[0-9]{1,6})?(?:,[0-9]{1,6}(?:-[0-9]{1,6})?)*", value):
+            pins[label] = "Unverified"
+        else:
+            pins[label] = value
+
+    if vm and "affinity" in current:
+        pin("CPU affinity", current["affinity"])
+    if not vm:
+        for k, v in current.get("lxc", []):
+            if re.fullmatch(r"lxc[.]cgroup2?[.]cpuset[.](cpus|mems)", k):
+                pin("Logical CPUs" if k.endswith("cpus") else "NUMA memory nodes", v)
+    reports = []
+    for node in nodes:
+        host = node["node"]
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", host):
+            raise ValueError("Invalid host")
+        report = dict(host=host)
+        reports.append(report)
+        try:
+            status = api(cfg, f"/nodes/{host}/status")
+            cpu = status["cpuinfo"]
+            report.update(counters(cpu, "sockets cores cpus"), model=cpu.get("model"),
+                          memory=counters(status.get("memory", {}), "total available"))
+            flags = cpu.get("flags", "").split()
+            if flags and all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", f) for f in flags):
+                report["flags"] = sorted(set(flags))
+        except (requests.RequestException, KeyError, TypeError, ValueError, AttributeError):
+            pass
+        if vm:
+            try:
+                models = api(cfg, f"/nodes/{host}/capabilities/qemu/cpu")
+                report["models"] = [pick(m, "name vendor custom abstract") for m in models if m["name"]]
+            except (requests.RequestException, KeyError, TypeError, ValueError):
+                pass
+    return jsonify(host=row["node"], settings=settings, pins=pins, hosts=reports)
+
+
 def guest_runtime(row, current):
     if (current.get("vmid") != row["vmid"] or current.get("name") != row["name"] or
             current.get("type", row["type"]) != row["type"]):
@@ -1063,7 +1110,7 @@ def inspect_resource(kind, resource, view):
         row = next((g for g in inventory.get("guests", []) if str(g["vmid"]) == resource), None)
         if not row or row["type"] not in ("qemu", "lxc") or not resource.isdecimal():
             abort(404)
-        if view in ("disks", "snapshots", "snapshot-disks") and "node" in request.args:
+        if view in ("processors", "disks", "snapshots", "snapshot-disks") and "node" in request.args:
             if request.args.getlist("node") != [row["node"]]:
                 abort(409)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
@@ -1279,6 +1326,8 @@ def inspect_resource(kind, resource, view):
             entries = api(cfg, base + "/pending")
             return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
                            changes=pending_changes(entries))
+        if guest and view == "processors":
+            return processor_report(row, base, inventory["nodes"])
         if guest and view == "settings":
             return jsonify([setting_row(r) for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])

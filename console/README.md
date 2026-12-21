@@ -83,6 +83,15 @@ This preview sends nothing and cannot verify delivery or legacy mail.
 Under **Instances → Monitoring and configuration**, select **Configuration
 and pending changes**. Filter by option name or Proxmox key. Select **Pending
 options only** to see edits and removals. This list covers explicit options.
+Choose **CPU and memory** to compare explicit guest settings and pending
+changes with each host’s processor, core count and memory. For pinned
+containers check the current CPU and NUMA memory node lists. VM affinity
+is shown when configured. Expand **Host CPU flags** to compare flags
+between reporting hosts. Missing inventories are excluded from differences.
+For VMs, search **QEMU CPU models** for the configured type or other models
+listed by each host. Model listings and flags cannot certify compatibility.
+Use the separate migration review before moving the guest.
+
 Use **Disks and mount points** for ACLs, quotas, EFI type and I/O limits.
 Snapshot comparisons include names, tags, time zones and template flags.
 Operation locks appear only in the configuration view.

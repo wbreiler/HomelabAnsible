@@ -19,6 +19,7 @@ client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
 assert client.get("/inspect/guest/104/retention?job=night", **opts).status_code == 401
 assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
+assert client.get("/inspect/guest/104/processors", **opts).status_code == 401
 assert client.get("/inspect/guest/104/snapshot-impact", **opts).status_code == 401
 assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code == 401
 assert client.get("/inspect/guest/104/power-check?action=start", **opts).status_code == 401
@@ -274,6 +275,26 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.side_effect = None
     api.return_value = [dict(storage="store", tn_api_key="secret")]
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
+    url = "/inspect/guest/104/processors"
+    with patch.dict(server.state["data"]["guests"][0], name="demo") as guest:
+        assert client.get(url + "?node=other", **opts).status_code == 409
+        api.side_effect = [dict(name="other")]
+        assert client.get(url, **opts).status_code == 502
+        api.side_effect = [dict(name="demo", affinity="0-2,4", args="hidden"),
+                           [dict(key="memory", value=2048), dict(key="cipassword", value="hidden")],
+                           dict(cpuinfo=dict(flags="b a", model="demo", cpus=4, secret="hidden")),
+                           [dict(name="host", vendor="default", custom=0, extra="hidden")]]
+        report = client.get(url, **opts).json
+        assert report["pins"] == {"CPU affinity": "0-2,4"} and "hidden" not in str(report)
+        assert report["hosts"][0]["flags"] == ["a", "b"] and report["hosts"][0]["models"][0]["name"] == "host"
+        guest["type"] = "lxc"
+        api.side_effect = [dict(hostname="demo", lxc=[["lxc.mount.entry", "/secret"],
+                           ["lxc.cgroup2.cpuset.cpus", "/secret"], ["lxc.cgroup2.cpuset.mems", "0"]]),
+                           [], server.requests.RequestException("secret")]
+        report = client.get(url, **opts).json
+        assert report["pins"] == {"Logical CPUs": "Unverified", "NUMA memory nodes": "0"}
+        assert report["hosts"] == [{"host": "src"}] and "secret" not in str(report)
+    api.side_effect = None
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]
     assert client.get("/inspect/guest/104/settings", **opts).json == [dict(key="cores", value=2, pending=4)]
     api.return_value = [dict(key="net0", value="bridge=br,unknown=secret", pending="tag=0,script=/private"),
