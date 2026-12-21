@@ -714,7 +714,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
-                <ResourceDetails backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
+                <ResourceDetails nodes={all.nodes} backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({

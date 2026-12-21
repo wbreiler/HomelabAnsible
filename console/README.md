@@ -62,6 +62,17 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Host services
+
+Open **Hosts → Monitoring and configuration → Services**. Select **Compare
+hosts** to group units by service name. Filter by name, host or status.
+The view checks every five seconds. Pause to inspect the latest 50 observed
+changes. Closing the panel or switching scope clears this history. A failed
+read removes that host from the totals and resets its comparison baseline.
+Proxmox can list missing units as dead. The view separates missing units
+from failed units. An enabled but inactive service can be a one-shot unit.
+The history covers sampled states only. It does not read the host journal.
+
 ## Host network
 
 Open **Hosts → Monitoring and configuration → Network**. Select an interface

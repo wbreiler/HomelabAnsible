@@ -649,6 +649,33 @@ export function guestOptions(rows) {
   }).sort((a, b) => a.Option.localeCompare(b.Option));
 }
 
+export function serviceStatus(reports, previous = [], time) {
+  const rows = [], changes = [], unavailable = [];
+  const old = new Map(previous.map(r => [r.Host + "/" + r.Service, r]));
+  for (const [Host, services] of reports) {
+    if (!services?.length) {
+      unavailable.push(Host);
+      continue;
+    }
+    for (const s of services) {
+      const Active = s["active-state"] || "unknown", Startup = s["unit-state"] || "unknown";
+      const State = s.state || "unknown";
+      const Status = Active === "failed" || State === "failed" ? "Failed" :
+        Startup === "not-found" ? "Not installed" : Active === "inactive" && Startup === "enabled" ?
+          "Enabled but inactive" : State;
+      const row = { Host, Service: s.name, Status, State, Active, Startup, Description: s.desc };
+      rows.push(row);
+      const before = old.get(Host + "/" + s.name);
+      for (const field of ["State", "Active", "Startup"]) {
+        if (before && before[field] !== row[field])
+          changes.push({ Time: time, Host, Service: s.name, Field: field, From: before[field], To: row[field] });
+      }
+    }
+  }
+  rows.sort((a, b) => a.Service.localeCompare(b.Service) || a.Host.localeCompare(b.Host));
+  return { rows, changes, unavailable };
+}
+
 export function hostNetwork(rows) {
   const byName = new Map(rows.map(r => [r.iface, r]));
   function path(name, seen) {

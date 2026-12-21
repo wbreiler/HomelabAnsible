@@ -125,6 +125,9 @@ For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse
 shutdown and ignored services. Never call startall or stopall.
+For service monitoring, match the host and unit name. Separate missing
+units from failures. Drop failed hosts from totals and comparisons.
+Stop polling on pause, collapse and navigation. Do not fetch host journals.
 Build host network paths from the same host response. Handle missing
 members and cycles. Exclude free-form options, scripts and comments.
 For SMART, bind opaque selections to the host, current device path and

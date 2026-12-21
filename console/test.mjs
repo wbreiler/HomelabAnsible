@@ -1,6 +1,18 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const unit = { name: "daemon", state: "running", "active-state": "active", "unit-state": "enabled" };
+const firstServices = serviceStatus([["a", [unit]], ["b", [unit]]]);
+const nextServices = serviceStatus([["a", null], ["b", [
+  { ...unit, "active-state": "failed" },
+  { name: "missing", state: "dead", "unit-state": "not-found" },
+  { ...unit, name: "idle", "active-state": "inactive", state: "dead" },
+]]], firstServices.rows, "now");
+assert.deepEqual(nextServices.unavailable, ["a"]);
+assert.deepEqual(nextServices.rows.map(r => r.Status), ["Failed", "Enabled but inactive", "Not installed"]);
+assert.deepEqual(nextServices.changes, [{ Time: "now", Host: "b", Service: "daemon", Field: "Active", From: "active", To: "failed" }]);
+assert.equal(serviceStatus([["a", [unit]]], nextServices.rows).changes.length, 0);
 
 const options = guestOptions([{ key: "tags", value: "lab", delete: 1 },
   { key: "swap", value: 512, pending: 0 }, { key: "onboot", value: "1", pending: "0" }]);

@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -158,6 +158,60 @@ function DiskHealth({ report, zfs }) {
   </SpaceBetween>;
 }
 
+function Services({ host, nodes }) {
+  const [all, compare] = useState(false);
+  const [paused, pause] = useState(false);
+  const [version, refresh] = useState(0);
+  const [report, show] = useState(null);
+  const hosts = (all ? nodes.map(n => n.Host).sort() : [host]).join(",");
+  useEffect(() => {
+    if (paused) return;
+    const controller = new AbortController();
+    let timer;
+    async function read() {
+      const reports = await Promise.all(hosts.split(",").map(async name => {
+        try {
+          const res = await fetch("/inspect/host/" + encodeURIComponent(name) + "/services", { signal: controller.signal });
+          if (res.status === 401) location.assign("/");
+          const rows = res.ok && await res.json();
+          if (Array.isArray(rows) && rows.every(r => typeof r?.name === "string")) return [name, rows];
+        } catch { /* Show unavailable hosts separately. */ }
+        return [name, null];
+      }));
+      if (controller.signal.aborted) return;
+      const time = new Date().toLocaleTimeString();
+      show(previous => {
+        const last = previous?.hosts === hosts ? previous : null;
+        const status = serviceStatus(reports, last?.rows, time);
+        return { ...status, hosts, time, changes: [...status.changes, ...(last?.changes || [])].slice(0, 50) };
+      });
+      timer = setTimeout(read, 5000);
+    }
+    read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [hosts, paused, version]);
+  const current = report?.hosts === hosts ? report : null;
+  const count = label => current.rows.filter(r => r.Status === label).length;
+  return <SpaceBetween size="s">
+    <SpaceBetween direction="horizontal" size="s">
+      <Button disabled={!current} onClick={() => pause(!paused)}>{paused ? "Resume updates" : "Pause updates"}</Button>
+      <Button disabled={paused} iconName="refresh" onClick={() => refresh(v => v + 1)}>Refresh</Button>
+      {nodes.length > 1 && <Checkbox checked={all} onChange={e => { pause(false); compare(e.detail.checked); }}>Compare hosts</Checkbox>}
+    </SpaceBetween>
+    {!current ? <Spinner /> : <>
+      {!!current.unavailable.length && <Alert type="warning">Service status unavailable on {current.unavailable.join(", ")}. {paused ? "Updates paused." : "Retrying."}</Alert>}
+      <div>{paused ? "Paused" : "Live · every 5 seconds"} · Checked at {current.time}</div>
+      {!!current.rows.length && <>
+        <div>{current.rows.length} entries · {count("running")} running · {count("Failed")} failed · {count("Enabled but inactive")} enabled but inactive · {count("Not installed")} not installed</div>
+        <Records rows={current.rows} />
+      </>}
+      <strong>Observed changes</strong>
+      <div>Latest 50 changes between successful samples in this view. Short transitions can be missed.</div>
+      {current.changes.length ? <Records rows={current.changes} /> : "No changes observed."}
+    </>}
+  </SpaceBetween>;
+}
+
 function GuestOptions({ rows }) {
   const [changes, filter] = useState(false);
   const pending = rows.filter(r => Number(r.delete) || r.pending != null);
@@ -259,7 +313,7 @@ function SnapshotTree({ rows, id, inventory }) {
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
+export default function ResourceDetails({ nodes = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const [peer, compare] = useState(null);
   const [changed, differences] = useState(false);
@@ -287,6 +341,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const io = view.value === "io";
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
+  const services = view.value === "services";
+  const selfUpdating = firewall || services;
   const tasks = view.value === "tasks";
   const history = view.value === "history";
   const [device, inspect] = useState("");
@@ -301,7 +357,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
-    if (!open || firewall || (io && paused)) return;
+    if (!open || selfUpdating || (io && paused)) return;
     const controller = new AbortController();
     let timer, previous;
     async function load() {
@@ -324,7 +380,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
     update(null);
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [open, url, version, firewall, io, paused, item.Name, item.Host, item.Type]);
+  }, [open, url, version, selfUpdating, io, paused, item.Name, item.Host, item.Type]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
@@ -348,11 +404,12 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
         {io && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
           {paused ? "Resume updates" : "Pause updates"}
         </Button>}
-        {!firewall && !paused && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
+        {!selfUpdating && !paused && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
       </SpaceBetween>
       {sets && setName && <strong>Members of {setName}</strong>}
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
-      {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
+      {services ? (open && <Services host={item.Host} nodes={nodes} />) :
+        firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
