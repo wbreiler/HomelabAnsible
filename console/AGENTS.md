@@ -99,7 +99,9 @@ and a unique matching storage record. Report PBS verification separately.
 Never retry a write when confirmation fails.
 Match live guest task suggestions by source host, VMID and compatible
 task type. Label batch backups separately and never infer lock ownership.
-Keep only recognized LXC sync amounts, durations and phase labels. Guest
+Keep only recognized LXC sync amounts, durations and phase labels.
+Keep processed and uploaded amounts separate and preserve zero in LXC
+progress lines. Never derive completion or a percentage from either value. Guest
 resume does not mean backup completion or lock release.
 Keep VM phases, bitmap states and byte counts scoped to explicit QEMU
 attempts. Accept only known device IDs and event formats. A freeze or thaw

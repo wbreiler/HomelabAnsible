@@ -527,6 +527,17 @@ assert.equal(uploading.entries[0].phase, "Directory upload");
 assert.equal(uploading.entries[1].phase, undefined);
 assert(!JSON.stringify(uploading).includes("private"));
 assert.equal(backupResults(uploading, false, [])[0].result, "Incomplete");
+const processed = backupChunk(started, runLines(["INFO: processed 5.846 GiB in 1m, uploaded 0 B"]));
+assert.deepEqual(processed.entries[0].upload, { processed: "5.846 GiB", elapsed: "1m", uploaded: "0 B" });
+const moreBytes = backupChunk(processed, runLines([
+  "INFO: processed 48.685 GiB in 8m 2s, uploaded 4.5 MiB",
+  "INFO: processed 1 GiB in 9m, uploaded 2 B /private",
+  "INFO: Starting Backup of VM 102 (qemu)",
+  "INFO: processed 1 GiB in 1m, uploaded 0 B",
+]));
+assert.deepEqual(moreBytes.entries[0].upload, { processed: "48.685 GiB", elapsed: "8m 2s", uploaded: "4.5 MiB" });
+assert.equal(moreBytes.entries[1].upload, undefined);
+assert.equal(backupResults(moreBytes, true, [])[0].result, "Incomplete");
 const selectedDevices = backupChunk(started, runLines([
   "INFO: including mount point rootfs ('/') in backup",
   "INFO: including mount point rootfs ('/') in backup",

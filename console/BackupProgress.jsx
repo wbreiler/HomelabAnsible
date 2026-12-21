@@ -30,6 +30,8 @@ export default function BackupProgress({ run, done, backups = [] }) {
           Object.entries(r.vm).map(([key, value]) => <div key={key}>{key === "Phase" ? <strong>{value}</strong> : key + " · " + value}</div>) : "—" }] : []),
         ...(rows.some(r => r.transfer || r.phase) ? [{ id: "transfer", header: "Last reported transfer", cell: r => r.phase ?
           <><strong>{r.phase}</strong>
+            {r.upload && <><div>Processed · {r.upload.processed} in {r.upload.elapsed}</div>
+              <div>Uploaded · {r.upload.uploaded}</div></>}
             {r.firstSync && <div>Initial sync · {r.firstSync}</div>}
             {r.finalSync && <div>Final sync · {r.finalSync}</div>}
             {r.resumedAfter && <div>Guest resumed after {r.resumedAfter}</div>}</> : r.transfer ?

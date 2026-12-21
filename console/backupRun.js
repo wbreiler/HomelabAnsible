@@ -50,6 +50,12 @@ export function backupChunk(previous, lines) {
     }
     if (!last || last.result) continue;
     if (last.type === "lxc") {
+      const progress = /^INFO: processed (\d+(?:\.\d+)? (?:[KMGTPE]i)?B) in (\d+[dhms](?: \d+[hms]){0,3}), uploaded (\d+(?:\.\d+)? (?:[KMGTPE]i)?B)$/.exec(text);
+      if (progress) {
+        const [, processed, elapsed, uploaded] = progress;
+        entries[entries.length - 1] = { ...last, phase: "Directory upload", upload: { processed, elapsed, uploaded } };
+        continue;
+      }
       const sync = /^INFO: (first|final) sync finished - transferred (\d+(?:\.\d+)?[KMGTPE]?) bytes in (\d+)s$/.exec(text);
       const resumed = /^INFO: guest is online again after (\d+) seconds?$/.exec(text);
       const phase = text.startsWith("INFO: starting first sync ") ? "Initial sync" :

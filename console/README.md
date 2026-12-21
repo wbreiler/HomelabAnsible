@@ -389,6 +389,9 @@ log inside the instance or open **Backup runs** to browse recent jobs.
 Batch tasks without a VMID may cover other guests. Check the guest list
 in the log. For LXCs the transfer column shows reported initial and final
 sync sizes and times, suspension and resume events and directory upload.
+During directory upload, the latest progress report separates bytes processed
+from bytes uploaded. Zero uploaded bytes can accompany ongoing processing.
+The elapsed time belongs to that report. There is no estimated percentage.
 Resuming the guest does not release the backup lock. For recognized VM
 transfer lines the table shows
 the latest percentage, processed size, elapsed time and read/write rates.
