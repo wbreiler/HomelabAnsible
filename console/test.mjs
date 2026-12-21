@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const slots = scheduledStarts({ starts: { daily: [200], hourly: [100, 200] }, jobs: [
   {kind: "backup", schedule: "daily", guests: [1, 2]}, {kind: "backup", schedule: "daily", guests: null},
@@ -258,6 +258,17 @@ const pools = inventory({ ...source, volumes: [
 ], images: [{ node: "Shared", storage: "shared", volid: "shared:iso/a.iso", format: "iso" }] });
 assert.deepEqual(poolContents({ Pool: "local", Host: "a" }, pools).map(i => i.href), ["#volumes/1%7Crootfs"]);
 assert.deepEqual(poolContents({ Pool: "shared", Host: "Shared" }, pools).map(i => i.Name), ["machine", "sample", "a.iso"]);
+const storageBranches = resourceTree(pools, "Storage");
+assert.equal(storageBranches.length, 3);
+const unlisted = resourceTree({ ...pools, storage: [] }, "Storage");
+assert.equal(unlisted[0].href, "#volumes");
+assert.equal(unlisted[0].children.length, pools.volumes.length);
+assert.deepEqual(storageBranches.find(g => g.href === "#storage/local%7Ca").children.map(x => x.href), ["#volumes/1%7Crootfs"]);
+assert.equal(resourceTree(pools, "Storage", "A.ISO")[0].children[0].href, "#images/Shared%7Cshared%3Aiso%2Fa.iso%7Ca.iso");
+const byTag = resourceTree({instances: [{ID: 100, Tags: "blue;green;blue", Name: "demo"}]}, "Tag");
+assert.equal(new Set(byTag.flatMap(r => r.children.map(c => c.id))).size, 2);
+assert.equal(resourceTree({instances: [], nodes: [{Host: "empty"}]}, "Host")[0].href, "#nodes/empty");
+assert.equal(resourceTree({instances: [{ID: 100, Pool:"a+b"}]}, "Pool")[0].href, "#instances?Pool=a%2Bb");
 assert.equal(performanceValue({ used: 3, total: 10 }, "utilization"), 30);
 assert.equal(performanceValue({ used: 0, total: 0 }, "utilization"), null);
 

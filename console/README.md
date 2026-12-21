@@ -4,6 +4,17 @@ Nash Cloud runs on a dedicated Debian 13 LXC. The browser needs a LAN or
 Tailscale route to the private HTTPS proxy. The service has no dependency on a
 Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://cloudscape.design/).
 
+## Resource navigation
+
+Select **Hosts**, **Storage pools**, **Resource pools**, **Tags** or **Guest types**
+from the sidebar menu. Choose **Services** to return to the page list.
+Filter the tree by guest name, VMID, state or storage volume ID. Selecting
+a host or storage pool opens its details. Resource pool and tag links open
+filtered instance lists. A guest with several tags appears under each tag.
+Storage groups show configured attachments and visible media. Bind mounts
+and volumes without a visible pool appear under **No matching pool**.
+The top search also accepts disk IDs. Refresh inventory after a move.
+
 ## Live resource usage
 
 Open **Compute → Live resource usage** to rank VMs and containers by CPU,

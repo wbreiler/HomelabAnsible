@@ -1,3 +1,4 @@
+import ResourceNavigation from "./ResourceNavigation";
 import VolumeReferences from "./VolumeReferences";
 import Templates from "./Templates";
 import FirewallRules from "./FirewallRules";
@@ -866,10 +867,10 @@ function App() {
     description: "Console page",
   }));
   if (rows)
-    for (const k of ["nodes", "instances", "storage", "images"])
+    for (const k of ["nodes", "instances", "storage", "images", "volumes"])
       for (const x of rows[k])
         options.push({
-          label: Object.values(x)[0],
+          label: k === "volumes" ? [x.Guest, x.Device, x.Volume || x.Storage].join(" · ") : Object.values(x)[0],
           value: k + "/" + token(k, x),
           description: [labels[k], x.Type, x.ID, x.Host].filter(Boolean).join(" · "),
         });
@@ -921,11 +922,9 @@ function App() {
         contentType="default"
         navigationWidth={235}
         navigation={
-          <SideNavigation
-            activeHref={"#" + id}
-            header={{ text: "Nash Cloud", href: "#home" }}
-            items={navigation}
-          />
+          <ResourceNavigation inventory={rows} active={path}>
+            <SideNavigation activeHref={"#" + id} header={{ text: "Nash Cloud", href: "#home" }} items={navigation} />
+          </ResourceNavigation>
         }
         ariaLabels={{
           navigation: "Service navigation",

@@ -625,6 +625,51 @@ export function instanceGroups(rows, field) {
   return [...groups.values()].sort((a, b) => a.Name.localeCompare(b.Name, "en", { numeric: true }));
 }
 
+export function resourceTree(inventory, view, query = "") {
+  const needle = query.trim().toLowerCase();
+  const groups = [];
+  if (view === "Storage") {
+    for (const p of inventory.storage) {
+      const href = "#storage/" + encodeURIComponent(p.Pool + "|" + p.Host);
+      groups.push({ id: href, href, label: p.Pool + " · " + p.Host, detail: p.State,
+        children: poolContents(p, inventory).map(x => ({
+          href: x.href, label: x.ID ? x.ID + " · " + x.Name + " · " + x.Device : x.Name,
+          detail: [x.Host, x.Role, x.Size].filter(Boolean).join(" · "), search: x.Volume,
+        })) });
+    }
+    const listed = new Set(groups.flatMap(group => group.children.map(x => x.href)));
+    const other = inventory.volumes.map(v => ({
+      href: "#volumes/" + encodeURIComponent(v.ID + "|" + v.Device),
+      label: v.ID + " · " + v.Guest + " · " + v.Device,
+      detail: v.Host + " · " + v.Role, search: v.Volume,
+    })).filter(x => !listed.has(x.href));
+    if (other.length) groups.push({ id: "#volumes", href: "#volumes", label: "No matching pool", children: other });
+  } else {
+    const grouped = instanceGroups(inventory.instances, view);
+    if (view === "Host") {
+      for (const node of inventory.nodes) {
+        if (!grouped.some(g => g.value === node.Host)) grouped.push({ value: node.Host, Name: node.Host, members: [] });
+      }
+    }
+    for (const g of grouped) {
+      const node = view === "Host" && inventory.nodes.find(n => n.Host === g.value);
+      const href = node ? "#nodes/" + encodeURIComponent(node.Host) : "#instances?" + new URLSearchParams({ [view]: g.value });
+      groups.push({ id: href, href, label: g.Name, detail: node?.State,
+        children: g.members.toSorted((a, b) => a.ID - b.ID).map(x => ({
+          href: "#instances/" + x.ID, label: x.ID + " · " + x.Name,
+          detail: [x.Type, x.Runtime || x.State, view !== "Host" && x.Host, x.Lock].filter(Boolean).join(" · "),
+          search: [x.Tags, x.Pool].join(" "),
+        })) });
+    }
+  }
+  const matches = item => [item.label, item.detail, item.search].join(" ").toLowerCase().includes(needle);
+  return groups.sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true })).flatMap(group => {
+    const all = matches(group);
+    const children = group.children.filter(x => all || matches(x)).map(x => ({ ...x, id: group.id + "/" + x.href }));
+    return all || children.length ? [{ ...group, children }] : [];
+  });
+}
+
 export function hostSequence(guests, shutdown) {
   const local = guests.filter(g => !g.unavailable && !g.ha && (shutdown || g.onboot));
   local.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.vmid - b.vmid);
