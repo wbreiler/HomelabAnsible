@@ -1,6 +1,13 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const membership = clusterMembers({ status: [{ type: "node", name: "a", nodeid: 1, online: 0 },
+  { type: "node", name: "b", nodeid: 3, online: 1 }], members: [
+    { name: "a", nodeid: "1", quorum_votes: 0 }, { name: "b", nodeid: "2", ring0_addr: "old" }] });
+assert.deepEqual(membership.map(m => m.Status), ["Offline", "Unknown", "Online"]);
+assert.equal(membership[0]["Configured votes"], 0);
+assert.equal(membership[2].Links, "—");
 
 const identities = identityRows("tokens", { checked: 42, rows: [
   { owner: "admin@pam", tokenid: "ops", privsep: 0, expire: 42, ownerExpiry: 0, enabled: 0 }

@@ -16,7 +16,7 @@ export function instanceLink(hash) {
 }
 
 export const clusterPages = {
-  quorum: "Cluster status", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
+  quorum: "Cluster status", options: "Datacenter options", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
   aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
   pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions",
@@ -648,6 +648,21 @@ export function guestOptions(rows) {
     return { Option: optionNames[key] || key, Key: key, Current: format(value),
       Pending: Number(removal) ? "Remove" : format(pending) };
   }).sort((a, b) => a.Option.localeCompare(b.Option));
+}
+
+export function clusterMembers({ status, members }) {
+  const nodes = status?.filter(r => r.type === "node") || [];
+  const same = (a, b) => a.name === b.name && a.nodeid != null && String(a.nodeid) === String(b.nodeid);
+  const extra = nodes.filter(n => !members?.some(m => same(n, m)));
+  return [...(members || []), ...extra].map(m => {
+    const matches = nodes.filter(n => same(n, m));
+    const node = matches.length === 1 ? matches[0] : null;
+    const links = Object.entries(m).filter(([k]) => /^ring[0-7]_addr$/.test(k))
+      .sort().map(([k, v]) => k[4] + " · " + v);
+    return { Host: m.name, ID: m.nodeid,
+      Status: node?.online === 1 ? "Online" : node?.online === 0 ? "Offline" : "Unknown",
+      Address: node?.ip, "Configured votes": m.quorum_votes, Links: links.join(", ") || "—" };
+  });
 }
 
 export function identityRows(view, { rows, assignments, checked }) {

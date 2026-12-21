@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -100,6 +100,28 @@ function DeviceIO({ rows }) {
       columnDefinitions={columns.slice(0, 4)} />
     Rates use two consecutive samples, five seconds apart. Device rows appear only when Proxmox reports them.
     Guest totals include device activity. A dash means the measurement is unavailable.
+  </SpaceBetween>;
+}
+
+function Membership({ report, paused }) {
+  const cluster = report.status?.find(r => r.type === "cluster");
+  const ok = cluster?.quorate;
+  const members = clusterMembers(report);
+  return <SpaceBetween size="s">
+    <Alert type={ok === 1 ? "success" : ok === 0 ? "error" : "warning"}
+      header={(cluster?.name || "Cluster") + " · " + (ok === 1 ? "Quorate" : ok === 0 ? "No quorum" : "Quorum unknown")}>
+      {paused ? "Paused" : "Live · every 15 seconds"} · Checked at {date(report.checked)}
+    </Alert>
+    {(!report.members || !report.status) && <Alert type="warning">Incomplete membership data. Check the cluster before making changes.</Alert>}
+    <strong>Members · {cluster?.nodes ?? "unknown"} reported · Configuration version {cluster?.version ?? "unknown"}</strong>
+    <Records rows={members} />
+    <div>Configured votes do not establish current voting power. Status requires a matching node ID and name.</div>
+    <strong>Quorum device</strong>
+    {report.device ? Object.keys(report.device).length ? <Records rows={[report.device]} /> : "No device reported." :
+      <Alert type="warning">Quorum device status unavailable.</Alert>}
+    <strong>Corosync transport</strong>
+    {report.transport ? <Records rows={[report.transport]} /> : <Alert type="warning">Transport details unavailable.</Alert>}
+    <Link href="#migrations">Check guest migrations</Link>
   </SpaceBetween>;
 }
 
@@ -386,6 +408,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
   const io = view.value === "io";
+  const quorum = cluster === "quorum";
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
   const services = view.value === "services";
@@ -398,13 +421,13 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const sets = (cluster || view.value) === "ipsets";
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
-    cluster ? "/cluster/" + cluster : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
+    cluster ? "/cluster/" + (quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
-    if (!open || selfUpdating || (io && paused)) return;
+    if (!open || selfUpdating || ((io || quorum) && paused)) return;
     const controller = new AbortController();
     let timer, previous;
     async function load() {
@@ -422,12 +445,14 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
         if ((!cluster && !pool && view.value === "runtime") || history || io) timer = setTimeout(load, history ? 60000 : 5000);
       } catch {
         if (!controller.signal.aborted) update({ url, error: true });
+      } finally {
+        if (quorum && !controller.signal.aborted) timer = setTimeout(load, 15000);
       }
     }
     update(null);
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [open, url, version, selfUpdating, io, paused, item.Name, item.Host, item.Type]);
+  }, [open, url, version, selfUpdating, io, quorum, paused, item.Name, item.Host, item.Type]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
@@ -448,7 +473,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
           onChange={e => summarize(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Metric" options={choices} selectedOption={metric}
           onChange={e => plot(e.detail.selectedOption)} />}
-        {io && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
+        {(io || quorum) && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
           {paused ? "Resume updates" : "Pause updates"}
         </Button>}
         {!selfUpdating && !paused && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
@@ -458,6 +483,12 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
       {services ? (open && <Services host={item.Host} nodes={nodes} />) :
         firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        quorum ? <Membership report={result.rows} paused={paused} /> :
+        cluster === "options" ? <SpaceBetween size="s">
+          <div>Selected cluster settings. A dash means Proxmox did not report a value. Defaults and per-job overrides can still apply.</div>
+          <Records rows={result.rows} />
+          <Link href="#migrations">Check guest migrations</Link>
+        </SpaceBetween> :
         view.value === "repositories" ? <Repositories report={result.rows} /> :
         ["updates", "versions"].includes(view.value) ? <Packages key={url} rows={result.rows} versions={view.value === "versions"} /> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :

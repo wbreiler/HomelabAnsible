@@ -154,6 +154,21 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.return_value = [dict(vmid=104, cpu=0, netin=23, tags="private", description="secret", uid="hidden")]
     assert client.get("/cluster/usage", **opts).json == [dict(vmid=104, cpu=0, netin=23)]
     api.assert_called_with(server.cfg, "/cluster/resources?type=vm")
+    api.side_effect = [[dict(type="cluster", quorate=0, secret="hidden")],
+                       [dict(nodeid="3", name="node", quorum_votes="0", ring0_addr="host", secret="hidden")],
+                       server.requests.RequestException(), {"State": "Connected", "key": "hidden"}]
+    membership = client.get("/cluster/membership", **opts).json
+    assert membership["transport"] is None and membership["device"] == {"State": "Connected"}
+    assert membership["status"][0]["quorate"] == 0 and membership["members"][0]["quorum_votes"] == "0"
+    assert "hidden" not in str(membership)
+    api.side_effect = None
+    api.return_value = {"description": "hidden", "crs": {"ha-auto-rebalance": 0, "other": "hidden"},
+                        "bwlimit": "migration=512,unknown=hidden"}
+    settings = client.get("/cluster/options", **opts).json
+    assert "hidden" not in str(settings)
+    assert dict(Group="bwlimit", Option="migration", Value="512") in settings
+    assert dict(Group="crs", Option="ha-auto-rebalance", Value=0) in settings
+    assert dict(Group="migration", Option="network", Value=None) in settings
     users = [dict(userid="user@pam", enable=1, expire=0, email="private", comment="private",
                   tokens=[dict(tokenid="test", expire=0, privsep=0, value="private")]),
              dict(userid="other@pam", tokens=None)]

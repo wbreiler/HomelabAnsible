@@ -450,9 +450,53 @@ def firewall_members(path, group=False):
     return jsonify([pick(row, fields) for row in api(cfg, path + "/" + name)])
 
 
+def cluster_membership():
+    result = {}
+    for key, path, fields in (
+        ("status", "status", CLUSTER_VIEWS["quorum"][1]),
+        ("members", "config/nodes", "name nodeid quorum_votes " + " ".join(f"ring{i}_addr" for i in range(8))),
+        ("transport", "config/totem", "cluster_name config_version ip_version link_mode secauth version"),
+        ("device", "config/qdevice", "Algorithm Model State Tie-breaker"),
+    ):
+        try:
+            data = api(cfg, "/cluster/" + path)
+            if key in ("status", "members"):
+                result[key] = [pick(r, fields) for r in data] if data else None
+            else:
+                result[key] = pick(data, fields) if isinstance(data, dict) else None
+                if key == "device" and result[key] and "QNetd host" in data:
+                    result[key]["QNetd host"] = data["QNetd host"]
+        except (requests.RequestException, TypeError, ValueError, KeyError):
+            result[key] = None
+    return jsonify(**result, checked=int(time.time()))
+
+
+def datacenter_options():
+    data = api(cfg, "/cluster/options")
+    rows = []
+    for key, fields in (
+        ("migration", "type network"), ("replication", "type network"),
+        ("bwlimit", "default clone migration move restore"),
+        ("ha", "shutdown_policy"), ("crs", "ha ha-rebalance-on-start ha-auto-rebalance "
+         "ha-auto-rebalance-threshold ha-auto-rebalance-method ha-auto-rebalance-hold-duration ha-auto-rebalance-margin"),
+        ("next-id", "lower upper"), ("general", "keyboard mac_prefix max_workers console language"),
+    ):
+        group = data if key == "general" else data.get(key, {})
+        if key == "bwlimit" and isinstance(group, str):
+            group = dict(p.split("=", 1) for p in group.split(",") if "=" in p)
+        if not isinstance(group, dict):
+            raise ValueError("Unexpected option format")
+        rows.extend(dict(Group=key, Option=k, Value=group.get(k)) for k in fields.split())
+    return jsonify(rows)
+
+
 @app.get("/cluster/<view>")
 def cluster_view(view):
     try:
+        if view == "membership":
+            return cluster_membership()
+        if view == "options":
+            return datacenter_options()
         if view in ("users", "usergroups", "tokens"):
             if view == "usergroups":
                 rows = [pick(g, "groupid users") for g in api(cfg, "/access/groups")]

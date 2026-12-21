@@ -18,6 +18,9 @@ Run test_console.py on Debian. Keep the single-process limit for session revocat
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,
 guest automation previews and consoles. Preserve the controller exclusion.
+Read quorum directly from cluster status. Never calculate it from configured
+votes. Match node IDs and names together. Keep failed sections independent,
+preserve explicit zero options and exclude private descriptions and location.
 Read users, groups and token metadata only through fixed inventory endpoints.
 Exclude token values, comments, contact details and personal names. Match
 direct assignments by both type and exact ID. Preserve unknown expiry and

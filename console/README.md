@@ -62,6 +62,17 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Cluster status and options
+
+**Datacenter → Cluster status** checks quorum, nodes, Corosync transport
+and the quorum device every 15 seconds. Pause to inspect a sample.
+Node names and IDs must match before the view combines status with configured
+votes and links. Missing reports remain separate from offline nodes.
+
+**Datacenter options** lists selected migration, replication, bandwidth,
+HA scheduling, VMID and general settings. A dash means the API omitted
+the option. Use **Migration checks** to review a specific move.
+
 ## Host packages and repositories
 
 Under **Hosts → Monitoring and configuration**, open **Available updates**
