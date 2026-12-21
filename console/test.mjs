@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -1009,3 +1009,20 @@ assert.equal(settings.adapters.length, 3);
 assert.equal(settings.adapters[1].Link, "Disconnected");
 assert.equal(settings.adapters[2].Trunks, "40;60");
 assert.equal(reportedAddresses(networkGuest, observed, settings.adapters.filter(a => a.State === "Current"))[0].Bridge, "old");
+
+const scoped = { ...ruleGuest, rules: [{ iface: "net0", pos: 3 }, { type: "group", pos: 1 },
+  { iface: "net2", pos: 5, enable: 0 }] };
+const adapterFlags = [{ Scope: "Datacenter", Firewall: "Enabled" }, { Scope: "Guest", Firewall: "Not set" },
+  { Scope: "net0", State: "Current", Firewall: "Disabled" }, { Scope: "net0", State: "Pending", Firewall: "Enabled" },
+  { Scope: "net1", State: "Current", Firewall: "Enabled" }, { Scope: "net1", State: "Pending removal" }];
+const byAdapter = firewallAdapters(scoped, adapterFlags, [{ name: "ipfilter-net1" }, { name: "ipfilter-net3" }, { name: "custom" }]);
+assert.deepEqual(byAdapter.map(a => a.name), ["net0", "net1", "net2", "net3"]);
+assert.deepEqual(byAdapter.map(a => [a.exact, a.unscoped]), [[1,1], [0,1], [1,1], [0,1]]);
+assert.equal(byAdapter[0].current, "Disabled");
+assert.equal(byAdapter[0].pending, "Enabled");
+assert.equal(byAdapter[1].pending, "Remove");
+assert.equal(byAdapter[1].set, "ipfilter-net1");
+assert.equal(byAdapter[2].current, "Not listed");
+assert.equal(byAdapter[3].guest, "Not set");
+assert.equal(firewallAdapters(scoped, null, null)[0].current, "Unavailable");
+assert.equal(firewallAdapters({ rules: null }, adapterFlags, null)[0].exact, undefined);

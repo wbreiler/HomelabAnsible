@@ -549,6 +549,21 @@ port, interface or action. The position belongs to the original scope.
 The rule flag alone cannot establish which traffic is allowed. A failed
 read appears above the available results. Select **Refresh** to retry.
 
+Expand **Guest firewall by adapter** in **Networking → Firewall rules**
+to read all guest flags and IP set names. Open **Firewall rules** on an
+instance for the same check on one guest. Compare datacenter, guest and
+current adapter flags with pending changes. **Not set** means an explicit
+flag was absent. **Not listed** means a rule or IP filter set refers to an
+interface missing from the current report. Failed reads remain separate.
+
+**Inspect** shows rules naming that interface and rules without an interface.
+The selection clears earlier search and port filters. Dismiss the interface
+filter to return to every rule on that guest. Counts include disabled
+rules and group references. Each unscoped rule can appear on several
+adapters. Select a matching guest **ipfilter-netN** set to inspect its
+members and exclusions. These are configuration records. They cannot
+verify packet delivery or runtime enforcement.
+
 Use **Port number** with **Destination port** or **Source port** to
 check explicit numeric ports, comma lists and inclusive ranges. For example,
 8080 matches 8000:8100. An explicit match can belong to a disabled rule.

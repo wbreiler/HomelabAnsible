@@ -1509,3 +1509,25 @@ export function adapterSettings(guest, rows) {
   }
   return { adapters, fields };
 }
+
+export function firewallAdapters(scope, report, sets) {
+  const devices = report?.filter(r => /^net\d+$/.test(r.Scope)) || [];
+  const names = new Set(devices.map(r => r.Scope));
+  for (const r of scope.rules || []) if (r.iface) names.add(r.iface);
+  for (const s of sets || []) if (/^ipfilter-net\d+$/.test(s.name)) names.add(s.name.slice(9));
+  const flag = name => report?.find(r => r.Scope === name)?.Firewall || "Unavailable";
+  return [...names].map(name => {
+    const rows = devices.filter(d => d.Scope === name);
+    const current = rows.filter(d => d.State === "Current");
+    const pending = rows.filter(d => d.State !== "Current");
+    const rules = scope.rules?.filter(r => !r.iface || r.iface === name);
+    const set = "ipfilter-" + name;
+    return { scope, name, rules, datacenter: flag("Datacenter"), guest: flag("Guest"),
+      current: !report ? "Unavailable" : !current.length ? "Not listed" :
+        current.length === 1 ? current[0].Firewall : "Ambiguous",
+      pending: !report ? "Unavailable" : !pending.length ? "—" : pending.length > 1 ? "Ambiguous" :
+        pending[0].State === "Pending removal" ? "Remove" : pending[0].Firewall,
+      exact: rules?.filter(r => r.iface === name).length, unscoped: rules?.filter(r => !r.iface).length,
+      set: !sets ? undefined : sets.some(s => s.name === set) ? set : null };
+  });
+}
