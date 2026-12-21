@@ -142,6 +142,9 @@ Match managed identity and live snapshot time before comparing attachments.
 Exclude optical and unused devices. Never infer disk coverage from a volume
 ID. Link only a unique verified newer backup with matching type, VMID and
 timestamp. Do not expose raw paths, lock values or pending setting values.
+Check saved disk storage and adapter requirements against the current host
+only. Reuse the migration bridge and VLAN checks. Keep changed network field
+names separate from values. Failed host reads must leave checks unavailable.
 Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current
 as a marker and never offer snapshot operations on it.

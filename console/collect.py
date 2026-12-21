@@ -256,14 +256,70 @@ def snapshot_impact(cfg, spec, name, created):
     def attachments(options):
         data = dict(volumes=[], networks=[])
         config(guest, data, options, inventory=True)
-        return {d["device"]: d for d in data["volumes"] if not d.get("role")}
+        return ({d["device"]: d for d in data["volumes"] if not d.get("role")},
+                {n["interface"]: n for n in data["networks"]})
 
     def label(disk):
         if not disk:
             return "Absent"
         return disk.get("volume") or disk["storage"] + " (identity hidden)"
 
-    before, after = attachments(current), attachments(saved)
+    def host_rows(endpoint):
+        try:
+            rows = api(cfg, f"/nodes/{host}/" + endpoint)
+            if isinstance(rows, list) and all(isinstance(r, dict) for r in rows):
+                return rows
+        except (requests.RequestException, ValueError):
+            pass
+        return None
+
+    def size(disk):
+        value = disk and disk.get("size")
+        return value if value and re.fullmatch(r"[0-9]+(?:[.][0-9]+)?[KMGT]?", value) else None
+
+    def storage_check(disk):
+        if not disk:
+            return "No saved attachment"
+        if not disk.get("volume"):
+            return "Verify source manually"
+        if stores is None:
+            return "Storage inventory unavailable"
+        matches = [s for s in stores if s.get("storage") == disk["storage"]]
+        if len(matches) != 1:
+            return "No unique storage match"
+        store = matches[0]
+        if store.get("active") != 1 or store.get("enabled") != 1:
+            return "Active storage unconfirmed"
+        content = "images" if kind == "qemu" else "rootdir"
+        if content not in str(store.get("content", "")).split(","):
+            return "Content type unconfirmed"
+        return "Storage active"
+
+    before, current_nets = attachments(current)
+    after, saved_nets = attachments(saved)
+    stores = host_rows("storage") if after else None
+    interfaces = host_rows("network") if saved_nets else None
+    networks = []
+    for device in sorted(current_nets.keys() | saved_nets.keys()):
+        old, new = current_nets.get(device), saved_nets.get(device)
+        if not new:
+            check = "No saved adapter"
+        elif interfaces is None:
+            check = "Network inventory unavailable"
+        elif not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", new.get("bridge", "")):
+            check = "Verify bridge manually"
+        else:
+            try:
+                check = migration_network(new, interfaces, host)
+            except ValueError as exc:
+                check = str(exc)
+            except (KeyError, AttributeError, TypeError):
+                check = "Bridge settings unavailable"
+        changes = sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k)) if old and new else []
+        change = ("Current only" if not new else "Snapshot only" if not old else
+                  ", ".join(changes) or "Same displayed settings")
+        networks.append(dict(device=device, change=change, check=check))
+
     disks = []
     for device in sorted(before.keys() | after.keys()):
         old, new = before.get(device), after.get(device)
@@ -273,7 +329,8 @@ def snapshot_impact(cfg, spec, name, created):
             change = "Identity unavailable"
         else:
             change = "Same volume ID" if old["volume"] == new["volume"] else "Different volume ID"
-        disks.append(dict(device=device, current=label(old), snapshot=label(new), change=change))
+        disks.append(dict(device=device, current=label(old), snapshot=label(new), change=change,
+                          currentSize=size(old), snapshotSize=size(new), check=storage_check(new)))
     newer = []
     prefix = "vm" if kind == "qemu" else "ct"
     for b in api(cfg, f"/nodes/{host}/storage/mnemosyne/content?content=backup&vmid={vmid}"):
@@ -291,7 +348,7 @@ def snapshot_impact(cfg, spec, name, created):
         raise ValueError("Ambiguous backup")
     return dict(id=vmid, kind=kind, host=host, name=guest["name"], snapshot=name, created=created,
                 status=guest["status"], locked=bool(current.get("lock")), ha=guest.get("hastate"),
-                memory=bool(selected[0].get("vmstate")), disks=disks, newer=len(newer),
+                memory=bool(selected[0].get("vmstate")), disks=disks, networks=networks, newer=len(newer),
                 verified=max((t for t, ok in newer if ok), default=None),
                 pending=sum(1 for r in pending if r.get("delete") or r.get("pending") is not None))
 

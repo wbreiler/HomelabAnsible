@@ -269,7 +269,11 @@ def main():
                   "· Pending settings", report["pending"], "· Saved RAM", report["memory"])
             print("Newer Mnemosyne backups", report["newer"], "· Latest verified", utc(report["verified"]))
             for d in report["disks"]:
-                print(d["device"], d["current"], "→", d["snapshot"], "·", d["change"])
+                print(d["device"], d["current"], d["currentSize"] or "—", "→", d["snapshot"],
+                      d["snapshotSize"] or "—", "·", d["change"], "·", d["check"])
+            for n in report["networks"]:
+                print(n["device"], "·", n["change"], "·", n["check"])
+            print("Host checks cannot verify volume contents or network reachability.")
         return
     if args.command == "retention":
         import requests

@@ -567,9 +567,18 @@ function RecoveryImpact({ guest, source, report, backups }) {
         { id: "device", header: "Device", cell: r => r.device },
         { id: "current", header: "Current", cell: r => r.current },
         { id: "snapshot", header: "Snapshot", cell: r => r.snapshot },
+        { id: "size", header: "Configured size", cell: r => (r.currentSize || "—") + " → " + (r.snapshotSize || "—") },
         { id: "change", header: "Comparison", cell: r => r.change },
+        { id: "storage", header: "Snapshot storage on " + guest.Host, cell: r => r.check },
       ]} />
     <div>Attachment references cannot establish snapshot coverage. Check bind mounts and external storage separately.</div>
+    <Table variant="embedded" wrapLines header={<strong>Network adapters</strong>} items={report.networks}
+      empty="No network adapters reported." columnDefinitions={[
+        { id: "device", header: "Adapter", cell: r => r.device },
+        { id: "changes", header: "Changed settings", cell: r => r.change },
+        { id: "check", header: "Snapshot network on " + guest.Host, cell: r => r.check },
+      ]} />
+    <div>Review changed addresses, firewall flags and VLANs before recovery. Bridge checks cannot verify traffic flow.</div>
     {details.command && <CopyToClipboard variant="inline" wrapText textToCopy={details.command}
       copyButtonAriaLabel="Copy recovery check" copySuccessText="Command copied" copyErrorText="Select and copy the command manually" />}
   </SpaceBetween>;

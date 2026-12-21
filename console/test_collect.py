@@ -14,26 +14,47 @@ class ConsoleTests(unittest.TestCase):
         old = dict(snaptime=99, rootfs="fast:subvol-101-disk-0,size=8G", mp0="/private,mp=/private",
                    unused0="secret:old", mp1="fast:subvol-101-disk-1", cipassword="secret")
         live = dict(rootfs="fast:subvol-101-disk-2", mp0="/private,mp=/private", mp2="fast:subvol-101-disk-3")
+        old.update(net0="bridge=vmbr0,tag=12,firewall=1,ip=dhcp", net1="bridge=missing",
+                   net3="bridge=/private", net4="bridge=vmbr0,tag=42")
+        live.update(net0="bridge=vmbr0,tag=10,firewall=0,ip=secret", net2="bridge=vmbr0")
+        storage = [dict(storage="fast", active=1, enabled=1, content="rootdir")]
+        network = [dict(iface="vmbr0", type="bridge", active=1, bridge_vlan_aware=1,
+                        bridge_vids="10-15", bridge_ports="eth0")]
         pending = [dict(pending=0), dict(delete=1), dict(value="secret")]
         backup = dict(subtype="lxc", volid="mnemosyne:backup/ct/101/1970-01-01T00:01:40Z",
                       ctime=100, verification=dict(state="ok"), notes="secret")
-        api.side_effect = [[guest], [point], old, live, pending, [backup, dict(subtype="qemu")]]
+        api.side_effect = [[guest], [point], old, live, pending, storage, network, [backup, dict(subtype="qemu")]]
         report = snapshot_impact(cfg, spec, "old", 99)
         self.assertEqual((report["pending"], report["newer"], report["verified"]), (2, 1, 100))
         self.assertEqual({r["device"]: r["change"] for r in report["disks"]}, {
             "rootfs": "Different volume ID", "mp0": "Identity unavailable", "mp1": "Snapshot only", "mp2": "Current only"})
+        nets = {r["device"]: r for r in report["networks"]}
+        self.assertEqual(nets["net0"]["change"], "firewall, ip, tag")
+        self.assertIn("VLAN 12", nets["net0"]["check"])
+        self.assertIn("active Linux bridge", nets["net1"]["check"])
+        self.assertEqual(nets["net2"]["change"], "Current only")
+        self.assertEqual(nets["net3"]["check"], "Verify bridge manually")
+        self.assertIn("outside", nets["net4"]["check"])
+        disks = {r["device"]: r for r in report["disks"]}
+        self.assertEqual(disks["rootfs"]["snapshotSize"], "8G")
+        self.assertEqual(disks["mp1"]["check"], "Storage active")
+        self.assertEqual(disks["mp0"]["check"], "Verify source manually")
         self.assertNotIn("secret", str(report))
         self.assertNotIn("/private", str(report))
         self.assertTrue(all(len(c.args) == 2 and not c.kwargs for c in api.call_args_list))
+        api.side_effect = [[guest], [point], old, live, [], ValueError("secret"), None, []]
+        missing = snapshot_impact(cfg, spec, "old", 99)
+        self.assertEqual(missing["networks"][0]["check"], "Network inventory unavailable")
+        self.assertEqual(missing["disks"][-1]["check"], "Storage inventory unavailable")
         for points in ([], [point, point], [dict(point, snaptime=100)], [dict(point, snapstate="delete")]):
             api.side_effect = [[guest], points]
             with self.assertRaises(ValueError):
                 snapshot_impact(cfg, spec, "old", 99)
         for backups in ([backup, backup], [dict(backup, volid="other")]):
-            api.side_effect = [[guest], [point], old, live, [], backups]
+            api.side_effect = [[guest], [point], old, live, [], storage, network, backups]
             with self.assertRaises(ValueError):
                 snapshot_impact(cfg, spec, "old", 99)
-        api.side_effect = [[guest], [point], old, live, [], [dict(backup, verification={"state": "failed"})]]
+        api.side_effect = [[guest], [point], old, live, [], storage, network, [dict(backup, verification={"state": "failed"})]]
         self.assertIsNone(snapshot_impact(cfg, spec, "old", 99)["verified"])
 
     @patch("collect.api")

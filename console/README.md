@@ -952,7 +952,17 @@ choose **Review recovery impact**. This read-only view lists disk references
 from the current guest and the snapshot. It shows pending settings, guest
 state, locks, HA, saved RAM and the number of newer Mnemosyne backups.
 A matching volume ID cannot show changes to files or prove disk coverage.
+Compare configured sizes in current → snapshot order. The storage check
+verifies that the current host reports an active, enabled store supporting
+the guest type. It cannot verify volume existence or on-disk data.
 Check external mounts separately. A rollback could discard newer writes.
+
+**Network adapters** lists changed setting names and checks the saved
+Linux bridge, VLAN tag and trunks on the current host. Review disconnected
+links, firewall changes and missing bridge ports. Check configured addresses
+in **Compare settings**. These checks cannot establish switch configuration,
+IP availability or network reachability. A failed host inventory read leaves
+the corresponding checks unavailable.
 
 The link to the latest newer verified backup requires one exact inventory
 match. Guest IDs can be reused. Check the backup before relying on it.

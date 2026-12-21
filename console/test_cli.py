@@ -76,11 +76,12 @@ class Client(unittest.TestCase):
     @patch("guest_edit.dashboard_config", return_value={})
     def test_snapshot_impact(self, config, check):
         check.return_value = dict(status="running", ha=None, locked=False, memory=False, newer=0,
-                                  verified=None, pending=1, disks=[])
+                                  verified=None, pending=1, disks=[], networks=[dict(device="net0", change="tag", check="VLAN 12")])
         argv = "nash snapshot-impact 101 lxc one demo base 100".split()
         with patch("sys.argv", argv), patch("builtins.print") as out:
             client["main"]()
         self.assertEqual(check.call_args.args[2:], ("base", 100))
+        out.assert_any_call("net0", "·", "tag", "·", "VLAN 12")
         out.assert_any_call("Newer Mnemosyne backups", 0, "· Latest verified", "None reported")
         with patch("sys.argv", argv + ["--apply"]), patch("sys.stderr"), self.assertRaises(SystemExit):
             client["main"]()
