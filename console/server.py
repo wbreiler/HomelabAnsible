@@ -348,6 +348,53 @@ def guest_action(phase):
         operations.release()
 
 
+def snapshot_result(spec, task, status):
+    def unknown(reason):
+        return jsonify(status="unverified", reason=reason)
+
+    vmid, host, kind = spec["id"], spec["host"], spec["kind"]
+    name = spec["snapshot"]
+    deleting = spec["action"] == "delete-snapshot"
+    verb = ("qm" if kind == "qemu" else "vz") + ("delsnapshot" if deleting else "snapshot")
+    if (not user_snapshot(name) or status.get("upid") != task or status.get("node") != host or
+            status.get("type") != verb or str(status.get("id")) != str(vmid)):
+        return unknown("Snapshot task identity could not be confirmed.")
+    guests = [g for g in api(cfg, "/cluster/resources?type=vm") if g["vmid"] == vmid]
+    if len(guests) != 1 or guests[0].get("template") or (
+            guests[0]["node"], guests[0]["type"], guests[0].get("name")) != (host, kind, spec["name"]):
+        return unknown("Guest identity or placement changed.")
+    path = f"/nodes/{host}/{kind}/{vmid}/snapshot"
+    points = api(cfg, path)
+    matches = [p for p in points if p["name"] == name]
+    if sum(p["name"] == "current" for p in points) != 1:
+        return unknown("Snapshot inventory is incomplete.")
+    if deleting:
+        if matches or any(p.get("parent") == name for p in points):
+            return unknown("The snapshot name or a reference to it is still present.")
+        return jsonify(status="completed", removed=name)
+    if len(matches) != 1 or matches[0].get("snapstate"):
+        return unknown("The snapshot is missing, busy or ambiguous.")
+    point = matches[0]
+    created = point.get("snaptime")
+    start = status.get("starttime")
+    if type(start) is not int or type(created) is not int or not 0 < start <= created:
+        return unknown("Snapshot creation time does not match the task.")
+    query = urlencode(dict(source="archive", vmid=vmid, typefilter=verb, since=start, limit=50))
+    records = [r for r in api(cfg, f"/nodes/{host}/tasks?{query}") if r["upid"] == task]
+    if (len(records) != 1 or records[0].get("starttime") != start or
+            type(records[0].get("endtime")) is not int or records[0]["endtime"] < created):
+        return unknown("Cannot tie this snapshot to the completed task in the archive.")
+    saved = api(cfg, path + "/" + name + "/config")
+    if (saved.get("snaptime") != created or saved.get("snapstate") or
+            saved.get("name" if kind == "qemu" else "hostname") != spec["name"]):
+        return unknown("Saved snapshot identity or creation time changed.")
+    memory = spec.get("memory", False)
+    marker = point.get("vmstate", 0 if kind == "lxc" else None)
+    if marker not in (0, 1) or bool(marker) != memory or bool(saved.get("vmstate")) != memory:
+        return unknown("Saved RAM metadata does not match the request. Check the snapshot contents.")
+    return jsonify(status="completed", snapshot=name, created=created, memory=memory)
+
+
 @app.get("/guest/task/<ref>")
 def task_status(ref):
     entry = tasks.get(ref)
@@ -393,10 +440,8 @@ def task_status(ref):
                         raise
                     return jsonify(status="placement", observed=observed, target=node, desired=desired, reason=str(exc))
             return jsonify(status="completed", observed=observed)
-        if spec["action"] == "delete-snapshot":
-            snapshots = api(cfg, "/nodes/{host}/{kind}/{id}/snapshot".format(**spec))
-            if any(s["name"] == spec["snapshot"] for s in snapshots):
-                return jsonify(status="failed")
+        if spec["action"] in ("snapshot", "delete-snapshot"):
+            return snapshot_result(spec, task, status)
         return jsonify(status="completed")
     except (requests.RequestException, ValueError, KeyError):
         return jsonify(error="Could not read task status. Check Activity log."), 502

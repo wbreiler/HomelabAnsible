@@ -190,7 +190,11 @@ Bind deletion links and web reviews to guest identity, host, name and
 creation time. Recheck live ancestry and snapshot configuration during
 review and confirmation. Preserve typed confirmation and reject stale,
 duplicate, missing or busy entries. CLI guest-check remains read-only.
-Use simulated deletes only.
+Use simulated deletes only. After snapshot writes, require the stopped OK
+task to match the host, operation and guest. Check a unique current marker.
+Verify creation against the exact archived task window, saved configuration
+and requested RAM mode. Never expose state volume paths or assume success
+from missing history. Verify deletion removed parent references as well.
 For host storage listings resolve the node from inventory. Return only IDs,
 type, content, active, enabled, sharing and byte counts. Keep disabled,
 out-of-scope and failed reads distinct. Compare content as unordered values.

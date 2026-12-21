@@ -152,6 +152,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const snapshots = local.filter(s => s.State === "available" && s.Host === item.Host &&
     Number.isSafeInteger(s.epoch) && s.epoch > 0 && local.filter(p => p.Snapshot === s.Snapshot).length === 1)
     .map(s => ({ label: s.Snapshot, value: deletionLink(item, s.Snapshot, s.epoch), description: s.Created, created: s.epoch }));
+  const verified = result?.snapshot && snapshots.find(s => s.label === result.snapshot && s.created === result.created);
   const linked = snapshots.find(s => s.value === reviewPath);
   const [input, setSnapshot] = useState(linked?.value || "");
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
@@ -200,7 +201,11 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         const { status, observed, target, desired } = data;
         const position = observed?.node ? " Observed " + observed.status + " on " + observed.node + "." : "";
         if (status === "completed") {
-          report({ type: "success", text: "Task completed." + position + " Refreshing inventory." });
+          const message = data.snapshot ? `Confirmed snapshot ${data.snapshot} · ${data.memory ? "Disk and memory" : "Disk only"}.` :
+            data.removed ? "Confirmed removal of snapshot " + data.removed + "." : "Task completed." + position;
+          report({ type: "success", text: message + " Refreshing inventory.", snapshot: data.snapshot, created: data.created });
+        } else if (status === "unverified") {
+          report({ type: "warning", text: "Proxmox reported success. " + data.reason + " Inspect the snapshot list before retrying." });
         } else if (status === "warning") {
           report({ type: "warning", text: "Proxmox ended the task with warnings. Inspect the output and verify guest state." });
         } else if (status === "failed") {
@@ -269,7 +274,8 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   return (
     <SpaceBetween size="s">
       {result && <Alert type={result.type} dismissible={!task} onDismiss={() => report(null)}>
-        {result.text} {!result.reviewOnly && (log ?
+        {result.text} {verified && <Link href={"#snapshots/" + encodeURIComponent(item.ID + "|" + verified.label)}>Open snapshot</Link>}{" "}
+        {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}
       {reviewPath?.includes("/review/delete-snapshot/") && reviewPath.split("/").length > 7 && !linked &&

@@ -788,9 +788,39 @@ for action, verb, path, expected in (
             api.side_effect = [done, [], done, [dict(vmid=104, type="lxc", node="src", name="example", status="stopped")]]
             assert client.get(url, **opts).json["status"] == "stopping"
         else:
-            api.side_effect = [done, [dict(name="old")], done, []]
-            assert client.get(url, **opts).json["status"] == "failed"
+            deleted = dict(done, upid="UPID:src:test", node="src", type="vzdelsnapshot", id="104")
+            source = [dict(vmid=104, node="src", type="lxc", name="example")]
+            for points in ([], [dict(name="current"), dict(name="old")], [dict(name="current", parent="old")]):
+                api.side_effect = [deleted, source, points]
+                assert client.get(url, **opts).json["status"] == "unverified"
+            api.side_effect = [deleted, source, [dict(name="current")]]
         assert client.get(url, **opts).json["status"] == "completed"
+
+with patch.object(server, "api") as api:
+    request = dict(spec, kind="qemu", action="snapshot", snapshot="before", memory=True)
+    task = "UPID:src:private"
+    with server.app.test_request_context("/"):
+        url = "/guest/task/" + server.track_task(request, task)[0].json["task"]
+    stopped = dict(done, upid=task, node="src", type="qmsnapshot", id="104", starttime=90)
+    source = dict(vmid=104, node="src", type="qemu", name="example")
+    point = dict(name="before", snaptime=100, vmstate=1)
+    points = [dict(name="current"), point]
+    record = dict(upid=task, starttime=90, endtime=110)
+    saved = dict(name="example", snaptime=100, vmstate="store:private")
+    reads = [stopped, [source], points, [record], saved]
+    for index, change in [(0, dict(stopped, id="999")), (0, dict(stopped, type="vzsnapshot")),
+                          (1, [source, source]), (1, [dict(source, node="dst")]), (2, points + [point]),
+                          (2, [points[0], dict(point, snapstate="prepare")]), (2, [points[0], dict(point, snaptime=80)]),
+                          (2, [points[0], dict(point, vmstate=0)]), (3, []), (3, [dict(record, endtime=99)]),
+                          (3, [dict(record, upid="other")]), (4, dict(saved, snaptime=101)), (4, dict(saved, vmstate=None))]:
+        changed = reads.copy()
+        changed[index] = change
+        api.side_effect = changed
+        result = client.get(url, **opts)
+        assert result.json["status"] == "unverified" and "private" not in result.text
+    api.side_effect = reads
+    assert client.get(url, **opts).json == dict(status="completed", snapshot="before", memory=True, created=100)
+    assert all(len(call.args) == 2 for call in api.call_args_list)
 
 assert client.post("/logout", headers={"Origin": origin}, **opts).status_code == 200
 assert client.get("/api", **opts).status_code == 401

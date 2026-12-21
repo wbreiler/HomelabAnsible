@@ -857,6 +857,15 @@ parent and attached devices. Sizes show configured capacity. A pending disk
 change can differ from this list. Protect external mounts separately. A PBS
 backup exclusion does not by itself exclude a disk from a named snapshot.
 
+After snapshot creation Nash Cloud checks the guest, the exact task in
+Proxmox history, the creation time and both saved RAM markers. **Open
+snapshot** appears when refreshed inventory matches the verified name and
+time. For deletion the guest must still match and the snapshot list must
+contain the current marker with no remaining name or parent references to
+the deleted point. If the task succeeded but the result is unverified,
+inspect **Snapshots** and the task output before retrying. A missing task
+archive can prevent verification. These checks cannot certify a rollback.
+
 Select **Review** before submitting an operation. The server checks the live
 guest identity, power state, configuration digest, lock and permissions.
 A confirmation expires after two minutes or on a web service restart. The
