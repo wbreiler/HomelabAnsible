@@ -20,8 +20,10 @@ The [Nash Cloud runner](../console/README.md#automation) is a separate local bac
 only for newly allocated dashboard slots. Never include HCP settings in its root or
 manage those slots from HCP. Keep private runner.json available for controller reservations.
 
-HCP stores state, locking, and history. Its execution mode must remain **Local**
-so the controller can reach the private API. Use the configured SSH agent and
+The dedicated controller owns the two locked states. See [active state owner](README.md#active-state-owner).
+Use console/nash for reviewed resizes. HCP is a frozen recovery copy.
+Keep it locked in Local mode. Do not run old HCP deployment commands,
+bypass locking, or assume ignored Mac declarations are current. Use the configured SSH agent and
 public key selectors. Keep API credentials in the protected local environment.
 The discovery token and the scoped infrastructure token have different purposes.
 

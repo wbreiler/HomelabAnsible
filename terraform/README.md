@@ -2,6 +2,25 @@
 
 [Agent guidance](AGENTS.md) covers ownership, deployment guards, and validation.
 
+## Active state owner
+
+The 2026-12-21 cutover moved ownership to the dedicated Nash Cloud controller.
+The original HCP workspace is locked at serial 205 as a recovery copy. The
+controller holds separate locked local states for the PBS connection and
+the remaining resources. Its reviewed configuration is authoritative.
+The Mac checkout and frozen HCP state can diverge after the first resize.
+
+Use the [shared resize queue](../console/README.md#resize-a-guest). The
+controller verifies an encrypted PBS backup before each apply and again
+after execution. See [recovery](../console/README.md#controller-installation-and-recovery).
+HCP provisioning, non-resize edits and direct Terraform runs against the
+old workspace are paused. The old HCP setup and apply instructions below
+are historical for this deployment. Never bypass the lock. Before any
+ownership reversal, stop writers and reconcile both current states and
+declarations against Proxmox. The separate new-guest runner is unchanged.
+
+## Lifecycle
+
 Terraform owns guest provisioning and hardware. Ansible owns host configuration
 and guest software. Use the [guest workflow](#create-a-guest-and-install-its-application)
 for the supported application profiles.
