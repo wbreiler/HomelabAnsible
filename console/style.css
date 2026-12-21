@@ -449,3 +449,18 @@ body.awsui-dark-mode .action-row.caution {
   .task-output { padding: 10px; }
   .task-output > div { grid-template-columns: 3.5em minmax(0, 1fr); }
 }
+
+.resource-heading {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+/* Programmatic page entry. Tab moves to the visible return link. */
+.resource-heading:focus {
+  outline: none;
+}
+.inline-details,
+.resource-heading {
+  scroll-margin-block: 100px;
+}

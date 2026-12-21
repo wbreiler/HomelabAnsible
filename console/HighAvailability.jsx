@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, ExpandableSection, Link, SpaceBetween, StatusIndicator, Table, TextFilter } from "@cloudscape-design/components";
 import { haOverview } from "./data";
 
-export default function HighAvailability({ inventory, children, placement }) {
+export default function HighAvailability({ inventory, children, placement, detail }) {
   const [sample, show] = useState({});
   const [version, retry] = useState(0);
   const [attention, focus] = useState(false);
@@ -45,7 +45,7 @@ export default function HighAvailability({ inventory, children, placement }) {
       </StatusIndicator>
       <Button onClick={() => retry(v => v + 1)}>Recheck HA</Button>
       {placement ? <Link href="#ha">High availability</Link> : <>
-      <Button onClick={() => focus(!attention)}>{attention ? "Show all services" : "Needs review"}</Button>
+      {detail == null && <Button onClick={() => focus(!attention)}>{attention ? "Show all services" : "Needs review"}</Button>}
       <Link href="#affinity">HA rules</Link></>}
     </SpaceBetween>
     {sample.rows && (!sample.status || !sample.rules) && <Alert type="warning">
@@ -58,7 +58,7 @@ export default function HighAvailability({ inventory, children, placement }) {
     {!!sample.missing?.length && <Alert type="warning">
       Active rules reference hosts outside this inventory ({sample.missing.join(", ")}). Check HA rules before moving guests.
     </Alert>}
-    {!placement && sample.status && <ExpandableSection headerText="Cluster manager, quorum and fencing">
+    {!placement && detail == null && sample.status && <ExpandableSection headerText="Cluster manager, quorum and fencing">
       <div>HA maintenance · {sample.maintenance.map(m => m.host + " (" + m.state + ")").join(", ")}</div>
       <Table variant="embedded" wrapLines items={sample.status.filter(r => r.type !== "service")}
         empty="No cluster manager information reported"

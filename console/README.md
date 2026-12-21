@@ -6,6 +6,15 @@ Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://clo
 
 ## Resource navigation
 
+Select a resource or task to open its own page. The sidebar, search and
+**Live tasks** stay available. Bookmark the URL to reopen the page while
+the resource or task is available. Use the return link or browser Back to
+go back to the list. Opening a guest from Instances and returning to that
+list keeps its search, filters, grouping and page in the same tab.
+
+Role comparisons and backup output for overlapping replication attempts
+open inline. Close the section to return to the control that opened it.
+
 Select **Hosts**, **Storage pools**, **Resource pools**, **Tags** or **Guest types**
 from the sidebar menu. Choose **Services** to return to the page list.
 Filter the tree by guest name, VMID, state or storage volume ID. Selecting
@@ -562,7 +571,7 @@ completion times or account for failed tasks. Refresh after a migration.
 ## Find instances
 
 In the overview, select **+ more** to filter by another tag on the guest.
-The guest dialog groups controls by purpose. Force stop, hard reset and
+The guest page groups controls by purpose. Force stop, hard reset and
 snapshot deletion appear under **Disruptive actions** when available.
 Each action still opens its own review.
 

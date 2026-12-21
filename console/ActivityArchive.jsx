@@ -12,7 +12,7 @@ const periods = [
   { label: "Last 7 days", value: "168" }, { label: "Last 30 days", value: "720" },
 ];
 
-export default function ActivityArchive({ hosts, query: route, scope, children }) {
+export default function ActivityArchive({ hosts, query: route, scope, children, detail }) {
   const [local, navigate] = useState(() => scope && new URLSearchParams(scope).toString());
   const query = scope ? local : route;
   const params = new URLSearchParams(query);
@@ -69,7 +69,7 @@ export default function ActivityArchive({ hosts, query: route, scope, children }
     </FormField>;
   }
   return <SpaceBetween size="m">
-    <Container>
+    {(detail == null || data?.error) && <Container>
       <form onSubmit={e => { e.preventDefault(); search(); }}>
         <SpaceBetween size="s">
           <SpaceBetween direction="horizontal" size="s" alignItems="end">
@@ -89,7 +89,7 @@ export default function ActivityArchive({ hosts, query: route, scope, children }
           </SpaceBetween>
         </SpaceBetween>
       </form>
-    </Container>
+    </Container>}
     {!data ? <Spinner /> : data.error ? <Alert type="error" action={<Button onClick={() => reload(n => n + 1)}>Retry</Button>}>
       {data.error}</Alert> : children(data.rows)}
   </SpaceBetween>;

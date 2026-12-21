@@ -1,10 +1,11 @@
+import InlineDetails from "./InlineDetails";
 import DiskSettings from "./DiskSettings";
 import BridgeChecks from "./BridgeChecks";
 import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, StatusIndicator, Table, TextFilter,
+  Alert, Button, Checkbox, CopyToClipboard, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
 import ActivityArchive from "./ActivityArchive";
 import EventLog from "./EventLog";
@@ -247,7 +248,7 @@ function Roles({ roles }) {
     <div>Select a role to compare privileges and inspect its direct assignments. Role definitions alone do not establish effective access.</div>
     {assignments === undefined && <Spinner />}
     {assignments === null && <Alert type="warning">Assignments unavailable. Refresh to retry.</Alert>}
-    {selected && <Modal visible size="large" header={selected} onDismiss={() => select("")} closeAriaLabel="Close role">
+    {selected && <InlineDetails key={selected} title={selected} onClose={() => select("")} closeLabel="Close role">
       <SpaceBetween size="s">
       <div>Privileges · {rows.find(r => r.name === selected).Privileges}</div>
       <SpaceBetween direction="horizontal" size="s" alignItems="center">
@@ -264,7 +265,7 @@ function Roles({ roles }) {
       {direct && <><strong>Direct assignments for {selected} ({direct.length})</strong>
         {direct.length ? <AssignmentTable key={selected} rows={direct} /> : "No visible direct assignments."}</>}
       </SpaceBetween>
-    </Modal>}
+    </InlineDetails>}
     <Records rows={rows} pageSize={15} onSet={name => { select(name); compare(""); differences(true); }} />
   </SpaceBetween>;
 }

@@ -37,7 +37,6 @@ import {
   StatusIndicator,
   Alert,
   Spinner,
-  Modal,
   KeyValuePairs,
   LineChart,
   Autosuggest,
@@ -333,29 +332,29 @@ function Dashboard({ d, rows }) {
     </SpaceBetween>
   );
 }
+const resourceKeys = {
+  instances: ["ID"],
+  nodes: ["Host"],
+  images: ["Host", "Volume", "Name"],
+  types: ["Configuration"],
+  volumes: ["ID", "Device"],
+  storage: ["Pool", "Host"],
+  snapshots: ["ID", "Snapshot"],
+  backups: ["Volume"],
+  jobs: ["Job"],
+  coverage: ["ID"],
+  networks: ["ID", "Interface"],
+  addresses: ["ID", "Interface"],
+  groups: ["Group"],
+  ha: ["Resource"],
+  replication: ["Job"],
+  activity: ["Task", "Host", "Resource", "Started"],
+  terraform: ["Path"],
+  ansible: ["Path"],
+};
 function token(id, x) {
   if ((id === "activity" || id === "runs") && x.ref) return x.ref;
-  const keys = {
-    instances: ["ID"],
-    nodes: ["Host"],
-    images: ["Host", "Volume", "Name"],
-    types: ["Configuration"],
-    volumes: ["ID", "Device"],
-    storage: ["Pool", "Host"],
-    snapshots: ["ID", "Snapshot"],
-    backups: ["Volume"],
-    jobs: ["Job"],
-    coverage: ["ID"],
-    networks: ["ID", "Interface"],
-    addresses: ["ID", "Interface"],
-    groups: ["Group"],
-    ha: ["Resource"],
-    replication: ["Job"],
-    activity: ["Task", "Host", "Resource", "Started"],
-    terraform: ["Path"],
-    ansible: ["Path"],
-  };
-  return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
+  return encodeURIComponent(resourceKeys[id].map((k) => x[k]).join("|"));
 }
 function StorageLinks({ id, item, all, errors, managed }) {
   const pool = all.storage.find(p => p.Pool === item.Storage && (p.Host === "Shared" || p.Host === item.Host));
@@ -472,7 +471,7 @@ function GuestTags({ guest, params, overview, reset }) {
   </SpaceBetween>;
 }
 
-function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, refreshing, updated, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -511,11 +510,11 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
   const pane = React.useRef(null);
   const [width, resize] = useState(0);
   useEffect(() => {
-    if (!instances) return;
+    if (!instances || detail != null) return;
     const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width));
     observer.observe(pane.current);
     return () => observer.disconnect();
-  }, [instances]);
+  }, [instances, detail]);
   const [recovery, chooseRecovery] = useState("");
   const params = new URLSearchParams(scope);
   const origin = params.get("checks");
@@ -574,6 +573,28 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
     if (taskPage && !archive && (selected || !detail)) hold(selected);
   }, [taskPage, archive, selected, detail]);
   const item = selected || (held && held.ref === detail ? held : null);
+  const returnPath = archive ? "activity/archive" + archive : checks || id + scope;
+  const heading = item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable");
+  const headingRef = React.useRef(null);
+  const previous = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (detail != null) {
+      headingRef.current.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      previous.current = "#" + (archive ? "activity/archive" : id) + "/" + detail + (archive || scope);
+    } else if (previous.current) {
+      const href = previous.current;
+      previous.current = null;
+      const link = document.querySelector(`td a[href="${CSS.escape(href)}"]`);
+      link?.focus({ preventScroll: true });
+      link?.scrollIntoView({ block: "center" });
+    }
+  }, [detail, id, archive, scope]);
+  useEffect(() => {
+    if (detail == null) return;
+    document.title = heading + " · " + labels[id] + " – Nash Cloud";
+    return () => { document.title = labels[id] + " – Nash Cloud"; };
+  }, [detail, heading, id]);
   const haGuest = id === "ha" && item && all.instances.find(g => haResource(g) === item.Resource);
   const related = id === "instances"
     ? ["activity", "volumes", "addresses"]
@@ -582,6 +603,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
       : [];
   return (
     <>
+      {detail == null ? <>
       {id === "snapshots" && <SnapshotOverview inventory={all} errors={errors} managed={managedIds} protectedIds={protectedIds} />}
       {id === "backups" && <Select ariaLabel="Filter by recovery status"
         selectedOption={{ label: recovery || "All recovery statuses", value: recovery }}
@@ -704,14 +726,20 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
           </Box>
         }
       />
-      {detail != null && (
-        <Modal
-          visible
-          size={instances || taskPage ? "x-large" : "large"}
-          header={item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable")}
-          onDismiss={() => go(archive ? "activity/archive" + archive : checks || id + scope)}
-          closeAriaLabel="Close details"
-        >
+      </> : (
+        <section className="resource-page" aria-label="Resource details" key={detail}>
+          <div className="resource-heading" ref={headingRef} tabIndex={-1}>
+            <Link href={"#" + returnPath}>
+              Back to {checks ? "Migration checks" : archive ? "Task archive" : labels[id]}
+            </Link>
+            <Header variant="h1" actions={refresh && <div className="actions">
+              <small>Updated {date(updated)}</small>
+              <Button iconName="refresh" loading={refreshing} onClick={() => refresh(true)}>Refresh</Button>
+            </div>}>
+              {heading}
+            </Header>
+          </div>
+          <Container>
           {item ? (
             <SpaceBetween size="l">
               {taskPage && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
@@ -828,11 +856,12 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
               })}
             </SpaceBetween>
           ) : (
-            archive ? "This task is outside the selected archive batch. Close and search again." :
+            archive ? "This task is outside the selected archive batch. Return to the archive and search again." :
             taskPage ? "Waiting for this task in recent activity. Older tasks may have expired." :
               "Refresh the inventory and select a resource."
           )}
-        </Modal>
+          </Container>
+        </section>
       )}
     </>
   );
@@ -852,6 +881,9 @@ function App() {
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
+  const archiveTask = archive ? hash.split("?")[0].split("/")[2] : null;
+  const resourcePage = archive ? archiveTask != null : !clusterView && detail != null &&
+    (Object.hasOwn(resourceKeys, id) || id === "runs") && !launchKind && !jobId;
   const query = archive ? hash.split("?")[1] || "" : "";
   const followTasks = id === "migrations" || id === "replication" || id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
   const [panelOpen, openPanel] = useState(false);
@@ -901,8 +933,10 @@ function App() {
     consoleTarget(hash, rows.instances, d.managed, d.protected);
   const title = route === "console" ? (consoleGuest ? consoleGuest.Name + " · " : "") + "Console" : labels[id];
   useEffect(() => {
-    document.title = title + " – Nash Cloud";
-    window.scrollTo(0, 0);
+    if (!resourcePage) {
+      document.title = title + " – Nash Cloud";
+      window.scrollTo(0, 0);
+    }
   }, [title]);
   useEffect(() => {
     localStorage.theme = dark ? "dark" : "light";
@@ -1028,13 +1062,15 @@ function App() {
             ariaLabel="Breadcrumbs"
             items={[
               { text: "Nash Cloud", href: "#home" },
-              { text: labels[id], href: "#" + id },
+              { text: labels[id], href: "#" + id + (id === "instances" ? hash.slice(path.length) : "") },
+              ...(archive ? [{ text: "Task archive", href: "#activity/archive?" + query }] : []),
+              ...(resourcePage ? [{ text: "Details", href: hash }] : []),
             ]}
           />
         }
         content={
           <SpaceBetween size="l">
-            <Header
+            {!resourcePage && <Header
               variant="h1"
               description={jobId ? "Follow a single automation job. Only the current review can be approved." : launchKind ? "Review a new guest plan on the dedicated runner. Creating a plan does not start a guest." : archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
@@ -1062,7 +1098,7 @@ function App() {
               }
             >
               {labels[id]}
-            </Header>
+            </Header>}
             {followTasks && activityError && (
               <Alert type="warning">Task list refresh failed. Retrying in 5 seconds.</Alert>
             )}
@@ -1094,15 +1130,15 @@ function App() {
               ) : id === "pending" ? (
                 <PendingChanges guests={rows.pending} />
               ) : id === "replication" ? (
-                <Replication inventory={rows} tasks={activityError ? null : liveTasks}>
-                  {(jobs, selections) => <Listing id="replication" rows={jobs} selections={selections}
+                <Replication detail={detail} inventory={rows} tasks={activityError ? null : liveTasks}>
+                  {(jobs, selections) => <Listing id="replication" rows={jobs} selections={selections} refresh={load} refreshing={state.loading} updated={d.timestamp}
                     all={rows} managedIds={d.managed} detail={detail} />}
                 </Replication>
               ) : id === "affinity" ? (
                 <Container><HighAvailability inventory={rows} placement /></Container>
               ) : id === "ha" ? (
-                <HighAvailability inventory={rows}>
-                  {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}
+                <HighAvailability inventory={rows} detail={detail}>
+                  {(services, selections) => <Listing id="ha" rows={services} selections={selections} refresh={load} refreshing={state.loading} updated={d.timestamp} all={rows} detail={detail} />}
                 </HighAvailability>
               ) : id === "firewallRules" ? (
                 <FirewallRules key={d.timestamp} inventory={rows} />
@@ -1114,9 +1150,9 @@ function App() {
                   instances={rows.instances} saved={moves.get(detail || "") || []}
                   save={selection => saveMoves(old => new Map(old).set(detail || "", selection))} />
               ) : archive ? (
-                <ActivityArchive key={query} hosts={rows.nodes} query={query}>
+                <ActivityArchive detail={archiveTask} key={query} hosts={rows.nodes} query={query}>
                   {tasks => <Listing pinTask={pinTask} id="activity" archive={"?" + query} rows={tasks} all={rows}
-                    detail={hash.split("?")[0].split("/")[2]} />}
+                    detail={archiveTask} />}
                 </ActivityArchive>
               ) : (
                 <Listing pinTask={pinTask}
@@ -1134,7 +1170,7 @@ function App() {
                   jobs={d.jobs}
                   detail={detail}
                   all={rows}
-                  refresh={load}
+                  refresh={load} refreshing={state.loading} updated={d.timestamp}
                   protectedIds={d.protected}
                   managedIds={d.managed}
                   management={d.management}

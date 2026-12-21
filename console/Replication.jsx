@@ -1,5 +1,6 @@
+import InlineDetails from "./InlineDetails";
 import React, { useEffect, useState } from "react";
-import { Alert, Button, Checkbox, ExpandableSection, Link, Modal, SpaceBetween, StatusIndicator, Table } from "@cloudscape-design/components";
+import { Alert, Button, Checkbox, ExpandableSection, Link, SpaceBetween, StatusIndicator, Table } from "@cloudscape-design/components";
 import TaskLog from "./TaskLog";
 import { activityRows, concurrentBackups, date, replicationOverview } from "./data";
 
@@ -26,16 +27,16 @@ function Attempts({ attempts, tasks, backups }) {
             !a.matches.length ? "None observed" : <SpaceBetween size="xxs">{a.matches.map(t =>
               <Link key={t.ref} href={"#runs/" + t.ref} onFollow={e => { e.preventDefault(); open(activityRows([t])[0]); }}>{date(t.starttime)} · {t.status || "Unknown"}</Link>)}</SpaceBetween> },
         ]} />
-      {task && <Modal visible size="large" closeAriaLabel="Close backup" onDismiss={() => open(null)}
-        header={"Backup on " + task.Host + " · " + task.Started}>
+      {task && <InlineDetails key={task.ref} closeLabel="Close backup" onClose={() => open(null)}
+        title={"Backup on " + task.Host + " · " + task.Started}>
         <TaskLog key={task.ref} task={task} rows={[]} backups={backups} />
-      </Modal>}
+      </InlineDetails>}
       <Link href="#schedules">Compare upcoming starts</Link>
     </SpaceBetween>
   </ExpandableSection>;
 }
 
-export default function Replication({ inventory, tasks, children }) {
+export default function Replication({ inventory, tasks, children, detail }) {
   const [sample, show] = useState(null);
   const [retry, reload] = useState(0);
   const [attention, focus] = useState(false);
@@ -74,10 +75,10 @@ export default function Replication({ inventory, tasks, children }) {
           `${count("Last sync succeeded")} last succeeded · ${count("Running")} running · ${count("Disabled")} disabled · ${review.length} to review · Read at ${sample.time}`}
       </StatusIndicator>
       <Button onClick={() => reload(n => n + 1)}>Recheck jobs</Button>
-      <Button onClick={() => focus(!attention)}>{attention ? "Show all jobs" : "Needs review"}</Button>
+      {detail == null && <Button onClick={() => focus(!attention)}>{attention ? "Show all jobs" : "Needs review"}</Button>}
     </SpaceBetween>
     {!!sample?.failed.length && <Alert type="warning">Replication status unavailable for {sample.failed.join(", ")}. Retrying in ten seconds.</Alert>}
-    {sample?.inventory === inventory && <Attempts attempts={sample.attempts} tasks={tasks} backups={inventory.backups} />}
+    {detail == null && sample?.inventory === inventory && <Attempts attempts={sample.attempts} tasks={tasks} backups={inventory.backups} />}
     {children(attention ? review : rows, rows)}
   </SpaceBetween>;
 }
