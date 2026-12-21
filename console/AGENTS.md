@@ -50,6 +50,9 @@ Resolve named IP sets and firewall groups against their own live scope.
 Keep comments and digests out of responses. Separate explicit flags from defaults.
 Keep reported addresses separate from configured values. Resolve bridge and
 VLAN only for a unique MAC within the guest. Preserve partial failure reporting.
+Keep live usage on the single allowlisted cluster resources read. Match
+VMID, type, name and host. Reset rates after failed reads, pause, moves or
+counter resets. Never treat missing values as zero. Stop polling on navigation.
 Keep bridge comparisons read-only. Match the exact bridge on each host,
 check complete VLAN ranges and flag unavailable reports separately. Never
 use these results to bypass a migration or guest review.

@@ -4,6 +4,19 @@ Nash Cloud runs on a dedicated Debian 13 LXC. The browser needs a LAN or
 Tailscale route to the private HTTPS proxy. The service has no dependency on a
 Mac, an SSH agent or a live checkout. It uses React and [Cloudscape](https://cloudscape.design/).
 
+## Live resource usage
+
+Open **Compute → Live resource usage** to rank VMs and containers by CPU,
+memory, LXC root disk usage or disk and network rates. Select a host or use
+**Hosts → Compare live guest usage**. Select a guest name for instance details.
+Pause updates while comparing rows. Leaving the view stops polling.
+
+One cluster request runs every ten seconds. Rates require two running samples
+with advancing uptime, unchanged identity and nondecreasing counters. After
+a pause or failed read, wait for two fresh samples. A dash means no usable
+value. Refresh inventory after a guest moves or its identity changes.
+For swap, open the individual container's runtime view.
+
 ## Cloudscape coverage
 
 Open **Instances** or **Hosts**, select a resource and expand **Monitoring and configuration**.

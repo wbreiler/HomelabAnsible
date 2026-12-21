@@ -23,6 +23,7 @@ assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
 assert client.get("/replication/104-0/log", **opts).status_code == 401
+assert client.get("/cluster/usage", **opts).status_code == 401
 assert client.get("/activity", **opts).status_code == 401
 assert client.get("/activity/archive", **opts).status_code == 401
 assert client.get("/activity/demo", **opts).status_code == 401
@@ -80,6 +81,9 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert overview[0]["Inbound"] == "DROP" and overview[3]["State"] == "Pending"
     assert "secret" not in str(overview)
     api.side_effect = None
+    api.return_value = [dict(vmid=104, cpu=0, netin=23, tags="private", description="secret", uid="hidden")]
+    assert client.get("/cluster/usage", **opts).json == [dict(vmid=104, cpu=0, netin=23)]
+    api.assert_called_with(server.cfg, "/cluster/resources?type=vm")
     api.return_value = [dict(storage="store", tn_api_key="secret")]
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]

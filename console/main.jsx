@@ -6,6 +6,7 @@ import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
+import GuestUsage from "./GuestUsage";
 import BridgeChecks from "./BridgeChecks";
 import MigrationChecks from "./MigrationChecks";
 import ActivityArchive from "./ActivityArchive";
@@ -64,6 +65,7 @@ const notes = {
   ha: "Requested and observed HA states refresh every five seconds. Inventory columns use the last inventory refresh. At target describes HA state only.",
   replication:
     "Status refreshes every ten seconds. Last success shows when the successful run started. Disabled jobs retain historical failures. Replication does not replace backups.",
+  usage: "Compare guest CPU, memory, LXC root disk and I/O rates across hosts. Select a column to rank guests.",
   pending: "Live Proxmox configuration changes across VMs and containers. Sensitive settings and host paths are hidden. Terraform previews are separate.",
   migrations: "Check individual guest moves before host maintenance. No capacity is reserved. Moving several guests can change the results.",
   activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
@@ -678,6 +680,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && !startup && <Link href={"#nodes/" + item.Host + "/startup"}>Startup and shutdown order</Link>}
               {id === "nodes" && <Link href={"#instances?Host=" + encodeURIComponent(item.Host)}>View instances on this host</Link>}
+              {id === "nodes" && <Link href={"#usage/" + encodeURIComponent(item.Host)}>Compare live guest usage</Link>}
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
@@ -956,6 +959,8 @@ function App() {
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
+              ) : id === "usage" ? (
+                <GuestUsage key={detail || ""} instances={rows.usage} hosts={rows.nodes} host={detail} />
               ) : id === "pending" ? (
                 <PendingChanges guests={rows.pending} />
               ) : id === "replication" ? (

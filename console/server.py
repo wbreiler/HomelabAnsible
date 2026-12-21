@@ -394,6 +394,8 @@ def recovery_check():
 
 RULE_FIELDS = "pos enable type action iface macro proto ipversion source sport dest dport log icmp-type"
 CLUSTER_VIEWS = {
+    "usage": ("cluster/resources?type=vm", "vmid name node type template status uptime cpu maxcpu mem maxmem "
+              "disk maxdisk diskread diskwrite netin netout"),
     "quorum": ("cluster/status", "name type nodeid online quorate nodes version ip"),
     "hastatus": ("cluster/ha/status/current", "id type node state status request_state crm_state max_restart max_relocate"),
     "affinity": ("cluster/ha/rules", "rule type resources nodes strict affinity order disable"),

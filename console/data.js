@@ -13,6 +13,7 @@ export const clusterPages = {
 export const sections = {
   Compute: {
     instances: "Instances",
+    usage: "Live resource usage",
     nodes: "Hosts",
     migrations: "Migration checks",
     pending: "Pending changes",
@@ -215,6 +216,7 @@ export function inventory(d) {
   return {
     instances,
     pending: instances,
+    usage: instances,
     migrations: instances.flatMap(guest => d.nodes.filter(n => n.node !== guest.Host).map(n => ({
       guest, target: n.node, eligible: d.managed?.includes(guest.ID) && !d.protected?.includes(guest.ID),
     }))),
@@ -585,4 +587,30 @@ export function bridgeCheck(adapter, interfaces) {
   }
   if (!ports || ports === "none") return warn("No bridge port reported");
   return { type: "success", text: "Active · " + ports + (tag === "Untagged" ? " · Untagged" : " · VLANs " + bridge.bridge_vids) };
+}
+
+export function guestUsage(instances, sample, previous = []) {
+  const valid = n => Number.isFinite(n) && n >= 0;
+  const same = (g, r) => r.vmid === g.ID && r.type === guestKinds[g.Type] &&
+    r.node === g.Host && r.name === g.Name && !r.template;
+  return instances.map(g => {
+    const base = { name: g.Name, id: g.ID, host: g.Host, type: g.Type };
+    const matches = sample.filter(r => same(g, r));
+    if (matches.length !== 1 || !matches[0].status) return { ...base, state: "Unavailable" };
+    const r = matches[0];
+    const row = { ...base, state: r.status };
+    if (r.status !== "running") return row;
+    const prior = previous.filter(p => same(g, p));
+    const p = prior.length === 1 && prior[0].status === "running" ? prior[0] : null;
+    const seconds = valid(r.uptime) && valid(p?.uptime) ? r.uptime - p.uptime : 0;
+    for (const key of ["netin", "netout", "diskread", "diskwrite"]) {
+      if (seconds > 0 && seconds <= 30 && valid(r[key]) && valid(p[key]) && r[key] >= p[key])
+        row[key] = (r[key] - p[key]) / seconds;
+    }
+    if (valid(r.cpu)) row.cpu = r.cpu;
+    if (valid(r.mem)) row.mem = r.mem;
+    if (valid(r.mem) && r.maxmem > 0) row.memory = r.mem / r.maxmem;
+    if (g.Type === "LXC" && valid(r.disk) && r.maxdisk > 0) row.disk = r.disk / r.maxdisk;
+    return row;
+  });
 }

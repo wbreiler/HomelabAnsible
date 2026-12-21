@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -323,3 +323,24 @@ for (const nic of [{ Trunks: "20;30" }, { Link: "Disconnected" }, { Bridge: unde
 const mapped = inventory({ ...source, networks: [{ vmid: 1, node: "a", interface: "net0", bridge: "vmbr0", tag: "40", link_down: "1", trunks: "20;30" }] });
 assert.equal(mapped.bridges[0].Link, "Disconnected");
 assert.equal(mapped.bridges[0].Trunks, "20;30");
+
+const resource = { vmid: 1, name: "guest", type: "lxc", node: "a", status: "running",
+  cpu: 0, mem: 512, maxmem: 1024, disk: 32, maxdisk: 128, uptime: 120, netin: 5000, netout: 0 };
+const baseline = { ...resource, uptime: 110, netin: 3000 };
+const target = [{ ID: 1, Name: "guest", Host: "a", Type: "LXC" }];
+const [usage] = guestUsage(target, [resource], [baseline]);
+assert.equal(usage.cpu, 0);
+assert.equal(usage.memory, .5);
+assert.equal(usage.disk, .25);
+assert.equal(usage.netin, 200);
+assert.equal(usage.netout, 0);
+assert.equal(usage.diskread, undefined);
+for (const prior of [[], [baseline, baseline], [resource], [{ ...baseline, uptime: 200 }], [{ ...baseline, uptime: 2 }],
+  [{ ...baseline, status: "stopped" }], [{ ...baseline, netin: 7000 }], [{ ...baseline, node: "b" }]])
+  assert.equal(guestUsage(target, [resource], prior)[0].netin, undefined);
+for (const live of [[], [resource, resource], [{ ...resource, name: "other" }], [{ ...resource, node: "b" }],
+  [{ ...resource, type: "qemu" }], [{ ...resource, template: 1 }]])
+  assert.equal(guestUsage(target, live, [baseline])[0].state, "Unavailable");
+assert.equal(guestUsage(target, [{ ...resource, status: "stopped" }])[0].cpu, undefined);
+assert.equal(guestUsage(target, [{ ...resource, maxmem: 0 }])[0].memory, undefined);
+assert.equal(guestUsage([{ ...target[0], Type: "VM" }], [{ ...resource, type: "qemu" }])[0].disk, undefined);
