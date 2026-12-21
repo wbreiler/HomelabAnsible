@@ -2,12 +2,12 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, ExpandableSection, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, Checkbox, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -26,27 +26,47 @@ const guestViews = {
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const periods = options({ hour: "Last hour", day: "Last day", week: "Last week", month: "Last month", year: "Last year" });
 const aggregates = options({ AVERAGE: "Average", MAX: "Maximum" });
-const metrics = { cpu: "CPU", memory: "Memory", network: "Network",
-  pressurecpu: "CPU pressure", pressurememory: "Memory pressure", pressureio: "I/O pressure" };
+const metrics = { cpu: "CPU", memory: "Memory", network: "Network" };
+const pressureMetrics = { pressurecpu: "CPU pressure", pressurememory: "Memory pressure", pressureio: "I/O pressure" };
 
-function Performance({ data, metric: { value: metric, label }, period }) {
+const overview = { label: "All charts", value: "all" };
+
+function Performance({ data, metric, choices, period, plot }) {
+  const samples = performanceWindow(data);
+  const all = metric.value === "all";
+  const visible = all ? choices : [metric];
+  return <SpaceBetween size="s">
+    {visible.some(m => m.value.startsWith("pressure")) &&
+      "Pressure shows time when at least one task stalled (Some) or all active tasks stalled (Full)."}
+    <ColumnLayout columns={all ? 2 : 1}>
+      {visible.map(m => <Container key={m.value} header={<Header variant="h3" actions={
+        <Button variant="inline-link" ariaLabel={all ? "Expand " + m.label : "Show all charts"}
+          onClick={() => plot(all ? m : overview)}>{all ? "Expand" : "All charts"}</Button>
+      }>{m.label}</Header>}>
+        <PerformanceChart {...samples} metric={m} period={period} />
+      </Container>)}
+    </ColumnLayout>
+  </SpaceBetween>;
+}
+
+function PerformanceChart({ data, xDomain, metric: { value: metric, label }, period }) {
   const pressure = metric.startsWith("pressure");
-  const rate = ["network", "disk"].includes(metric);
   const lines = pressure ? { Some: metric + "some", Full: metric + "full" } :
     metric === "network" ? { Received: "netin", Sent: "netout" } :
     metric === "disk" ? { Read: "diskread", Written: "diskwrite" } : { [label]: metric };
-  const format = y => rate ? y.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " B/s" :
+  const format = y => ["network", "disk"].includes(metric) ? rate(y) :
     ["arcsize", "memhost", "used", "total"].includes(metric) ? gib(y) : y.toFixed(2) + (metric === "loadavg" ? "" : "%");
-  const series = Object.entries(lines).map(([title, key]) => ({
+  const samples = Object.entries(lines).map(([title, key]) => ({
     title, type: "line", valueFormatter: format,
     data: data.flatMap(p => {
       const y = performanceValue(p, key);
       return Number.isFinite(y) ? [{ x: new Date(p.time * 1000), y }] : [];
     }),
-  })).filter(s => s.data.length);
+  }));
+  const series = samples.filter(s => s.data.length);
   return <SpaceBetween size="s">
-    {pressure && "Some measures time when at least one task was stalled. Full measures time when all active tasks were stalled."}
-    {series.length ? <LineChart series={series} ariaLabel={label + " history"} height={190} xScaleType="time"
+    {series.length > 0 && <div>{samples.map(s => s.title + " · " + s.data.length + "/" + data.length + " samples").join(" · ")}</div>}
+    {series.length ? <LineChart series={series} xDomain={xDomain} ariaLabel={label + " history"} height={190} xScaleType="time"
       hideFilter yTickFormatter={format} xTickFormatter={x => period === "hour" || period === "day"
         ? x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : x.toLocaleDateString()}
       i18nStrings={{ legendAriaLabel: "Metrics", detailPopoverDismissAriaLabel: "Dismiss",
@@ -468,8 +488,8 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const [page, turn] = useState(0);
   const choices = pool ? options({ utilization: "Utilization", used: "Used space", total: "Capacity" }) : options({ ...metrics, ...(guest ? { disk: "Disk I/O",
     ...(item.Type === "LXC" ? { diskUsage: "Root disk usage" } : { memhost: "Host memory used" }) } :
-    { iowait: "I/O wait", loadavg: "Load average", root: "Root disk usage", swap: "Swap usage", arcsize: "ZFS ARC" }) });
-  const [metric, plot] = useState(choices[0]);
+    { iowait: "I/O wait", loadavg: "Load average", root: "Root disk usage", swap: "Swap usage", arcsize: "ZFS ARC" }), ...pressureMetrics });
+  const [metric, plot] = useState(overview);
   const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
   const [open, expand] = useState(startup || initiallyOpen || !!cluster || !!pool);
@@ -539,7 +559,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
           onChange={e => range(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Sample statistic" options={aggregates} selectedOption={aggregate}
           onChange={e => summarize(e.detail.selectedOption)} />}
-        {history && <Select ariaLabel="Metric" options={choices} selectedOption={metric}
+        {history && <Select ariaLabel="Metric" options={[overview, ...choices]} selectedOption={metric}
           onChange={e => plot(e.detail.selectedOption)} />}
         {(io || quorum) && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
           {paused ? "Resume updates" : "Pause updates"}
@@ -581,7 +601,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
-        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
+        history ? <Performance choices={choices} plot={plot} metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
       {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
       {guest && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}

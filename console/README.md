@@ -32,7 +32,12 @@ For swap, open the individual container's runtime view.
 
 Open **Instances** or **Hosts**, select a resource and expand **Monitoring and configuration**.
 Runtime updates every five seconds. Performance refreshes each minute.
-Choose **Average** or **Maximum** for periods from one hour to one year.
+Select **Performance** to see all charts on the same timeline. Choose
+**Average** or **Maximum** for periods from one hour to one year. Use
+**Expand** to focus on one metric and **All charts** to return. These
+controls also work in storage **Capacity history**. Counts show how many
+returned time slots contain a value for each series. A line can connect
+reported values across missing slots.
 CPU, memory and I/O pressure show the percentage of time tasks stalled.
 Hosts also report load, root disk usage, swap and ZFS ARC. Containers report
 root disk usage. For VMs, use **Host memory used** for host allocations and

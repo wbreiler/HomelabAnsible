@@ -141,6 +141,8 @@ Never expose host paths or raw disk specifications. Keep unused disks and
 optical drives out of migration, memory snapshot and disk growth calculations.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
 samples are percentages. Leave missing samples and zero capacities blank.
+Share one history request and time axis across charts. Retain empty time
+slots in the coverage denominator. Expanding a metric must reuse the data.
 Expand only configured enabled schedules with Proxmox schedule-analyze.
 Keep incomplete calendars and unknown guest selections visible. Never infer
 a running job or a lock conflict from coincident planned starts.

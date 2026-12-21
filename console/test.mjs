@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -196,6 +196,10 @@ const hostLinks = nativeLinks("192.0.2.4", { Host: "node" });
 assert.equal(new URL(hostLinks[0].href).hash.split(":")[4], "=jsconsole");
 assert.equal(new URL(hostLinks.find(l => l.label === "HA rules").href).hash.split(":")[10], "=ha-rules");
 
+const history = performanceWindow([{time: 3}, {time: 2, cpu: 0}, {time: 1}, {time: null}]);
+assert.deepEqual(history.xDomain.map(Number), [1000, 3000]);
+assert.deepEqual(history.data.map(p => performanceValue(p, "cpu")), [null, 0, null]);
+assert.equal(performanceWindow([{time: 1}]).xDomain, undefined);
 assert.equal(performanceValue({ pressureiosome: 2.7 }, "pressureiosome"), 2.7);
 assert.equal(performanceValue({ cpu: .32 }, "cpu"), 32);
 assert.equal(performanceValue({ cpu: null }, "cpu"), null);

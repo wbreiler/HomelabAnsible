@@ -542,6 +542,12 @@ export function nativeLinks(host, item) {
   return links;
 }
 
+export function performanceWindow(rows) {
+  const data = rows.filter(r => Number.isFinite(r.time)).toSorted((a, b) => a.time - b.time);
+  const first = data[0]?.time, last = data.at(-1)?.time;
+  return { data, xDomain: first < last ? [new Date(first * 1000), new Date(last * 1000)] : undefined };
+}
+
 export function performanceValue(p, key) {
   if (key === "cpu" || key === "iowait") return p[key] == null ? null : p[key] * 100;
   const usage = {
