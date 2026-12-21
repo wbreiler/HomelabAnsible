@@ -480,6 +480,13 @@ readiness. Choose a source host or all hosts and click **Check routes**.
 Select routes to check only those guests. The header checkbox selects
 visible eligible routes. Filtering keeps earlier selections. **Clear selection**
 returns to all eligible routes. Each check replaces previous results.
+Open an instance or migration from the table. Close the instance to return
+to the same source scope. This tab keeps selections per source until you
+reload the page. Returning or refreshing clears previous check results.
+After an inventory refresh, review guests at their destination, missing
+identities and changed power states separately. Dismiss those entries
+before selecting new routes for the same guests. Placement alone cannot
+confirm that a migration succeeded.
 After every selected route passes, the table sums RAM and local storage
 by destination. It uses the lowest free reading for each resource and does
 not credit outgoing guests. A shortfall can appear even when each guest

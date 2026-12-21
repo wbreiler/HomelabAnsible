@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
-import { gib, guestKinds, migrationTotals } from "./data";
+import { gib, guestKinds, migrationTotals, reconcileMoves } from "./data";
 
 export function DestinationCapacity({ rows }) {
   if (!rows?.length) return null;
@@ -46,10 +46,19 @@ function SelectedMoves({ routes, hidden, clear, running }) {
   </SpaceBetween>;
 }
 
-export default function MigrationChecks({ pairs, hosts, source }) {
+export default function MigrationChecks({ pairs, hosts, source, instances, saved, save }) {
   const [results, setResults] = useState({});
   const [running, setRunning] = useState(false);
-  const [selection, select] = useState([]);
+  const { selection, changed } = reconcileMoves(saved, instances, pairs);
+  const stale = r => changed.some(c => c.ID === r.guest.ID && c.target === r.target);
+  const back = "?checks=" + encodeURIComponent(source || "");
+  function select(keys) {
+    const active = eligible.filter(r => keys.includes(r.key)).map(({ guest, target }) => {
+      const { ID, Type, Name, Host, State } = guest;
+      return { ID, Type, Name, Host, State, target };
+    });
+    save([...changed, ...active]);
+  }
   const [filter, setFilter] = useState("");
   const current = useRef(null);
   useEffect(() => () => current.current?.abort(), []);
@@ -64,7 +73,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
   const visible = rows.filter(r => [r.guest.Name, r.guest.ID, r.guest.Type, r.guest.Host, r.target, r.mode, r.result,
         r.guest.Access, ...(r.notes || []), ...(r.capacity || []).flatMap(c => [c.resource, ...(c.devices || [])])].join(" ").toLowerCase().includes(filter.toLowerCase()));
   const selected = eligible.filter(r => selection.includes(r.key));
-  const planned = selected.length ? selected : eligible;
+  const planned = saved.length ? selected : eligible;
   const count = result => planned.filter(r => r.result === result).length;
 
   async function check() {
@@ -102,15 +111,20 @@ export default function MigrationChecks({ pairs, hosts, source }) {
       <Select ariaLabel="Source host" selectedOption={scope || null} placeholder="Choose a source host" options={options}
         onChange={e => { location.hash = "migrations/" + e.detail.selectedOption.value; }} />
       {running ? <Button onClick={() => { current.current.abort(); setRunning(false); }}>Stop checking</Button> :
-        <Button variant="primary" onClick={check} disabled={!eligible.length}>Check {planned.length} {selected.length ? "selected " : ""}route{planned.length === 1 ? "" : "s"}</Button>}
+        <Button variant="primary" onClick={check} disabled={!planned.length}>Check {planned.length} {selected.length ? "selected " : ""}route{planned.length === 1 ? "" : "s"}</Button>}
     </SpaceBetween>
     <Alert type="info">Read-only checks use live Proxmox data. Running containers restart during a move.
       Access services can disconnect you. Each move requires a new individual review and confirmation.</Alert>
     <div role="status">{planned.filter(r => results[r.key]).length} of {planned.length} {selected.length ? "selected " : ""}checked · {count("Passed")} passed · {count("Blocked")} blocked · {count("Unavailable")} unavailable · {rows.length - eligible.length} excluded from management</div>
-    {!!selected.length && <SelectedMoves routes={selected} running={running} clear={() => select([])}
+    {!!changed.length && <Alert type="warning" header="Removed from active checks"
+      action={<Button disabled={running} onClick={() => save(saved.filter(r => selection.includes(r.ID + "/" + r.target)))}>Dismiss changes</Button>}>
+      <ul>{changed.map(r => <li key={r.ID + "/" + r.target}>{r.Name} ({r.ID}) · {r.Host} → {r.target} · {r.status}</li>)}</ul>
+      Inventory placement does not confirm task success. Check Activity log and refresh inventory before planning another move.
+    </Alert>}
+    {!!selected.length && <SelectedMoves routes={selected} running={running} clear={() => save([])}
       hidden={selected.filter(r => !visible.includes(r)).length} />}
     <Table wrapLines trackBy="key" selectionType="multi" selectedItems={selected}
-      isItemDisabled={r => !r.eligible || running}
+      isItemDisabled={r => !r.eligible || running || stale(r)}
       ariaLabels={{ selectionGroupLabel: "Migration routes", allItemsSelectionLabel: () => "Select visible routes",
         itemSelectionLabel: (_, r) => "Select " + r.guest.Name + " to " + r.target }}
       onSelectionChange={({ detail }) => select([...new Set([
@@ -122,7 +136,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
       empty={rows.length ? "No matching routes" : "No destinations found. Refresh host inventory."}
       items={visible}
       columnDefinitions={[
-        { id: "guest", header: "Instance", cell: ({ guest }) => <><Link href={"#instances/" + guest.ID}>{guest.Name}</Link>
+        { id: "guest", header: "Instance", cell: ({ guest }) => <><Link href={"#instances/" + guest.ID + back}>{guest.Name}</Link>
           <div>{guest.Type} {guest.ID} · {guest.State}</div>
           {guest.Access && <StatusIndicator type="warning">Access service</StatusIndicator>}</> },
         { id: "source", header: "Source", cell: r => r.guest.Host },
@@ -136,7 +150,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
             <ul>{r.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
           </ExpandableSection> : r.notes?.[0] || (!r.eligible ? "Outside dashboard management" : "—") },
         { id: "review", header: "Action", cell: r => r.result === "Passed" ?
-          r.guest.Lock || r.guest.Migration ? "Refresh inventory" : <Link href={"#instances/" + r.guest.ID + "/migrate/" + r.target}>Open migration</Link> : "—" },
+          stale(r) ? "Review selection changes" : r.guest.Lock || r.guest.Migration ? "Refresh inventory" : <Link href={"#instances/" + r.guest.ID + "/migrate/" + r.target + back}>Open migration</Link> : "—" },
       ]}
     />
   </SpaceBetween>;

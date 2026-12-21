@@ -684,6 +684,24 @@ export function guestOptions(rows) {
   }).sort((a, b) => a.Option.localeCompare(b.Option));
 }
 
+export function reconcileMoves(saved, instances, pairs) {
+  const selection = [], changed = [];
+  for (const route of saved) {
+    const matches = instances.filter(g => g.ID === route.ID);
+    const guest = matches.length === 1 && matches[0];
+    const routes = pairs.filter(p => p.guest.ID === route.ID && p.target === route.target && p.eligible);
+    let status;
+    if (!guest || guest.Name !== route.Name || guest.Type !== route.Type) status = "Identity unavailable or changed";
+    else if (guest.State !== route.State) status = "Power state changed";
+    else if (guest.Host === route.target) status = "At destination";
+    else if (guest.Host !== route.Host) status = "Source changed";
+    else if (routes.length !== 1) status = "Route unavailable";
+    else selection.push(route.ID + "/" + route.target);
+    if (status) changed.push({ ...route, status });
+  }
+  return { selection, changed };
+}
+
 export function migrationTotals(routes) {
   if (!routes.length || routes.some(r => r.result !== "Passed" || !r.capacity?.length)) return null;
   const totals = new Map();

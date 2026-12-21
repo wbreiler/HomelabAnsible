@@ -471,6 +471,9 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
   const columns = [...new Set((selections || rows).flatMap((x) => Object.keys(x)))];
   const [recovery, chooseRecovery] = useState("");
   const params = new URLSearchParams(scope);
+  const origin = params.get("checks");
+  const checks = id === "instances" && (origin === "" || all.nodes.some(n => n.Host === origin)) ?
+    "migrations" + (origin ? "/" + origin : "") : null;
   const group = instanceFields.find(key => key === params.get("group"));
   const [folds, fold] = useState({});
   const filtered = rows.filter((x) =>
@@ -636,7 +639,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
           visible
           size="large"
           header={item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable")}
-          onDismiss={() => go(archive ? "activity/archive" + archive : id + scope)}
+          onDismiss={() => go(archive ? "activity/archive" + archive : checks || id + scope)}
           closeAriaLabel="Close details"
         >
           {item ? (
@@ -653,6 +656,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
                   Only a stopped, disconnected copy at a new ID can be approved.
                 </Alert> :
                 <Alert type="warning" header={item.Recovery}>This record cannot start a restore review. Refresh the inventory if the source changed.</Alert>)}
+              {checks && <Link href={"#" + checks}>Return to migration checks</Link>}
               {id === "instances" && (
                 <GuestPanel
                   key={[item.Type, item.ID, item.Name, destination, restoreVolume].join("/")}
@@ -755,6 +759,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
 function App() {
   const [state, setState] = useState({ loading: true });
   const [hash, setHash] = useState(instanceLink(location.hash));
+  const [moves, saveMoves] = useState(new Map());
   const [search, setSearch] = useState("");
   const [dark, setDark] = useState(localStorage.theme === "dark");
   const path = hash.startsWith("#instances") ? hash.split("?")[0] : hash;
@@ -1009,7 +1014,9 @@ function App() {
               ) : id === "bridges" ? (
                 <BridgeChecks key={(detail || "") + "/" + d.timestamp} adapters={rows.bridges} hosts={rows.nodes} guest={detail} />
               ) : id === "migrations" ? (
-                <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail} />
+                <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail}
+                  instances={rows.instances} saved={moves.get(detail || "") || []}
+                  save={selection => saveMoves(old => new Map(old).set(detail || "", selection))} />
               ) : archive ? (
                 <ActivityArchive key={query} hosts={rows.nodes} query={query}>
                   {tasks => <Listing id="activity" archive={"?" + query} rows={tasks} all={rows}

@@ -551,7 +551,17 @@ assert.equal(diskMove.phase, "Updating disk configuration");
 assert.deepEqual(diskMove.disks, {});
 assert.equal(migrationChunk(diskMove, transferLines("transferred 2.0 MiB of 4.0 MiB (50.00%)")).disks.efidisk0.percent, 50);
 
-import { migrationTotals } from "./data.js";
+import { migrationTotals, reconcileMoves } from "./data.js";
+const savedRoute = { ID: 42, Type: "LXC", Name: "example", Host: "a", State: "running", target: "b" };
+const matchMove = (instances, eligible = true) => reconcileMoves([savedRoute], instances,
+  [{ guest: savedRoute, target: "b", eligible }]);
+assert.deepEqual(matchMove([savedRoute]).selection, ["42/b"]);
+assert.equal(matchMove([{ ...savedRoute, Host: "b" }]).changed[0].status, "At destination");
+for (const delta of [{ ID: 43 }, { Type: "VM" }, { Name: "other" }, { Host: "c" }, { State: "stopped" }])
+  assert.equal(matchMove([{ ...savedRoute, ...delta }]).selection.length, 0);
+assert.equal(matchMove([savedRoute, savedRoute]).selection.length, 0);
+assert.equal(matchMove([savedRoute], false).selection.length, 0);
+
 const routeSample = (ID, target, free) => ({ guest: { ID, State: "running" }, result: "Passed", target,
   capacity: [{ resource: "RAM", required: 3, free }, { resource: "RAM", devices: ["rootfs"], required: 5, free: 30 },
     { resource: "shared", devices: ["mp1"], shared: true, required: null }] });
