@@ -1278,6 +1278,16 @@ PBS records before recovery. Never retry automatically or delete evidence.
 4. Return to either page to check progress after closing the tab. One job runs at a time.
    The last 30 jobs retain up to 60 filtered events each. Catalog filenames below are reference only.
 
+### Launch checks
+
+For new guests, the CLI and dashboard show live checks in the job log before
+Terraform plans and again before it applies. The runner checks quorum, guest
+ID and name, the online host’s free RAM, storage type and available space
+(including the VM EFI disk), the exact nonempty installer or template, and
+the active bridge’s VLAN range. Changed launch inputs require a fresh preview.
+A failed check leaves the slot unclaimed. These checks do not reserve capacity,
+verify image contents or prove the assigned IP is unused.
+
 ### Follow automation jobs
 
 Open **Automation → Automation jobs** or select **Follow job** on a

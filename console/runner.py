@@ -184,6 +184,75 @@ def occupied(slot):
     return (work / "claimed").exists() or (work / "terraform.tfstate").exists()
 
 
+def launch_checks(guest, token, report):
+    def read(path):
+        try:
+            response = requests.get(cfg["endpoint"] + "api2/json/" + path,
+                                    headers={"Authorization": "PVEAPIToken=" + token},
+                                    verify=str(ROOT / "ca.pem"), timeout=10, allow_redirects=False)
+            response.raise_for_status()
+            rows = response.json()["data"]
+            require(response.status_code == 200 and isinstance(rows, list) and
+                    all(isinstance(row, dict) for row in rows), f"Invalid inventory for {path}")
+            return rows
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            raise Refused(f"Cannot read {path} from Proxmox") from None
+
+    def one(rows, field, value):
+        matches = [row for row in rows if row.get(field) == value]
+        require(len(matches) == 1, f"Cannot verify {value} on {node}")
+        return matches[0]
+
+    node = guest["node"]
+    require(one(read("cluster/status"), "type", "cluster").get("quorate") == 1,
+            "Cluster quorum unavailable")
+    for row in read("cluster/resources?type=vm"):
+        require(type(row.get("vmid")) is int, "Cannot verify guest IDs")
+        require(row["vmid"] != guest["id"] and row.get("name") != guest["name"],
+                "Guest ID or name already in use")
+    host = one(read("cluster/resources?type=node"), "node", node)
+    require(host.get("status") == "online", f"{node} is offline")
+    total, used = host.get("maxmem"), host.get("mem")
+    require(type(total) is int and type(used) is int and 0 <= used <= total,
+            "Cannot verify host RAM")
+    free = (total - used) // 2**20
+    report(f"{node} · Quorum OK · Guest ID and name available · {free} MiB RAM free")
+    require(free >= guest["memory"], "Insufficient host RAM")
+
+    vm = guest["kind"] == "vm"
+    disk, media = ("images", "iso") if vm else ("rootdir", "vztmpl")
+    stores = read(f"nodes/{node}/storage")
+    source = guest["media"].split(":")[0]
+
+    def storage(name, content):
+        store = one(stores, "storage", name)
+        require(store.get("enabled") == store.get("active") == 1 and
+                content in store.get("content", "").split(","), f"{name} unavailable for {content}")
+        return store
+
+    storage(source, media)
+    space = storage(guest["storage"], disk).get("avail")
+    require(type(space) is int and space >= guest["disk"] * 2**30 + (4 * 2**20 if vm else 0),
+            "Insufficient or unknown disk space")
+    files = read(f"nodes/{node}/storage/{source}/content?content={media}")
+    image = one(files, "volid", guest["media"])
+    require(image.get("content") == media and image.get("size", 0) > 0, "Invalid installation media")
+    report(f"{guest['storage']} · {space // 2**30} GiB available · Verified {guest['media']}")
+
+    bridge = one(read(f"nodes/{node}/network"), "iface", guest["bridge"])
+    require(bridge.get("type") == "bridge" and bridge.get("active") == bridge.get("bridge_vlan_aware") == 1,
+            "Launch requires an active VLAN-aware bridge")
+    allowed = False
+    for entry in re.split(r"[ ,]+", str(bridge.get("bridge_vids", "")).strip()):
+        match = re.fullmatch(r"([0-9]{1,4})(?:-([0-9]{1,4}))?", entry)
+        require(match, "Cannot verify bridge VLANs")
+        low, high = int(match[1]), int(match[2] or match[1])
+        require(1 <= low <= high <= 4094, "Invalid bridge VLAN range")
+        allowed |= low <= guest["vlan"] <= high
+    require(allowed, "Launch VLAN unavailable on bridge")
+    report(f"{guest['bridge']} · VLAN {guest['vlan']} allowed")
+
+
 def terraform(job, apply):
     spec = job["spec"]
     slot = spec["slot"]
@@ -193,13 +262,10 @@ def terraform(job, apply):
     require(not occupied(slot),
             "Slot occupied or awaiting manual reconciliation")
     token = (creds / "provision").read_text().strip()
-    response = requests.get(cfg["endpoint"] + "api2/json/cluster/resources?type=vm",
-                            headers={"Authorization": "PVEAPIToken=" + token},
-                            verify=str(ROOT / "ca.pem"), timeout=10, allow_redirects=False)
-    response.raise_for_status()
-    for guest in response.json()["data"]:
-        require(guest["vmid"] != int(slot) and guest.get("name") != spec["name"],
-                "Guest ID or name already in use")
+    inputs = {k: cfg[k] for k in ("node", "storage", "bridge", "vlan", "gateway", "dns")}
+    inputs.update({k: spec[k] for k in ("kind", "name", "cores", "memory", "disk", "key")})
+    inputs.update(id=int(slot), address=cfg["slots"][slot], media=cfg[spec["kind"]])
+    launch_checks(inputs, token, lambda line: event(job, line))
     env = dict(os.environ, PROXMOX_VE_API_TOKEN=token, PROXMOX_VE_ENDPOINT=cfg["endpoint"],
                SSL_CERT_FILE=str(ROOT / "ca.pem"), CHECKPOINT_DISABLE="1", TF_IN_AUTOMATION="1")
 
@@ -219,15 +285,14 @@ def terraform(job, apply):
     plan = work / "saved.tfplan"
     if apply:
         require(hashlib.sha256(plan.read_bytes()).hexdigest() == job["digest"], "Plan changed")
+        require(json.loads((work / "terraform.tfvars.json").read_text()) == {"guest": inputs},
+                "Launch settings changed. Preview again.")
         marker.touch(exist_ok=False)
         run("apply", "-input=false", "-no-color", plan.name)
         plan.unlink()
         return
     for name in ("main.tf", ".terraform.lock.hcl", "guest.tf"):
         shutil.copyfile(ROOT / "terraform/proxmox" / name, work / name)
-    inputs = {k: cfg[k] for k in ("node", "storage", "bridge", "vlan", "gateway", "dns")}
-    inputs.update({k: spec[k] for k in ("kind", "name", "cores", "memory", "disk", "key")})
-    inputs.update(id=int(slot), address=cfg["slots"][slot], media=cfg[spec["kind"]])
     (work / "terraform.tfvars.json").write_text(json.dumps({"guest": inputs}))
     run("init", "-input=false", "-lockfile=readonly", "-no-color")
     run("plan", "-input=false", "-no-color", "-out=" + plan.name)

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import runner as r
 
@@ -97,20 +97,58 @@ class Policy(unittest.TestCase):
         work.mkdir(parents=True)
         plan = work / "saved.tfplan"
         (root / "provision").write_text("test-only")
-        r.cfg["endpoint"] = "https://example.invalid/"
+        r.cfg.update(endpoint="https://example.invalid/", storage="local", vm="media:iso/test.iso",
+                     bridge="vmbr0", vlan=40, dns="192.0.2.2")
+        guest = {k: v for k, v in self.spec.items() if k not in ("tool", "slot")}
+        guest.update(id=100, address=r.cfg["slots"]["100"], media=r.cfg["vm"],
+                     **{k: r.cfg[k] for k in ("node", "storage", "bridge", "vlan", "gateway", "dns")})
+        (work / "terraform.tfvars.json").write_text(json.dumps({"guest": guest}))
+        cluster = dict(type="cluster", quorate=1)
+        host = dict(node="test", status="online", mem=0, maxmem=2048 << 20)
+        store = dict(storage="local", enabled=1, active=1, content="images", avail=33 << 30)
+        source = dict(storage="media", enabled=1, active=1, content="iso")
+        image = dict(volid=guest["media"], size=123, content="iso")
+        bridge = dict(iface="vmbr0", type="bridge", active=1, bridge_vlan_aware=1, bridge_vids="2,40-45")
+        other = dict(vmid=101, name="other")
+        rows = {"cluster/status": [cluster], "cluster/resources?type=vm": [other],
+                "cluster/resources?type=node": [host], "nodes/test/storage": [store, source],
+                "nodes/test/storage/media/content?content=iso": [image], "nodes/test/network": [bridge]}
+
+        def read(url, **kwargs):
+            response = Mock(status_code=200)
+            response.json.return_value = {"data": rows[url.split("api2/json/")[1]]}
+            return response
+
+        get.side_effect = read
         job = dict(events=[], spec=self.spec, digest=hashlib.sha256(b"approved").hexdigest())
-        get.return_value.json.return_value = {"data": []}
         run.return_value.returncode = 0
         with patch.object(r, "STATE", root), patch.object(r, "creds", root, create=True):
             plan.write_bytes(b"changed")
             with self.assertRaises(r.Refused):
                 r.terraform(job, True)
             plan.write_bytes(b"approved")
-            get.return_value.json.return_value = {"data": [{"vmid": 100}]}
-            with self.assertRaises(r.Refused):
-                r.terraform(job, True)
+            for row, change in [(other, dict(vmid=100)), (other, dict(name="nc-test")),
+                                (cluster, dict(quorate=0)), (host, dict(status="offline")),
+                                (host, dict(mem=1)), (store, dict(avail=32 << 30)),
+                                (store, dict(content="rootdir")), (source, dict(active=0)),
+                                (image, dict(size=0)), (image, dict(volid="media:iso/other.iso")),
+                                (bridge, dict(bridge_vids="40 50-20")), (bridge, dict(bridge_vids="1-39")),
+                                (bridge, dict(bridge_vlan_aware=0)), (r.cfg, dict(vlan=41))]:
+                with self.subTest(change=change), patch.dict(row, change):
+                    with self.assertRaises(r.Refused):
+                        r.terraform(job, True)
+                    self.assertFalse((work / "claimed").exists())
+            with patch.dict(rows, {"nodes/test/network": []}), self.assertRaises(r.Refused):
+                r.terraform(job, False)
             run.assert_not_called()
-            get.return_value.json.return_value = {"data": []}
+            store.update(content="rootdir", avail=32 << 30)
+            source.update(content="vztmpl")
+            image.update(content="vztmpl", volid="media:vztmpl/test.tar")
+            rows["nodes/test/storage/media/content?content=vztmpl"] = [image]
+            r.launch_checks(dict(guest, kind="lxc", media=image["volid"]), "test", job["events"].append)
+            store.update(content="images", avail=33 << 30)
+            source.update(content="iso")
+            image.update(content="iso", volid=guest["media"])
             r.terraform(job, True)
             self.assertEqual(run.call_args.args[0][1:], ["apply", "-input=false", "-no-color", "saved.tfplan"])
             self.assertTrue((work / "claimed").exists())
