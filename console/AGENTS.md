@@ -34,6 +34,9 @@ Read users, groups and token metadata only through fixed inventory endpoints.
 Exclude token values, comments, contact details and personal names. Match
 direct assignments by both type and exact ID. Preserve unknown expiry and
 unavailable ACL reads. Do not equate assignment counts with access.
+Compare exact privilege names between roles. Match assignments by complete
+role ID, count distinct paths separately and preserve unavailable reads.
+Never infer effective access from comparisons or assignment counts.
 For ACLs expose only path, identity type, identity, role and propagation.
 Read effective permissions only for the dashboard identity on an inventory
 path. Never accept a caller-supplied principal or ACL path. A propagation

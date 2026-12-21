@@ -3,12 +3,12 @@ import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, Checkbox, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
+  Alert, Button, Checkbox, ColumnLayout, Container, ExpandableSection, Header, LineChart, Link, Modal, Pagination, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -165,6 +165,57 @@ function Identities({ view, report }) {
   </SpaceBetween>;
 }
 
+function Roles({ roles }) {
+  const [assignments, update] = useState();
+  const [selected, select] = useState("");
+  const [peer, compare] = useState("");
+  const [only, differences] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/cluster/permissions", { signal: controller.signal }).then(async response => {
+      if (response.status === 401) return location.assign("/");
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data)) throw Error();
+      if (!controller.signal.aborted) update(data);
+    }).catch(() => { if (!controller.signal.aborted) update(null); });
+    return () => controller.abort();
+  }, []);
+  const rows = roleRows(roles, assignments);
+  const choices = roles.map(r => ({ value: r.roleid, label: r.roleid }));
+  const direct = assignments?.filter(a => a.roleid === selected);
+  const comparison = roleComparison(roles.find(r => r.roleid === selected), roles.find(r => r.roleid === peer));
+  const visible = comparison?.filter(row => !only || row.Selected !== row.Comparison);
+  return <SpaceBetween size="s">
+    <div>Select a role to compare privileges and inspect its direct assignments. Role definitions alone do not establish effective access.</div>
+    {assignments === undefined && <Spinner />}
+    {assignments === null && <Alert type="warning">Assignments unavailable. Refresh to retry.</Alert>}
+    {selected && <Modal visible size="large" header={selected} onDismiss={() => select("")} closeAriaLabel="Close role">
+      <SpaceBetween size="s">
+      <div>Privileges · {rows.find(r => r.name === selected).Privileges}</div>
+      <SpaceBetween direction="horizontal" size="s" alignItems="center">
+        <Select ariaLabel="Compare role with" filteringType="auto" placeholder="Compare role with"
+          options={choices.filter(o => o.value !== selected)} selectedOption={choices.find(o => o.value === peer) || null}
+          onChange={e => compare(e.detail.selectedOption.value)} />
+        {peer && <Checkbox checked={only} onChange={e => differences(e.detail.checked)}>Differences only</Checkbox>}
+      </SpaceBetween>
+      {peer && <><strong>Selected · {selected} / Comparison · {peer}</strong>
+        {!visible ? <Alert type="warning">Privilege definition unavailable.</Alert> :
+          visible.length ? <Records key={[selected, peer, only].join("/")} rows={visible} pageSize={15} /> :
+          only ? "No privilege differences." : "Neither role lists privileges."}</>}
+      {assignments === null && <Alert type="warning">Direct assignments unavailable.</Alert>}
+      {direct && <><strong>Direct assignments for {selected} ({direct.length})</strong>
+        {direct.length ? <AssignmentTable key={selected} rows={direct} /> : "No visible direct assignments."}</>}
+      </SpaceBetween>
+    </Modal>}
+    <Records rows={rows} pageSize={15} onSet={name => { select(name); compare(""); differences(true); }} />
+  </SpaceBetween>;
+}
+
+function AssignmentTable({ rows }) {
+  return <Records pageSize={20} rows={rows.map(r => ({ Path: r.path, Type: r.type, Identity: r.ugid, Role: r.roleid,
+    Propagates: r.propagate === 1 ? "Yes" : r.propagate === 0 ? "No" : "Unknown" }))} />;
+}
+
 function Permissions({ rows, cluster }) {
   const [filters, setFilters] = useState({});
   const [roles, setRoles] = useState(null);
@@ -196,8 +247,7 @@ function Permissions({ rows, cluster }) {
     {filters.roleid && roles && <Alert header={filters.roleid + " privileges"}>
       {rights == null ? "Role definition unavailable" : rights.split(",").join(", ") || "No privileges"}
     </Alert>}
-    <Records key={JSON.stringify(filters)} pageSize={20} rows={matches.map(r => ({ Path: r.path, Type: r.type, Identity: r.ugid, Role: r.roleid,
-      Propagates: r.propagate === 1 ? "Yes" : r.propagate === 0 ? "No" : "Unknown" }))} />
+    <AssignmentTable key={JSON.stringify(filters)} rows={matches} />
     {cluster ? "Select a role to inspect its privileges. " : "Includes direct assignments and propagating parent rules. "}
     Group membership, pools and overrides can change effective access.
   </SpaceBetween>;
@@ -604,6 +654,7 @@ export default function ResourceDetails({ nodes = [], adapters = [], errors = []
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
         io ? <DeviceIO rows={result.rows} /> :
+        cluster === "roles" ? <Roles roles={result.rows} /> :
         ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?

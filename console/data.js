@@ -913,6 +913,27 @@ export function clusterMembers({ status, members }) {
   });
 }
 
+const privileges = role => typeof role?.privs === "string" ? new Set(role.privs.split(",").filter(Boolean)) : null;
+
+export function roleRows(roles, assignments) {
+  return roles.map(({ roleid, special, privs }) => {
+    const direct = assignments?.filter(a => a.roleid === roleid);
+    const rights = privileges({ privs });
+    return { name: roleid, Type: special === 1 ? "Built-in" : special === 0 ? "Custom" : "Unknown",
+      Assignments: direct?.length ?? "Unavailable",
+      Paths: direct ? new Set(direct.map(a => a.path)).size : "Unavailable",
+      Privileges: rights ? [...rights].sort().join(", ") || "None" : "Unavailable" };
+  });
+}
+
+export function roleComparison(left, right) {
+  const a = privileges(left), b = privileges(right);
+  if (!a || !b) return null;
+  return [...new Set([...a, ...b])].sort().map(Privilege => ({
+    Privilege, Selected: a.has(Privilege) ? "Yes" : "No", Comparison: b.has(Privilege) ? "Yes" : "No",
+  }));
+}
+
 export function identityRows(view, { rows, assignments, checked }) {
   const type = { users: "user", tokens: "token", usergroups: "group" }[view];
   const expiry = t => t == null ? "Unknown" : Number(t) === 0 ? "Never" :

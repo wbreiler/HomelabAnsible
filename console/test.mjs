@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -39,6 +39,20 @@ const membership = clusterMembers({ status: [{ type: "node", name: "a", nodeid: 
 assert.deepEqual(membership.map(m => m.Status), ["Offline", "Unknown", "Online"]);
 assert.equal(membership[0]["Configured votes"], 0);
 assert.equal(membership[2].Links, "—");
+
+const roles = [{ roleid: "Read", special: 0, privs: "VM.Audit,VM.Console,VM.Audit" },
+  { roleid: "Reader", special: 1, privs: "VM.Audit,Datastore.Audit" }, { roleid: "None", privs: "" }];
+const roleList = roleRows(roles, [{ roleid: "Read", path: "/" }, { roleid: "Read", path: "/" }]);
+assert.deepEqual(roleList[0], { name: "Read", Type: "Custom", Assignments: 2, Paths: 1, Privileges: "VM.Audit, VM.Console" });
+assert.equal(roleList[1].Assignments, 0);
+assert.equal(roleList[2].Privileges, "None");
+assert.equal(roleRows(roles, null)[0].Assignments, "Unavailable");
+assert.equal(roleComparison(roles[0], {}), null);
+assert.deepEqual(roleComparison(roles[0], roles[1]), [
+  { Privilege: "Datastore.Audit", Selected: "No", Comparison: "Yes" },
+  { Privilege: "VM.Audit", Selected: "Yes", Comparison: "Yes" },
+  { Privilege: "VM.Console", Selected: "Yes", Comparison: "No" },
+]);
 
 const identities = identityRows("tokens", { checked: 42, rows: [
   { owner: "admin@pam", tokenid: "ops", privsep: 0, expire: 42, ownerExpiry: 0, enabled: 0 }

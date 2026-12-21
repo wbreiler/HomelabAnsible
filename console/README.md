@@ -163,6 +163,13 @@ A token with privilege separation disabled inherits its owner's privileges.
 Direct assignment counts alone cannot establish effective access.
 The dashboard omits token values, contact details and comments.
 
+Open **Datacenter → Roles** to see built-in and custom roles, the number
+of visible direct assignments and distinct paths. Select a role for the
+identities and paths where it is assigned. Choose **Compare role with**
+to see which privileges differ. Clear **Differences only** to show shared
+privileges too. A failed permissions read leaves assignment counts unavailable.
+This view compares role definitions and does not calculate effective access.
+
 Open **Datacenter → Permissions** to search visible Proxmox assignments by
 path, identity type, identity or role. Select a role to inspect its privileges.
 Filters match exact values. The text search narrows the filtered table.
