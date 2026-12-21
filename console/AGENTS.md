@@ -59,6 +59,10 @@ Allow only one reviewed user tag addition or removal on a managed guest.
 Preserve iptag numeric labels and all unrelated tags. Only the temporary plan
 copy may omit tags from that guest's ignore list. Verify exact tag differences,
 live tags, drift, identity and the review seal. Never persist the exception.
+Check staged lifecycle overrides too. Preserve template ignores, retired guest
+filters, replacement triggers and prevent_destroy. Refuse a tag plan when
+the indexed resource has another instance. Keep module runtime_tags outside
+installer inputs and preserve all other private variable entries.
 Allow reviewed VM boot_order permutations only. Require matching live,
 declared and planned prior order, attached devices and no pending boot or
 device changes. Preserve every device and reject changes outside boot_order.

@@ -66,7 +66,7 @@ def config_change(root, spec, live_tags=None, live_order=None):
     label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
     matches = []
     installation = root / "iso-install.auto.tfvars.json"
-    if spec["kind"] == "lxc" and field in RUNTIME:
+    if spec["kind"] == "lxc" and (field in RUNTIME or tags):
         for module, hostname in (("pilot", "terraform-pilot"), ("mc_router", "mc-router")):
             path = root / (module.replace("_", "-") + ".auto.tfvars.json")
             if not path.is_file():
@@ -75,9 +75,13 @@ def config_change(root, spec, live_tags=None, live_order=None):
             guest = raw.get(module)
             if guest and guest.get("vm_id") == spec["id"]:
                 check(hostname == spec["name"], "Container module identity differs")
-                guest[RUNTIME[field]] = value
+                if tags:
+                    defaults = ["pilot" if module == "pilot" else "minecraft", "terraform"]
+                    guest["runtime_tags"] = changed_tags(guest.get("runtime_tags", defaults), spec, live_tags)
+                else:
+                    guest[RUNTIME[field]] = value
                 matches.append((path, f"{kind}.{module}[0]", json.dumps(raw, indent=2) + "\n"))
-    if spec["kind"] == "qemu" and (order or boot or field == "disk") and installation.is_file():
+    if spec["kind"] == "qemu" and (order or boot or tags or field == "disk") and installation.is_file():
         raw = json.loads(installation.read_text())
         for name, vm in raw.get("iso_installations", {}).items():
             if vm.get("vm_id") != spec["id"]:
@@ -89,6 +93,9 @@ def config_change(root, spec, live_tags=None, live_order=None):
             if order:
                 check_order(vm.get("runtime_boot_order", default), spec, live_order)
                 vm["runtime_boot_order"] = value
+            elif tags:
+                defaults = ["terraform", "iso-install"]
+                vm["runtime_tags"] = changed_tags(vm.get("runtime_tags", defaults), spec, live_tags)
             else:
                 vm[RUNTIME[field]] = value
             matches.append((installation, guests.address(spec), json.dumps(raw, indent=2) + "\n"))
@@ -172,6 +179,24 @@ def config_change(root, spec, live_tags=None, live_order=None):
     return matches[0]
 
 
+def stage_tag_rules(stage, address):
+    # Overrides can reinstate the tag ignore even after editing the base resource.
+    resource = address.partition("[")[0]
+    for path in stage.glob("*.tf"):
+        if path.name.endswith(".local.tf"):
+            continue
+        text = path.read_text()
+        for match in RESOURCE.finditer(text):
+            if f"{match[1]}.{match[2]}" != resource:
+                continue
+            body, count = re.subn(
+                r"^(    ignore_changes += )\[tags(?:, (operating_system\[0\]\.template_file_id))?\]$",
+                r"\g<1>[\g<2>]", match[3], flags=re.M)
+            check(count == 1, "Unrecognized module tag lifecycle. Review the Terraform definition.")
+            path.write_text(text[:match.start(3)] + body + text[match.end(3):])
+            break
+
+
 def unknown(value):
     if isinstance(value, dict):
         return any(unknown(v) for v in value.values())
@@ -196,6 +221,10 @@ def inspect_plan(plan, spec, address):
     if field in TAG_FIELDS:
         check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
               "The planned guest identity or placement differs")
+        if "[" in address:
+            prefix = address.partition("[")[0] + "["
+            check(all(not r["address"].startswith(prefix) or r["address"] == address
+                      for r in plan["resource_changes"]), "Shared lifecycle covers multiple guests. Review manually.")
         old = before.get("tags") or []
         expected["tags"] = changed_tags(old, spec)
         check(expected == after, "The plan must change exactly one user tag")
@@ -325,6 +354,8 @@ def locked_edit(spec, directory, apply):
         for src in inputs:
             shutil.copyfile(src, stage / src.name)
         (stage / path.name).write_text(planned)
+        if spec["field"] in TAG_FIELDS:
+            stage_tag_rules(stage, address)
         try:
             run([tf, "plan", "-input=false", "-no-color", "-out=" + str(plan)], stage, directory, "plan", env)
         except subprocess.CalledProcessError:

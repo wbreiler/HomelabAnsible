@@ -69,6 +69,56 @@ class GuestEdit(unittest.TestCase):
             self.assertEqual(updated["lifecycle"], dict(ignore_changes=[], prevent_destroy=True))
             self.assertEqual(json.loads(file.read_text())["resource"][vm]["app"], resource)
 
+    def test_module_tag_sources(self):
+        for module_name, name, label in [("pilot", "terraform-pilot", "pilot"),
+                                          ("mc_router", "mc-router", "minecraft"),
+                                          ("iso_installations", "example", "iso-install")]:
+            with self.subTest(module=module_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                vm = module_name == "iso_installations"
+                file = "iso-install" if vm else module_name.replace("_", "-")
+                path = root / (file + ".auto.tfvars.json")
+                guest = dict(vm_id=115, other=True)
+                original = {module_name: {name: guest} if vm else guest}
+                path.write_text(json.dumps(original))
+                spec = self.spec | dict(kind="qemu" if vm else "lxc", name=name, field="tag-add", value="web")
+                live = ["192.0.2.1", label, "terraform"]
+                for current in (None, live):
+                    _, _, text = config_change(root, spec, current)
+                    result = json.loads(text)[module_name]
+                    target = result[name] if vm else result
+                    self.assertEqual(target, guest | dict(runtime_tags=sorted((current or live[1:]) + ["web"])))
+                with self.assertRaises(Blocked):
+                    config_change(root, spec, ["unexpected"])
+                self.assertEqual(original, json.loads(path.read_text()))
+                guest["runtime_tags"] = ["web"]
+                path.write_text(json.dumps(original))
+                text = config_change(root, spec | dict(field="tag-remove"), ["web"])[2]
+                self.assertIn('"runtime_tags": []', text)
+
+    def test_tag_override_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "media_override.tf"
+            source = ('resource "proxmox_virtual_environment_container" "pilot" {\n  lifecycle {\n'
+                      '    prevent_destroy = true\n    ignore_changes = [tags, operating_system[0].template_file_id]\n  }\n}\n')
+            other = source.replace("pilot", "other")
+            path.write_text(source + other)
+            module.stage_tag_rules(root, "proxmox_virtual_environment_container.pilot[0]")
+            self.assertEqual(path.read_text(), source.replace("[tags, ", "[") + other)
+            path.write_text(source.replace("tags, ", "tags, network_interface, "))
+            with self.assertRaises(Blocked):
+                module.stage_tag_rules(root, "proxmox_virtual_environment_container.pilot[0]")
+
+    def test_shared_installer_lifecycle_refused(self):
+        address = 'proxmox_virtual_environment_vm.iso_installation["example"]'
+        self.entry["address"] = address
+        self.change.update(before=dict(self.before, tags=[]), after=dict(self.before, tags=["web"]))
+        other = dict(address=address.replace("example", "other"), mode="managed", change=dict(actions=["no-op"]))
+        self.plan["resource_changes"].append(other)
+        with self.assertRaisesRegex(Blocked, "multiple guests"):
+            inspect_plan(self.plan, self.spec | dict(kind="qemu", field="tag-add", value="web"), address)
+
     def test_tag_apply_restores_ignore(self):
         spec = self.spec | dict(field="tag-add", value="web")
         with tempfile.TemporaryDirectory() as tmp:

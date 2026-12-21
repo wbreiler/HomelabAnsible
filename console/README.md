@@ -270,6 +270,12 @@ review. From the repository root, use
 Use up to 64 lowercase letters, digits, underscores, dots, pluses or hyphens.
 Start with a letter, digit or underscore. Numeric address tags belong to iptag.
 
+For the pilot, Minecraft router and installed VMs, the controller reads
+`runtime_tags` from the private variable file or uses the module defaults.
+A shared Terraform lifecycle covering multiple active guests requires manual
+review. For an eligible resource, the temporary plan also accounts for local
+overrides that ignore tag changes. Media and replacement guards stay in place.
+
 The controller compares declared and live user tags. In the private plan
 copy only, the selected guest's lifecycle stops ignoring tags and uses the
 live address tags. The durable declaration retains its ignore rule and all
