@@ -15,6 +15,8 @@ import GuestUsage from "./GuestUsage";
 import BridgeChecks from "./BridgeChecks";
 import MigrationChecks from "./MigrationChecks";
 import ActivityArchive from "./ActivityArchive";
+import TaskPanel from "./TaskPanel";
+import SplitPanel from "@cloudscape-design/components/split-panel";
 import TaskLog from "./TaskLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
@@ -437,7 +439,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -647,6 +649,10 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
           {item ? (
             <SpaceBetween size="l">
               {taskPage && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
+              {taskPage && item.ref && <Button onClick={() => {
+                pinTask(item);
+                go(archive ? "activity/archive" + archive : id);
+              }}>Follow in live tasks</Button>}
               {taskPage && item.ref && <TaskLog backups={all.backups} key={item.ref} task={item} rows={rows}
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
               {id === "backups" && <ArchiveContents item={item} backups={backups} />}
@@ -774,8 +780,12 @@ function App() {
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
   const query = archive ? hash.split("?")[1] || "" : "";
   const followTasks = id === "replication" || id === "runs" || (id === "activity" && !archive) || (id === "instances" && detail != null);
+  const [panelOpen, openPanel] = useState(false);
+  const [pinned, pin] = useState(null);
+  const pinTask = task => { pin(task); openPanel(true); };
+  const pollTasks = followTasks || (panelOpen && route !== "console");
   useEffect(() => {
-    if (!followTasks) {
+    if (!pollTasks) {
       setLiveTasks(null);
       return;
     }
@@ -798,9 +808,9 @@ function App() {
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [followTasks]);
+  }, [pollTasks]);
   const d = state.data;
-  const taskFeed = id === "replication" ? null : liveTasks;
+  const taskFeed = !followTasks || id === "replication" ? null : liveTasks;
   const rows = useMemo(() => d && inventory(followTasks ?
     { ...d, activity: taskFeed || [] } : d), [d, followTasks, taskFeed]);
   useEffect(() => {
@@ -917,6 +927,14 @@ function App() {
         </span>
       </header>
       <AppLayout
+        splitPanelOpen={panelOpen}
+        onSplitPanelToggle={({detail}) => openPanel(detail.open)}
+        splitPanel={<SplitPanel header="Live tasks" closeBehavior="collapse" hidePreferencesButton
+          i18nStrings={{openButtonAriaLabel: "Open live tasks", closeButtonAriaLabel: "Collapse live tasks",
+            resizeHandleAriaLabel: "Resize live tasks"}}>
+          {panelOpen && <TaskPanel feed={liveTasks} error={activityError} selected={pinned}
+            select={pin} backups={rows?.backups || []} />}
+        </SplitPanel>}
         headerSelector="#bar"
         toolsHide
         contentType="default"
@@ -1020,11 +1038,11 @@ function App() {
                   save={selection => saveMoves(old => new Map(old).set(detail || "", selection))} />
               ) : archive ? (
                 <ActivityArchive key={query} hosts={rows.nodes} query={query}>
-                  {tasks => <Listing id="activity" archive={"?" + query} rows={tasks} all={rows}
+                  {tasks => <Listing pinTask={pinTask} id="activity" archive={"?" + query} rows={tasks} all={rows}
                     detail={hash.split("?")[0].split("/")[2]} />}
                 </ActivityArchive>
               ) : (
-                <Listing
+                <Listing pinTask={pinTask}
                   key={id}
                   id={id}
                   rows={rows[id]}

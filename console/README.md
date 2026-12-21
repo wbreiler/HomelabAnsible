@@ -496,6 +496,15 @@ web service to end existing connections. Check role assignments before editing.
 
 ## Guest operations
 
+Open **Live tasks** at the bottom of the dashboard to search recent Proxmox
+tasks by host, ID, task or state. Select **Running only** to narrow the list.
+Select a task to follow its output while navigating between dashboard pages.
+From Activity log, its archive or Backup runs, choose **Follow in live tasks**
+to move the selected log into this panel. **Back to tasks** returns to the list.
+Collapsing stops the panel's log requests. Reopening reads the selected log
+again from the start. Reloading clears the selection. The standalone guest
+console has no task panel.
+
 After submitting a guest operation, follow output inside the instance panel
 or select a task in **Activity log**. If the recent list misses a task, the panel
 checks the first page of that guest's task history for its exact reference.

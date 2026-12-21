@@ -260,6 +260,9 @@ reads only. Require unique guest identity, host and power state for migration
 completion. A matching HA transfer is a log suggestion only.
 Keep earlier log pages separate from the live cursor and progress parsers.
 Classify only native stopped-task exit results. Never expose raw exit text.
+Share the existing activity poll with the Live tasks panel. Keep the selected
+row in memory across routes, including its non-enumerable reference. Stop
+panel reads on collapse and keep the standalone console free of polling.
 Keep task logs behind the same owner session. Resolve task references only
 from PVE inventory or paginated node task lists. Verify node and guest ID
 before registering archived log handles. Never accept a caller-supplied node, task ID or API path.
