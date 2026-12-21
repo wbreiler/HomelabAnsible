@@ -8,11 +8,11 @@ documented project directory.
 
 - `console/` — Nash Cloud automation. Use [console/nash](console/README.md#cli-and-codex)
   from the repository root for dashboard jobs. Start with `console/nash --json list`.
-  Use the [shared queue](console/README.md#shared-workflows) for HCP previews,
-  registered Ansible plays and new guest profiles. Preserve HCP ownership and the
-  runner's separate local state. Review a pending phase before running it with Codex.
+  Use the [resize workflow](console/README.md#resize-a-guest) for CPU, memory and
+  disk changes. Keep the runner's separate local state. Review each exact plan.
+  HCP is a frozen recovery copy. Do not unlock it or resume HCP workflows.
 
-- `terraform/` — Proxmox guest provisioning and hardware with HCP state.
+- `terraform/` — Proxmox guest provisioning and hardware with [controller-owned state](terraform/README.md#active-state-owner).
   It also owns backup jobs, HA resources/rules, the PBS storage connection,
   and ISO/template media. Do not restore these owners in Ansible.
   Real guest definitions and credentials remain ignored local deployment files.
