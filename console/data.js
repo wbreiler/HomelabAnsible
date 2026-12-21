@@ -829,7 +829,7 @@ export function replicationOverview(inventory, reports, history = []) {
 const optionNames = {
   name: "Name", hostname: "Hostname", onboot: "Start at boot", startup: "Start and shutdown order",
   protection: "Protection", template: "Template", tags: "Tags", lock: "Operation lock",
-  cpulimit: "CPU limit", cpuunits: "CPU units", cpu: "Processor type", cores: "Cores", sockets: "Sockets",
+  vcpus: "Enabled vCPUs", cpulimit: "CPU limit", cpuunits: "CPU units", cpu: "Processor type", cores: "Cores", sockets: "Sockets",
   memory: "Memory", balloon: "Balloon target", swap: "Swap", agent: "QEMU guest agent",
   unprivileged: "Unprivileged container", features: "Container features", timezone: "Time zone",
   ostype: "Operating system", boot: "Boot order", nameserver: "DNS servers", searchdomain: "DNS search domain",
@@ -1181,4 +1181,59 @@ export function storeReports(stores, reports) {
         Free: capacity ? gib(live.avail) : "—", Used: capacity ? gib(live.used) : "—", Capacity: capacity ? gib(live.total) : "—" };
     });
   });
+}
+
+export function hardwareEdit(guest, field, rows, input, volumes) {
+  const vm = guest.Type === "VM";
+  const pending = { error: "Resolve pending hardware changes in Proxmox first." };
+  let current, context, unit, max, multiplier = 1;
+  if (field === "disk") {
+    const disks = rows.filter(r => vm ? /^(scsi|sata|virtio|ide)\d+$/.test(r.Device) : r.Device === "rootfs");
+    if (disks.some(r => r.State !== "Current")) return pending;
+    const attached = disks.filter(r => r.media !== "cdrom");
+    if (attached.length !== 1) return { error: "Disk growth requires one eligible disk." };
+    const disk = attached[0];
+    if (!disk.Volume || volumes.filter(v => v.ID === guest.ID && v.Guest === guest.Name && v.Host === guest.Host &&
+        v.Device === disk.Device && v.Role === "Attached" && v.Volume === disk.Volume).length !== 1)
+      return { error: "Cannot match this disk to inventory. Refresh and check the device." };
+    if (String(disk.backup) === "0") return { error: "This disk is excluded from PBS backups." };
+    current = /^(\d+)G$/.exec(disk.size)?.[1];
+    context = [disk.Device, disk.Storage].join(" · ");
+    unit = "GiB";
+    max = 16384;
+  } else {
+    const options = Object.fromEntries(rows.map(r => [r.key, r.value]));
+    if (options[vm ? "name" : "hostname"] !== guest.Name) return { error: "Guest identity changed. Refresh inventory." };
+    const cpu = field === "cores";
+    const keys = cpu ? ["cores", "sockets", "cpulimit", "vcpus"] : ["memory", "balloon", "swap"];
+    if (rows.some(r => keys.includes(r.key) && (r.pending != null || Number(r.delete)))) return pending;
+    current = options[field];
+    const details = [];
+    if (cpu) {
+      if (vm) {
+        multiplier = Number(options.sockets ?? 1);
+        if (!Number.isSafeInteger(multiplier) || multiplier < 1) return { error: "Cannot verify socket count." };
+        details.push("Sockets · " + multiplier);
+      }
+      unit = vm ? "cores per socket" : "cores";
+      max = 64;
+    } else {
+      unit = "MiB";
+      max = 524288;
+    }
+    for (const row of guestOptions(rows.filter(r => keys.includes(r.key) && ![field, "sockets"].includes(r.key))))
+      details.push(row.Option + " · " + row.Current);
+    context = details.join(" · ");
+  }
+  if (!/^[1-9]\d*$/.test(current)) return { error: "Cannot verify the current hardware value." };
+  current = Number(current);
+  const value = Number(input);
+  const valid = /^\d+$/.test(input) && value > 0 && value <= max && value !== current &&
+    (field !== "disk" || value > current) && (field !== "memory" || value % 128 === 0);
+  const total = field === "cores" && vm ? " · " + current * multiplier +
+    (valid ? " → " + value * multiplier : "") + " total vCPUs" : "";
+  const growth = valid && field === "disk" ? " (+" + (value - current) + " GiB)" : "";
+  const args = guestArguments(guest);
+  return { current, valid, context, summary: current + (valid ? " → " + value : "") + " " + unit + total + growth,
+    command: args && valid ? ["console/nash edit", ...args.slice(0, 4), field, value].join(" ") : null };
 }

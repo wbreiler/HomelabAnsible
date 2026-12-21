@@ -827,7 +827,22 @@ private Terraform variable files. The controller matches both name and ID.
 A guest managed in a different Terraform state cannot use these HCP edits.
 
 Open **Instances**, choose a guest and select **Edit hardware**, **Grow disk**
-or **HA policy**. Submit one field at a time. The Terraform page shows the
+or **HA policy**. Submit one field at a time.
+
+The hardware editor reads the current setting when you open it. For VMs,
+compare cores per socket with total vCPUs. Check the CPU limit, enabled
+vCPUs, balloon target and swap when Proxmox reports them. These settings
+stay unchanged. The disk editor shows the new total and the increase in
+GiB. Check the device and storage before you continue. Disk growth is
+permanent. You may need to expand the guest partition and filesystem.
+
+Use the preview button or copy the command to the controller. For example,
+`console/nash edit VMID qemu HOST NAME memory 8192` requests 8192 MiB.
+The controller checks host capacity for CPU and memory changes. For disk
+growth it checks space and recent PBS coverage. Resolve conflicting pending
+changes first. Reopen the editor to read the current settings again.
+
+The Terraform page shows the
 job, the resource address and the proposed values. A completed preview alone
 does not change the guest.
 

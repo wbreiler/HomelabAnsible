@@ -235,6 +235,12 @@ the indexed resource has another instance. Keep module runtime_tags outside
 installer inputs and preserve all other private variable entries.
 Match boot sources by VMID, name, host and device. Display only unique
 matches from the sanitized inventory. Submit only device IDs.
+Read live hardware fields before offering a preview. Keep cores per
+socket separate from the total. Match one disk to inventory by guest,
+host, device and volume. Exclude optical media. Fail closed on missing
+or conflicting settings. Check pending changes again in the controller.
+Require the prior Terraform value to match live hardware. Do not change
+CPU limits, balloon targets or swap with a hardware edit.
 Allow reviewed VM boot_order permutations only. Require matching live,
 declared and planned prior order, attached devices and no pending boot or
 device changes. Preserve every device and reject changes outside boot_order.

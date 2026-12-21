@@ -791,3 +791,25 @@ assert.equal(reportStores([{ ...liveStore, total: 0 }])[0].Capacity, "—");
 assert.equal(reportStores([liveStore], { nodes: "a,old" }).at(-1).Review, "Unknown host");
 assert.match(reportStores([liveStore], { shared: 1, type: "pbs", content: "backup" })[0].Review, /Type differs.*Sharing differs.*Content differs/);
 assert.match(storeReports([], [["a", [liveStore]]])[0].Review, /Check definition/);
+
+import { hardwareEdit } from "./data.js";
+const hwRows = [{ key: "name", value: bootVm.Name }, { key: "cores", value: 2 }, { key: "sockets", value: 2 },
+  { key: "cpulimit", value: "4" }, { key: "memory", value: "8192" }, { key: "balloon", value: 4096 }];
+const cpuEdit = hardwareEdit(bootVm, "cores", hwRows, "4");
+assert.equal(cpuEdit.summary, "2 → 4 cores per socket · 4 → 8 total vCPUs");
+assert.match(cpuEdit.context, /CPU limit · 4/);
+assert.equal(cpuEdit.command, "console/nash edit 101 qemu one guest-1 cores 4");
+for (const n of [null, "2", "65", "1.5", "1;id"]) assert.equal(hardwareEdit(bootVm, "cores", hwRows, n).valid, false);
+assert.match(hardwareEdit(bootVm, "memory", hwRows, "4096").context, /4096 MiB/);
+assert.equal(hardwareEdit(bootVm, "memory", hwRows, "4097").valid, false);
+assert.match(hardwareEdit(bootVm, "cores", hwRows.slice(1), "3").error, /identity/);
+assert.match(hardwareEdit(bootVm, "memory", [...hwRows, { key: "swap", pending: 0 }], "4096").error, /pending/);
+const hwDisk = { State: "Current", Device: "scsi0", Volume: "fast:disk", size: "32G", Storage: "fast" };
+const hwVolumes = [{ ...hwDisk, ID: bootVm.ID, Guest: bootVm.Name, Host: bootVm.Host, Role: "Attached" }];
+const grow = (value, rows = [hwDisk], volumes = hwVolumes) => hardwareEdit(bootVm, "disk", rows, value, volumes);
+assert.equal(grow("40", [hwDisk, { State: "Current", Device: "ide2", media: "cdrom" }]).summary, "32 → 40 GiB (+8 GiB)");
+assert.equal(grow("30").valid, false);
+assert.match(grow("40", [hwDisk], []).error, /inventory/);
+assert.match(grow("40", [hwDisk, hwDisk]).error, /one eligible/);
+assert.match(grow("40", [{ ...hwDisk, backup: "0" }]).error, /excluded/);
+assert.match(grow("40", [{ ...hwDisk, State: "Pending removal" }]).error, /pending/);

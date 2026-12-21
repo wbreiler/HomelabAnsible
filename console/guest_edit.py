@@ -272,16 +272,27 @@ def verify_live(spec):
     conf = api(cfg, base + "/config")
     check(not conf.get("lock") and conf.get("digest"), "Guest locked or unavailable")
     check(guest["status"] in ("running", "stopped"), "Unsupported guest state")
-    if spec["field"] in ("memory", "cores"):
+    field = spec["field"]
+    if field in FIELDS:
+        related = {"cores": {"cores", "sockets", "vcpus", "cpulimit"},
+                   "memory": {"memory", "balloon", "swap"}}
+        disk_pattern = r"rootfs" if spec["kind"] == "lxc" else r"(?:scsi|virtio|sata|ide)\d+"
+        for row in api(cfg, base + "/pending"):
+            if "pending" in row or row.get("delete"):
+                conflict = re.fullmatch(disk_pattern, row["key"]) if field == "disk" else row["key"] in related[field]
+                check(not conflict, "Resolve pending hardware changes before editing this setting")
+    if field in ("memory", "cores"):
+        current = str(conf.get(field))
+        check(current.isdecimal() and int(current) != spec["value"], "Choose a different explicit hardware value")
         node = api(cfg, f"/nodes/{spec['host']}/status")
         if spec["field"] == "memory":
             check(spec["value"] % 128 == 0 and spec["value"] * 2**20 <= node["memory"]["free"] + guest["maxmem"],
                   "Choose a multiple of 128 MiB within host capacity")
         else:
             check(spec["value"] * int(conf.get("sockets", 1)) <= node["cpuinfo"]["cpus"], "Too many cores for this host")
-    if spec["field"] == "disk":
-        key = r"rootfs" if spec["kind"] == "lxc" else r"(?:scsi|virtio|sata|ide)\d+"
-        disks = [v for k, v in conf.items() if re.fullmatch(key, k) and "media=cdrom" not in v]
+        return [conf["digest"], guest["status"], int(current)]
+    if field == "disk":
+        disks = [v for k, v in conf.items() if re.fullmatch(disk_pattern, k) and "media=cdrom" not in v]
         check(len(disks) == 1, "Select a single-disk guest")
         size = re.search(r"(?:^|,)size=(\d+)G(?:,|$)", disks[0])
         check(size and spec["value"] > int(size[1]), "Enter a larger final disk size in GiB")
@@ -294,6 +305,7 @@ def verify_live(spec):
                   and (b.get("verification") or {}).get("state") != "failed" for b in backups),
               "Take a current PBS backup before disk growth")
         check("backup=0" not in disks[0], "This disk is excluded from PBS")
+        return [conf["digest"], guest["status"], int(size[1])]
     # HA policy has its own digest independent of the guest config.
     policy = None
     if spec["field"] == "boot_order":
@@ -368,6 +380,8 @@ def locked_edit(spec, directory, apply):
     data = json.loads(subprocess.check_output([tf, "show", "-json", str(plan)], cwd=stage,
                                              stderr=subprocess.DEVNULL, timeout=180, env=env))
     old = inspect_plan(data, spec, address)
+    if spec["field"] in FIELDS:
+        check(old == live[2], "Live and planned hardware values differ. Review again.")
     check(signature == digest(inputs) and (stage / path.name).read_text() == planned,
           "Configuration changed. Review again")
     stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.iterdir()]), spec, live], sort_keys=True).encode()).hexdigest()

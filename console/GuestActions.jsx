@@ -7,7 +7,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { hardwareEdit, bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -308,7 +308,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
       {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
         <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
       {restoreVolume && !canEdit && !gated && <Alert type="warning">Restore selection unavailable. Check guest access, locks and active tasks.</Alert>}
-      {canEdit ? <GuestSettings restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
+      {canEdit ? <GuestSettings key={taskKey(item) + ":" + item.Host} restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
         history={history} remove={name => begin("delete-snapshot", name)} /> :
         !action && <RecoveryHistory {...history} />}
       <NativeLinks management={management} item={item} />
@@ -409,25 +409,33 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   const [busy, wait] = useState(false);
   const kind = guestKinds[item.Type];
   const ha = inventory.ha.find(x => x.Resource === (kind === "lxc" ? "ct:" : "vm:") + item.ID);
-  const disk = inventory.volumes.find(x => x.ID === item.ID && x.Role === "Attached" &&
-    (kind === "lxc" ? x.Device === "rootfs" : /^(scsi|sata|virtio|ide)\d+$/.test(x.Device)));
+  const [rows, setRows] = useState(null);
+  const hardware = mode === "hardware" || mode === "disk";
+  useEffect(() => {
+    if (!hardware) return;
+    let active = true;
+    request("/inspect/guest/" + item.ID + (mode === "disk" ? "/disks" : "/settings"))
+      .then(data => { if (active) setRows(Array.isArray(data) ? data : false); })
+      .catch(() => { if (active) setRows(false); });
+    return () => { active = false; };
+  }, [item.ID, mode, hardware]);
   const settings = {
     hardware: [
-      { label: "CPU cores", value: "cores", description: "Current vCPUs · " + item.vCPUs },
-      { label: "Dedicated memory (MiB)", value: "memory", description: "Current allocation · " + item.Memory },
+      { label: kind === "qemu" ? "Cores per socket" : "CPU cores", value: "cores" },
+      { label: "Dedicated memory (MiB)", value: "memory" },
     ],
     tags: [{ label: "Add tag", value: "tag-add" }, { label: "Remove tag", value: "tag-remove" }],
     order: [{ label: "Boot order", value: "boot_order" }],
     boot: [{ label: "Start at boot", value: "onboot" }],
-    disk: [{ label: "New total size (GiB)", value: "disk",
-      description: disk ? [disk.Device, disk.Storage, disk.Size].join(" · ") : item["Root disk"] }],
+    disk: [{ label: "New total size (GiB)", value: "disk" }],
     ha: [
       { label: "Maximum local restarts", value: "max_restart", description: "Current · " + (ha?.["Max restarts"] ?? "default") },
       { label: "Maximum relocations", value: "max_relocate", description: "Current · " + (ha?.["Max relocations"] ?? "default") },
     ],
   };
   const order = item["Boot order"];
-  const bootPreview = mode === "order" && bootCommand(item, value);
+  const change = hardware && rows && hardwareEdit(item, field.value, rows, value, inventory.volumes);
+  const command = mode === "order" ? bootCommand(item, value) : change?.command;
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
@@ -439,11 +447,15 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   const tags = (item.Tags || "").split(";").filter(Boolean);
   const editable = tags.filter(tag => !/^\d+(?:\.\d+)*$/.test(tag));
   const adding = field?.value === "tag-add";
-  const invalid = mode === "order" ? !order || value.join(" → ") === order : mode === "tags" ? (adding ?
+  const invalid = hardware ? !change?.valid : mode === "order" ? !order || value.join(" → ") === order : mode === "tags" ? (adding ?
     !/^[a-z0-9_][a-z0-9_.+-]{0,63}$/.test(value) || /^\d+(?:\.\d+)*$/.test(value) || tags.includes(value) :
     !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && !ha);
   function reset(next) {
-    choose(next); setValue(next === "order" ? order.split(" → ") : next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
+    if (next !== mode) setRows(null);
+    choose(next);
+    setValue(["hardware", "disk"].includes(next) ? null : next === "order" ? order.split(" → ") :
+      next === "boot" ? (boot === "Enabled" ? "0" : "1") : "");
+    setField(settings[next]?.[0] || null);
     setPoint(null); show(null); setStorage(null); fail("");
   }
   async function preview() {
@@ -495,11 +507,6 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                   })}
                 </SpaceBetween> },
               ]} />
-            {bootPreview && <FormField label="Queue this preview with CLI or Codex"
-              description="Use the command or the preview button once. Review the plan before approval.">
-              <CopyToClipboard variant="inline" wrapText textToCopy={bootPreview} copyButtonAriaLabel="Copy boot order preview"
-                copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
-            </FormField>}
           </> : mode === "boot" ? (
             <Alert type="warning" header={value === "1" ? "Enable start at boot?" : "Disable start at boot?"}>
               Currently {boot.toLowerCase()}. This affects future host restarts. Disabling it can leave this guest offline.
@@ -511,7 +518,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
             <>
               {edit.length > 1 && <FormField label="Setting">
                 <Select selectedOption={field} options={edit} disabled={busy}
-                  onChange={({ detail }) => { setField(detail.selectedOption); setValue(""); fail(""); }} />
+                  onChange={({ detail }) => { setField(detail.selectedOption); setValue(hardware ? null : ""); fail(""); }} />
               </FormField>}
               {mode === "tags" ? <>
                 <FormField label={field.label} description={"Current tags · " + (tags.join(", ") || "None")}
@@ -523,11 +530,15 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                       onChange={e => setValue(e.detail.selectedOption.value)} />}
                 </FormField>
                 <Alert type="warning">Changing tags can affect which guests automation selects. All other tags will be preserved.</Alert>
-              </> : <FormField label={field.label} description={field.description}
-                constraintText={mode === "disk" ? "Growth is permanent. Enter the final size, not the amount to add." :
+              </> : hardware && !change ? rows === false ?
+                <Alert type="error">Cannot read hardware. Close and reopen the editor to retry.</Alert> :
+                <StatusIndicator type="loading">Reading current hardware</StatusIndicator> :
+                change?.error ? <Alert type="warning">{change.error}</Alert> :
+                <FormField label={field.label} description={change ? [change.summary, change.context].filter(Boolean).join(" · ") : field.description}
+                constraintText={mode === "disk" ? "Growth is permanent. Enter a larger total size up to 16384 GiB." :
                   mode === "ha" ? "Choose a retry limit from 0 to 10. This does not move or stop the guest." :
-                    field.value === "memory" ? "Use a multiple of 128 MiB." : "Cores per socket for VMs."}>
-                <Input type="number" value={value} disabled={busy} onChange={({ detail }) => setValue(detail.value)} />
+                    field.value === "memory" ? "Use a multiple of 128 MiB up to 524288 MiB." : "Choose 1 to 64 cores."}>
+                <Input type="number" value={value ?? String(change.current)} disabled={busy} onChange={({ detail }) => setValue(detail.value)} />
               </FormField>}
               <span>The Mac controller checks one Terraform change. The job waits in Terraform while the controller is offline.</span>
             </>
@@ -559,6 +570,11 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
               </SpaceBetween>}
             </>
           )}
+          {command && <FormField label="Queue this preview with CLI or Codex"
+            description="Use the command or the preview button once. Review the plan before approval.">
+            <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy Terraform preview"
+              copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+          </FormField>}
           {error && <Alert type="error">{error}</Alert>}
           <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy} onClick={() => reset("")}>Close</Button>

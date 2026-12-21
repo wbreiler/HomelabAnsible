@@ -295,9 +295,25 @@ class GuestEdit(unittest.TestCase):
         with self.assertRaises(Blocked):
             inspect_plan(self.plan, self.spec | dict(value=30), self.address)
 
+    @patch.object(module, "dashboard_config", return_value={})
+    @patch.object(module, "live_guest", return_value=dict(status="running", maxmem=1024 * 2**20))
+    def test_hardware_review(self, guest, cfg):
+        conf = dict(digest="ok", cores=2, sockets=2, memory="1024", scsi0="fast:disk,size=32G")
+        host = dict(cpuinfo=dict(cpus=8), memory=dict(free=1024 * 2**20))
+        for field, value, key in [("cores", 3, "sockets"), ("memory", 1536, "balloon"), ("disk", 33, "scsi0")]:
+            spec = self.spec | dict(kind="qemu", field=field, value=value)
+            with patch.object(module, "api", side_effect=[conf, [dict(key=key, delete=1)]]):
+                with self.assertRaisesRegex(Blocked, "pending"):
+                    module.verify_live(spec)
+            if field != "disk":
+                with patch.object(module, "api", side_effect=[conf, [dict(key="tags", pending="demo")], host]):
+                    self.assertEqual(module.verify_live(spec)[2], int(conf[field]))
+                with patch.object(module, "api", side_effect=[conf, []]), self.assertRaises(Blocked):
+                    module.verify_live(spec | dict(value=int(conf[field])))
+
     def test_review_seal_and_single_apply(self):
         source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n'
-        self.check_seal(source, source.replace("32", "33"), ["ok"])
+        self.check_seal(source, source.replace("32", "33"), ["ok", "running", 32])
 
     def test_boot_order_approved_plan_only(self):
         old = ["sata0", "net0"]
@@ -322,6 +338,15 @@ class GuestEdit(unittest.TestCase):
                     patch.dict(os.environ, TF_BIN="mock", NASH_GUEST_APPLY="0"):
                 job = root / "artifacts" / "preview"
                 job.mkdir()
+                if self.spec["field"] == "disk":
+                    with patch.object(module, "verify_live", return_value=["ok", "running", 31]):
+                        mismatch = root / "artifacts" / "mismatch"
+                        mismatch.mkdir()
+                        status, notes = module.edit(self.spec, mismatch, False)
+                        self.assertEqual(status, "failed")
+                        self.assertIn("hardware values differ", notes[0])
+                        self.assertEqual([c.args[3] for c in run.call_args_list], ["plan"])
+                        run.reset_mock()
                 self.assertEqual(module.edit(self.spec, job, False)[0], "completed")
                 self.assertFalse((job / "digest").exists())
                 self.assertEqual(module.edit(self.spec, job, True)[0], "failed")
