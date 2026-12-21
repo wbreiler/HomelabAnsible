@@ -294,3 +294,22 @@ meter::-webkit-meter-optimum-value {
   user-select: none;
 }
 .task-output code { font: inherit; }
+
+.guest-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.guest-screen {
+  background: black;
+  height: min(58vh, 640px);
+  min-height: 0;
+}
+.guest-viewer:fullscreen {
+  background: var(--paper);
+  box-sizing: border-box;
+  padding: 12px;
+}
+.guest-viewer:fullscreen .guest-screen {
+  flex: 1;
+}

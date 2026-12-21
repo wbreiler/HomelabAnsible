@@ -1,3 +1,4 @@
+import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
 import { poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
@@ -150,3 +151,14 @@ const partial = inventory({ ...scheduled, errors: ["/cluster/backup", "PBS backu
 assert.equal(partial[0].Schedule, "Unknown");
 assert.equal(partial[0].Verification, "Unavailable");
 assert.equal(inventory({ ...source, jobs: [{ enabled: 1 }] }).coverage[0].Included, "Unknown");
+
+const sent = [];
+const viewer = { sendKey: (...args) => sent.push(args) };
+sendConsoleKey({ ...viewer, viewOnly: true }, "Escape");
+sendConsoleKey(viewer, "vt-Delete");
+sendConsoleKey(viewer, "vt-Tab");
+assert.deepEqual(sent, []);
+sendConsoleKey(viewer, "Tab");
+sendConsoleKey(viewer, "vt-F12");
+assert.deepEqual(sent, [[0xff09, "Tab"], [0xffe3, "ControlLeft", true], [0xffe9, "AltLeft", true],
+  [0xffc9, "F12"], [0xffe9, "AltLeft", false], [0xffe3, "ControlLeft", false]]);

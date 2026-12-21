@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
+import { Alert, Button, ButtonDropdown, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
+import { keyMenu, sendConsoleKey } from "./consoleKeys";
 import { guestKinds } from "./data";
 
 export default function GuestConsole({ item, accessConfirmation }) {
   const [state, change] = useState("closed");
+  const [viewOnly, setViewOnly] = useState(false);
+  const [fit, setFit] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [displayError, setDisplayError] = useState(false);
+  const viewer = useRef(null);
   const screen = useRef(null);
   const active = useRef(null);
   const identity = JSON.stringify({ accessConfirmation, id: item.ID, kind: guestKinds[item.Type], host: item.Host, name: item.Name });
@@ -13,10 +19,26 @@ export default function GuestConsole({ item, accessConfirmation }) {
     active.current = null;
     connection?.rfb?.disconnect();
     connection?.socket?.close();
+    setDisplayError(false);
+    setFullscreen(false);
     change(next);
   }
 
   useEffect(() => () => close(), [identity]);
+
+  useEffect(() => {
+    const sync = () => setFullscreen(!!viewer.current && document.fullscreenElement === viewer.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  async function toggleFullscreen() {
+    setDisplayError(false);
+    try {
+      if (document.fullscreenElement === viewer.current) await document.exitFullscreen();
+      else await viewer.current.requestFullscreen();
+    } catch { setDisplayError(true); }
+  }
 
   async function connect() {
     change("connecting");
@@ -38,8 +60,12 @@ export default function GuestConsole({ item, accessConfirmation }) {
           const { password } = JSON.parse(event.data);
           if (!password) return failed();
           const rfb = connection.rfb = new RFB(screen.current, socket, { credentials: { password } });
-          rfb.scaleViewport = true;
-          rfb.addEventListener("disconnect", failed);
+          rfb.viewOnly = viewOnly;
+          rfb.scaleViewport = fit;
+          rfb.addEventListener("disconnect", () => {
+            connection.rfb = null;
+            failed();
+          });
           rfb.addEventListener("securityfailure", failed);
           rfb.addEventListener("credentialsrequired", failed);
           rfb.addEventListener("connect", () => {
@@ -50,15 +76,23 @@ export default function GuestConsole({ item, accessConfirmation }) {
     } catch { failed(); }
   }
 
+  const connected = state === "connected";
+  const inputToggle = <Toggle checked={viewOnly} disabled={state === "connecting"} onChange={({ detail }) => {
+    const rfb = active.current?.rfb;
+    if (rfb) rfb.viewOnly = detail.checked;
+    setViewOnly(detail.checked);
+  }}>View only</Toggle>;
+
   if (state === "closed") return <Button onClick={() => change("review")}>Open console</Button>;
   if (state === "review" || state === "ended") return (
     <Alert type={state === "ended" ? "error" : "warning"} header={state === "ended" ?
       "Console closed. Check the guest state and sign in again if your session expired." :
       "Connect to " + item.Name + " (" + item.ID + ") on " + item.Host + "?"}>
       <SpaceBetween size="s">
-        {item.Type === "LXC" ? "This console can give you a root shell." :
+        {viewOnly ? "This viewer blocks keyboard and mouse input until you turn off View only." : item.Type === "LXC" ? "This console can give you a root shell." :
           "Keyboard and mouse input go directly to this VM."}{" "}
         Disconnect when finished. Sessions last up to 30 minutes.
+        {inputToggle}
         <SpaceBetween direction="horizontal" size="xs">
           <Button onClick={() => close()}>Cancel</Button>
           <Button variant="primary" onClick={connect}>Connect console</Button>
@@ -66,15 +100,24 @@ export default function GuestConsole({ item, accessConfirmation }) {
       </SpaceBetween>
     </Alert>
   );
-  return <SpaceBetween size="s">
-    <SpaceBetween direction="horizontal" size="xs">
-      <StatusIndicator type={state === "connected" ? "success" : "in-progress"}>
-        {state === "connected" ? item.Name + " · Connected" : "Connecting"}
+  return <div ref={viewer} className="guest-viewer">
+    <SpaceBetween direction="horizontal" size="s" alignItems="center">
+      <StatusIndicator type={connected ? "success" : "in-progress"}>
+        {connected ? item.Name + " · Connected" : "Connecting"}
       </StatusIndicator>
+      {inputToggle}
+      <Toggle checked={fit} disabled={!connected} onChange={({ detail }) => {
+        if (active.current?.rfb) active.current.rfb.scaleViewport = detail.checked;
+        setFit(detail.checked);
+      }}>Fit to window</Toggle>
+      <ButtonDropdown items={keyMenu} disabled={!connected || viewOnly}
+        onItemClick={({ detail }) => sendConsoleKey(active.current?.rfb, detail.id)}>Send key</ButtonDropdown>
+      {document.fullscreenEnabled && <Button disabled={!connected} onClick={toggleFullscreen}>
+        {fullscreen ? "Exit full screen" : "Full screen"}
+      </Button>}
       <Button onClick={() => close()}>Disconnect</Button>
-      <Button disabled={state !== "connected"} onClick={() => screen.current.requestFullscreen()}>Full screen</Button>
     </SpaceBetween>
-    <div ref={screen} role="region" aria-label="Guest console"
-      style={{ background: "black", height: "min(58vh, 640px)", width: "100%" }} />
-  </SpaceBetween>;
+    {displayError && <Alert type="warning">Full screen is unavailable. Use the embedded viewer.</Alert>}
+    <div ref={screen} role="region" aria-label="Guest console" className="guest-screen" />
+  </div>;
 }

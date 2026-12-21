@@ -123,6 +123,13 @@ paths, credentials and disk contents. It cannot prove a snapshot will restore.
 3. Choose **Connect console**. Click inside the display to send keyboard input.
 4. Sign out of any guest shell you opened. Choose **Disconnect**.
 
+Select **View only** before connecting or during a session to block keyboard
+and pointer input in this viewer. This is a local control and leaves guest
+permissions unchanged. Turn off **Fit to window** for native pixels and
+scrollbars. **Full screen** keeps the controls and disconnect button visible.
+Use **Send key** for Escape, Tab, F1–F12 or Ctrl+Alt+F1–F12. The latter can
+switch Linux virtual terminals. Reconnect explicitly after a dropped session.
+
 An LXC can present a root shell. Disconnecting does not log out of the guest OS.
 The viewer uses noVNC through the authenticated same-origin WebSocket at `/console`.
 The server opens only the selected guest's VNC proxy. It keeps the PVE

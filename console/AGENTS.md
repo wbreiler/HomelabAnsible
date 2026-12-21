@@ -7,6 +7,9 @@ worker's approved single-create plans.
 For interactive consoles require exact Origin, Pocket ID owner, running state,
 MANAGED_GUESTS, live identity and VM.Console. Use the guest VNC proxy only.
 Never expose PVE tickets or API tokens. Mock all console connections to PVE.
+Test keyboard and pointer blocking in View only, full-screen exit, shortcut
+modifier release and reconnect with a simulated RFB endpoint. Never capture
+console contents or forward shortcuts while input is disabled.
 Run test_console.py on Debian. Keep the single-process limit for session revocation.
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,
