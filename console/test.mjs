@@ -903,7 +903,7 @@ assert.equal(reportStores([liveStore], { nodes: "a,old" }).at(-1).Review, "Unkno
 assert.match(reportStores([liveStore], { shared: 1, type: "pbs", content: "backup" })[0].Review, /Type differs.*Sharing differs.*Content differs/);
 assert.match(storeReports([], [["a", [liveStore]]])[0].Review, /Check definition/);
 
-import { hardwareEdit } from "./data.js";
+import { componentRows, hardwareEdit } from "./data.js";
 const hwRows = [{ key: "name", value: bootVm.Name }, { key: "cores", value: 2 }, { key: "sockets", value: 2 },
   { key: "cpulimit", value: "4" }, { key: "memory", value: "8192" }, { key: "balloon", value: 4096 }];
 const cpuEdit = hardwareEdit(bootVm, "cores", hwRows, "4");
@@ -917,6 +917,20 @@ assert.match(hardwareEdit(bootVm, "cores", hwRows.slice(1), "3").error, /identit
 assert.match(hardwareEdit(bootVm, "memory", [...hwRows, { key: "swap", pending: 0 }], "4096").error, /pending/);
 const hwDisk = { State: "Current", Device: "scsi0", Volume: "fast:disk", size: "32G", Storage: "fast" };
 const hwVolumes = [{ ...hwDisk, ID: bootVm.ID, Guest: bootVm.Name, Host: bootVm.Host, Role: "Attached" }];
+const hardwareReport = { id: bootVm.ID, host: bootVm.Host, name: bootVm.Name, kind: "qemu", disks: [hwDisk],
+  components: [...hwRows, { key: "scsi0", value: "fast" }, { key: "boot", value: "order=sata0;net0" }]
+    .map(r => ({ Setting: r.key, Current: r.value, Change: "None", Pending: null })) };
+const components = changes => componentRows(bootVm, { ...hardwareReport, ...changes }, hwVolumes);
+assert.deepEqual(components({}).filter(r => r.edit).map(r => r.edit).sort(), ["disk", "hardware", "hardware", "order"]);
+assert.equal(components({ host: "other" }), null);
+assert.equal(components({ kind: "lxc" }), null);
+assert(!components({ locked: true }).some(r => r.edit));
+assert(!components({ disks: [hwDisk, hwDisk] }).some(r => r.edit === "disk"));
+const pendingHardware = components({ components: [...hardwareReport.components,
+  { Setting: "swap", Current: 256, Pending: 0, Change: "Modify" }, { Setting: "net0", Change: "Remove" }] });
+assert.equal(pendingHardware.find(r => r.Key === "swap").Pending, "0 MiB");
+assert.equal(pendingHardware.find(r => r.Key === "memory").edit, undefined);
+assert.equal(pendingHardware.find(r => r.Key === "net0").Pending, "Remove");
 const grow = (value, rows = [hwDisk], volumes = hwVolumes) => hardwareEdit(bootVm, "disk", rows, value, volumes);
 assert.equal(grow("40", [hwDisk, { State: "Current", Device: "ide2", media: "cdrom" }]).summary, "32 → 40 GiB (+8 GiB)");
 assert.equal(grow("30").valid, false);

@@ -80,6 +80,18 @@ shows one matcher and target pair. Unspecified fields, unavailable rules,
 regular expressions and calendars can leave a result undetermined.
 This preview sends nothing and cannot verify delivery or legacy mail.
 
+Open **Instances → Hardware and resources** inside a VM or container.
+Search by setting, device, storage or value. The table shows explicit
+configuration and pending edits together. A dash means no value was
+reported. Unrecognized pending options stay hidden. For raw LXC mount
+and device classifications use **Device access and custom mounts**.
+
+Available row actions open the same Terraform forms as the guest buttons.
+They do not queue changes. Disk growth requires a unique, matching attached
+disk and the editor checks its volume again. **Reload hardware** repeats
+the configuration read. Refresh inventory after a move or identity change.
+Only a successful Terraform preview establishes editability.
+
 Under **Instances → Monitoring and configuration**, select **Configuration
 and pending changes**. Filter by option name or Proxmox key. Select **Pending
 options only** to see edits and removals. This list covers explicit options.

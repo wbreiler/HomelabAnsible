@@ -9,7 +9,7 @@ import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, TextFilter, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { backupLabel, snapshotOverview, copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { backupLabel, snapshotOverview, copyCommand, componentRows, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -377,7 +377,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
       {restoreVolume && !canEdit && !gated && <Alert type="warning">Restore selection unavailable. Check guest access, locks and active tasks.</Alert>}
       {canEdit ? <GuestSettings key={taskKey(item) + ":" + item.Host} restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
         history={history} remove={s => begin("delete-snapshot", deletionLink(item, s.Snapshot, s.epoch))} /> :
-        !action && <RecoveryHistory {...history} />}
+        !action && <><Components key={item.Host} item={item} volumes={inventory.volumes} /><RecoveryHistory {...history} /></>}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
   );
@@ -491,6 +491,46 @@ function GuestControllerStatus() {
     <ControllerStatus data={data} guest />;
 }
 
+function Components({ item, volumes, modes, edit }) {
+  const [open, expand] = useState(false);
+  const [query, filter] = useState("");
+  const [report, show] = useState(null);
+  const [version, refresh] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    request("/inspect/guest/" + item.ID + "/components?node=" + encodeURIComponent(item.Host), null, signal)
+      .then(data => { if (!signal.aborted) show(data); })
+      .catch(() => { if (!signal.aborted) show(false); });
+    return () => controller.abort();
+  }, [open, version, item.ID, item.Host]);
+  const rows = report && componentRows(item, report, volumes);
+  return <ExpandableSection headerText="Hardware and resources" expanded={open}
+    onChange={e => { show(null); expand(e.detail.expanded); }}>
+    <SpaceBetween size="s">
+      <SpaceBetween direction="horizontal" size="s" alignItems="center">
+        <Button disabled={!report && report !== false} onClick={() => { show(null); refresh(v => v + 1); }}>Reload hardware</Button>
+        {report?.locked && <StatusIndicator type="warning">Guest locked</StatusIndicator>}
+      </SpaceBetween>
+      {report === null ? <StatusIndicator type="loading">Reading configuration</StatusIndicator> :
+        !rows ? <Alert type="warning">Cannot match hardware to this instance. Refresh inventory and retry.</Alert> :
+        <Table variant="embedded" wrapLines empty="No matching settings"
+          items={rows.filter(r => [r.Key, r.Option, r.Current, r.Pending].join(" ").toLowerCase().includes(query.toLowerCase()))}
+          filter={<TextFilter filteringText={query} filteringAriaLabel="Filter hardware" filteringPlaceholder="Find a setting, device or value"
+            onChange={e => filter(e.detail.filteringText)} />}
+          columnDefinitions={[
+            { id: "option", header: "Setting or device", cell: r => <><strong>{r.Option}</strong>{r.Key !== r.Option && <div>{r.Key}</div>}</> },
+            { id: "current", header: "Current", cell: r => String(r.Current) },
+            { id: "pending", header: "Pending", cell: r => r.Pending === "—" ? "—" : <strong>{String(r.Pending)}</strong> },
+            ...(edit ? [{ id: "action", header: "Terraform", cell: r => modes[r.edit] ?
+              <Button variant="inline-link" onClick={() => edit(r.edit, r)}>{r.edit === "hardware" ? "Edit " + r.Option.toLowerCase() : modes[r.edit]}</Button> : "—" }] : []),
+          ]} />}
+      Explicit settings only. Some device details are hidden. The controller checks Terraform eligibility during preview.
+    </SpaceBetween>
+  </ExpandableSection>;
+}
+
 function GuestSettings({ item, inventory, accessConfirmation, history, remove, restoreVolume }) {
   const [mode, choose] = useState(restoreVolume ? "restore" : "");
   const [value, setValue] = useState("");
@@ -528,7 +568,9 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
     ],
   };
   const order = item["Boot order"];
-  const change = hardware && rows && hardwareEdit(item, field.value, rows, value, inventory.volumes);
+  const candidate = hardware && rows && hardwareEdit(item, field.value, rows, value, inventory.volumes);
+  const change = candidate?.disk && field.volume && (candidate.disk.Volume !== field.volume || candidate.disk.Device !== field.device)
+    ? { error: "The selected disk changed. Close the editor and refresh inventory." } : candidate;
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
@@ -546,12 +588,13 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   const invalid = hardware ? !change?.valid : mode === "order" ? !order || value.join(" → ") === order : mode === "tags" ? (adding ?
     !/^[a-z0-9_][a-z0-9_.+-]{0,63}$/.test(value) || /^\d+(?:\.\d+)*$/.test(value) || tags.includes(value) :
     !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && !ha);
-  function reset(next) {
+  function reset(next, component) {
     if (next !== mode) setRows(null);
     choose(next);
     setValue(["hardware", "disk"].includes(next) ? null : next === "order" ? order.split(" → ") :
       next === "boot" ? (boot === "Enabled" ? "0" : "1") : "");
-    setField(settings[next]?.[0] || null);
+    const selected = settings[next]?.find(f => f.value === component?.Key) || settings[next]?.[0];
+    setField(component?.volume ? { ...selected, volume: component.volume, device: component.Key } : selected || null);
     setPoint(null); show(null); setStorage(null); fail("");
   }
   async function preview() {
@@ -582,6 +625,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
           <Button key={id} disabled={busy} variant={mode === id ? "primary" : "normal"}
             onClick={() => reset(id)}>{label}</Button>)}
       </SpaceBetween>
+      {!mode && <Components item={item} volumes={inventory.volumes} modes={modes} edit={reset} />}
       {!mode && <RecoveryHistory {...history} remove={remove} restore={b => {
         reset("restore"); setPoint(encodeURIComponent(b.Volume));
       }} />}

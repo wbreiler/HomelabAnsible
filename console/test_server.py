@@ -461,6 +461,20 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert changes[1]["Change"] == "Add" and changes[1]["Current"] is None
         assert changes[2] == dict(Setting="net0", Change="Remove", Current="bridge=vmbr0", Pending=None)
         assert "16G" in changes[3]["Pending"] and changes[5]["Pending"] == "Hidden"
+        url = "/inspect/guest/104/components?node=src"
+        assert client.get(url, **opts).status_code == 409
+        api.return_value += [dict(key="name", value="vm"), dict(key="lock", value="backup"),
+                             dict(key="sshkeys", value="private"), dict(key="usb0", value="host=private"),
+                             dict(key="scsi1", value="fast:vm-104-disk-1,size=8G")]
+        report = client.get(url, **opts).json
+        assert report["locked"] and "private" not in str(report) and "sshkeys" not in str(report)
+        assert report["components"][0] == dict(Setting="cores", Change="None", Current=4, Pending=None)
+        assert report["components"][1:8] == changes
+        assert report["disks"][-1]["Volume"] == "fast:vm-104-disk-1"
+        assert client.get(url + "&node=src", **opts).status_code == 409
+        assert client.get(url.replace("src", "dst"), **opts).status_code == 409
+        api.return_value.append(dict(key="cores", value=4))
+        assert client.get(url, **opts).status_code == 409
     assert client.get("/inspect/guest/104/io", **opts).status_code == 404
     with patch.dict(server.cfg, MANAGED_GUESTS={"104": ["qemu", "vm"]}, PROTECTED=[]), patch.dict(
             server.state["data"]["guests"][0], name="vm"):

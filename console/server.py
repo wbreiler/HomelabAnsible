@@ -1017,20 +1017,23 @@ def comparable(options):
     return values
 
 
-def pending_changes(entries):
+def pending_changes(entries, include_current=False):
     changes = []
     for entry in entries:
         removing = bool(entry.get("delete"))
-        if not removing and entry.get("pending") is None:
+        unchanged = not removing and entry.get("pending") is None
+        if unchanged and not include_current:
             continue
         key = entry["key"]
         current = entry.get("value")
-        change = "Remove" if removing else "Add" if current is None else "Modify"
+        change = "None" if unchanged else "Remove" if removing else "Add" if current is None else "Modify"
         if key in SETTINGS:
             setting = key
             before, after = current, entry.get("pending")
         else:
             details = network_rows([entry]) or disk_rows([entry]) or hardware_rows([entry], [])
+            if unchanged and not details:
+                continue
             setting = key if details else "Other setting"
             values = {"Current": [], "Pending": []}
             for detail in details:
@@ -1042,7 +1045,7 @@ def pending_changes(entries):
                 values[state_name].append(", ".join(fields))
             before, after = (" · ".join(parts) or "Hidden" for parts in values.values())
         changes.append(dict(Setting=setting, Change=change, Current=before if current is not None else None,
-                            Pending=None if removing else after))
+                            Pending=None if removing or unchanged else after))
     return changes
 
 
@@ -1436,6 +1439,18 @@ def inspect_resource(kind, resource, view):
                             "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait "
                             "disk maxdisk memhost arcsize loadavg rootused roottotal swapused swaptotal "
                             "pressurecpusome pressurecpufull pressureiosome pressureiofull pressurememorysome pressurememoryfull")
+        if guest and view == "components":
+            if request.args.getlist("node") != [row["node"]] or sum(
+                    g["vmid"] == row["vmid"] for g in inventory["guests"]) != 1:
+                abort(409)
+            entries = api(cfg, base + "/pending")
+            name = "name" if row["type"] == "qemu" else "hostname"
+            if (len({r["key"] for r in entries}) != len(entries) or
+                    [r.get("value") for r in entries if r["key"] == name] != [row["name"]]):
+                return jsonify(error="Guest identity or configuration changed. Refresh inventory."), 409
+            return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
+                           locked=any(r["key"] == "lock" and r.get("value") for r in entries),
+                           components=pending_changes(entries, include_current=True), disks=disk_rows(entries))
         if guest and view == "pending":
             entries = api(cfg, base + "/pending")
             return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],

@@ -175,6 +175,10 @@ removal from an explicit zero and do not infer omitted defaults.
 For pending changes, preserve zero values and removals. Use the settings
 allowlist and sanitized device summaries. Count unknown changes without
 disclosing keys or values. Never count failed or mismatched reads as clean.
+Build the hardware table from one pending configuration read. Check host,
+unique keys, VMID, kind and current name. Omit unknown unchanged entries.
+Keep row actions inside the existing editor gates. Never queue from a row.
+Recheck the selected disk and volume before offering its preview.
 Use the settings allowlist and sanitized network and disk fields for
 snapshot comparisons. Require unique names on the same guest and host.
 Match both selected creation times to inventory and the live snapshot

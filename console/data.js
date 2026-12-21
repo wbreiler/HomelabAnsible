@@ -1348,16 +1348,37 @@ export function storeReports(stores, reports) {
   });
 }
 
+export function componentRows(item, report, volumes) {
+  if (report?.host !== item.Host || report.id !== item.ID || report.kind !== guestKinds[item.Type] ||
+    report.name !== item.Name || !Array.isArray(report.components) || !Array.isArray(report.disks)) return null;
+  const settings = report.components.map(r => ({ key: r.Setting, value: r.Current, pending: r.Pending, delete: r.Change === "Remove" }));
+  const disk = hardwareEdit(item, "disk", report.disks, null, volumes).disk;
+  const devices = guestOptions(settings);
+  for (const row of devices) {
+    const key = row.Key;
+    if (row.Pending !== "—" || report.locked || item.Lock) continue;
+    if (["cores", "memory"].includes(key) && !hardwareEdit(item, key, settings, null).error) row.edit = "hardware";
+    if (disk?.Device === key) {
+      row.edit = "disk";
+      row.volume = disk.Volume;
+    }
+    if (key === "boot" && item["Boot order"] && row.Current === "order=" + item["Boot order"].split(" → ").join(";")) row.edit = "order";
+    if (key === "onboot" && item["Start at boot"] === ({ Yes: "Enabled", No: "Disabled" })[row.Current]) row.edit = "boot";
+    if (key === "tags" && row.Current === item.Tags) row.edit = "tags";
+  }
+  return devices;
+}
+
 export function hardwareEdit(guest, field, rows, input, volumes) {
   const vm = guest.Type === "VM";
   const pending = { error: "Resolve pending hardware changes in Proxmox first." };
-  let current, context, unit, max, multiplier = 1;
+  let current, context, unit, max, disk, multiplier = 1;
   if (field === "disk") {
     const disks = rows.filter(r => vm ? /^(scsi|sata|virtio|ide)\d+$/.test(r.Device) : r.Device === "rootfs");
     if (disks.some(r => r.State !== "Current")) return pending;
     const attached = disks.filter(r => r.media !== "cdrom");
     if (attached.length !== 1) return { error: "Disk growth requires one eligible disk." };
-    const disk = attached[0];
+    disk = attached[0];
     if (!disk.Volume || volumes.filter(v => v.ID === guest.ID && v.Guest === guest.Name && v.Host === guest.Host &&
         v.Device === disk.Device && v.Role === "Attached" && v.Volume === disk.Volume).length !== 1)
       return { error: "Cannot match this disk to inventory. Refresh and check the device." };
@@ -1399,7 +1420,7 @@ export function hardwareEdit(guest, field, rows, input, volumes) {
     (valid ? " → " + value * multiplier : "") + " total vCPUs" : "";
   const growth = valid && field === "disk" ? " (+" + (value - current) + " GiB)" : "";
   const args = guestArguments(guest);
-  return { current, valid, context, summary: current + (valid ? " → " + value : "") + " " + unit + total + growth,
+  return { current, valid, context, disk, summary: current + (valid ? " → " + value : "") + " " + unit + total + growth,
     command: args && valid ? ["console/nash edit", ...args.slice(0, 4), field, value].join(" ") : null };
 }
 
