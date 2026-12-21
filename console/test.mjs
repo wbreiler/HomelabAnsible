@@ -37,6 +37,8 @@ assert.equal(templateRows("local", catalog, null)[0].status, "Storage unknown");
 assert.equal(templateRows("local", catalog, files.concat(files))[0].status, "Duplicate records");
 assert.equal(templateRows("other", catalog, files)[0].status, "Catalog only");
 const rows = inventory(source);
+assert.deepEqual(inventory({ ...source, nodes: [{ node: "offline" }, { node: "new", uptime: 0 }] })
+  .nodes.map(n => n["Uptime (days)"]), ["—", 0]);
 const vm = { ID: 4, Name: "machine", Host: "node" };
 const consoleVM = { ...vm, Type: "VM", State: "running" };
 const link = consoleLink(consoleVM);

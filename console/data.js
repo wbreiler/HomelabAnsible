@@ -283,7 +283,7 @@ export function inventory(d) {
       Threads: x.maxcpu,
       Memory: gib(x.maxmem),
       "Memory used": gib(x.mem),
-      "Uptime (days)": Math.floor(x.uptime / 86400),
+      "Uptime (days)": Number.isFinite(x.uptime) ? Math.floor(x.uptime / 86400) : "—",
     })),
     types: Object.values(types).map((t) => ({
       ...t,

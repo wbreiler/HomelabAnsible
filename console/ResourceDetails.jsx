@@ -140,12 +140,31 @@ function Permissions({ rows, cluster }) {
   </SpaceBetween>;
 }
 
-function Records({ rows, onSet, pageSize }) {
+function DiskHealth({ report, zfs }) {
+  const state = zfs ? report.state : report.health;
+  const healthy = zfs ? state === "ONLINE" && report.errors && report.rows.length > 0 &&
+    report.rows.every(r => r.State === "ONLINE" && r.Read === 0 && r.Write === 0 && r.Checksum === 0) :
+    ["PASSED", "OK"].includes(state);
+  return <SpaceBetween size="s">
+    <Alert type={healthy ? "success" : "warning"}
+      header={(zfs ? report.name : report.device) + " · " + (state || "Unknown health")}>
+      {zfs ? report.scan || "No scan summary available." : "SMART status reported by the drive. Raw attributes are vendor specific."}
+    </Alert>
+    {zfs && !report.errors && <Alert type="warning">Cannot confirm a clean data error report. Check Proxmox.</Alert>}
+    {zfs && report.errors && <span>{report.errors}</span>}
+    {report.notice && <Alert type="warning">{report.notice}</Alert>}
+    {zfs && <span>Read, write and checksum columns show error counts. Position shows the hierarchy of pool members.</span>}
+    {report.rows.length ? <Records rows={report.rows} /> : "No supported measurements returned."}
+  </SpaceBetween>;
+}
+
+function Records({ rows, onSet, pageSize, inspect }) {
   const [page, turn] = useState(1);
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
+  if (inspect) keys = keys.filter(k => k !== "ref");
   if (!keys.length) return "No entries or explicit overrides.";
-  if (!pageSize && rows.length === 1 && keys.length > 4) {
+  if (!inspect && !pageSize && rows.length === 1 && keys.length > 4) {
     rows = keys.map(key => ({ Field: key, Value: display(key, rows[0][key]) }));
     keys = ["Field", "Value"];
   }
@@ -158,7 +177,9 @@ function Records({ rows, onSet, pageSize }) {
       onChange={e => turn(e.detail.currentPageIndex)} />}
     filter={<TextFilter filteringText={query} filteringAriaLabel="Filter records" filteringPlaceholder="Filter records"
       onChange={e => { turn(1); filter(e.detail.filteringText); }} />} columnDefinitions={keys.map(key => ({
-    id: key, header: key, cell: row => key === "poolid" && row.poolid ?
+    id: key, header: key, cell: row => inspect && (key === "name" || (key === "devpath" && row.ref)) ?
+      <Button variant="inline-link" onClick={() => inspect(row.ref || row.name)}>{row[key]}</Button> :
+      key === "poolid" && row.poolid ?
       <Link href={"#instances?Pool=" + encodeURIComponent(row.poolid)}>{row.poolid}</Link> :
       onSet && key === "name" ?
       <Button variant="inline-link" onClick={() => onSet(row.name)}>{row.name}</Button> : display(key, row[key]),
@@ -246,6 +267,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const firewall = view.value === "firewall-log";
   const tasks = view.value === "tasks";
   const history = view.value === "history";
+  const [device, inspect] = useState("");
+  const devices = !cluster && ["drives", "zfs"].includes(view.value);
   const [setName, chooseSet] = useState("");
   const sets = (cluster || view.value) === "ipsets";
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
@@ -254,7 +277,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
-  const url = name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
+  const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
     if (!open || firewall || (io && paused)) return;
     const controller = new AbortController();
@@ -283,7 +306,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
-          onChange={e => { turn(0); pause(false); chooseSet(""); select(e.detail.selectedOption); }} />}
+          onChange={e => { turn(0); pause(false); inspect(""); chooseSet(""); select(e.detail.selectedOption); }} />}
         {snapshot && <>
           <Select ariaLabel="Compare snapshot with" filteringType="auto"
             selectedOption={peer || { label: "Current settings", value: "" }}
@@ -292,6 +315,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
             onChange={e => compare(e.detail.selectedOption.value ? e.detail.selectedOption : null)} />
           <Checkbox checked={changed} onChange={e => differences(e.detail.checked)}>Changes only</Checkbox>
         </>}
+        {devices && device && <Button onClick={() => inspect("")}>{view.value === "zfs" ? "All pools" : "All disks"}</Button>}
         {sets && setName && <Button onClick={() => chooseSet("")}>All IP sets</Button>}
         {history && <Select ariaLabel="Time range" options={periods} selectedOption={period}
           onChange={e => range(e.detail.selectedOption)} />}
@@ -308,6 +332,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {firewall ? (open && <EventLog key={url} url={url} />) : result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
+        devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         io ? <DeviceIO rows={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
@@ -317,7 +342,8 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
         view.value === "startup" ? <StartupOrder data={result.rows} /> :
         view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
-        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
+        history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
+      {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
       {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}

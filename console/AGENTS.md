@@ -122,6 +122,12 @@ For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse
 shutdown and ignored services. Never call startall or stopall.
+For SMART, bind opaque selections to the host, current device path and
+hardware identity. Never accept a caller-provided device path. Resolve
+ZFS pool names from the live host list. Keep serial numbers, WWNs, by-id
+names, raw SMART text, pool messages and file paths out of reports.
+Preserve unknown member mappings and missing counters. Do not initiate
+a SMART test, scrub or feature upgrade.
 Keep inspection routes read-only and field-allowlisted. Resolve hosts and guests
 from inventory. Never return raw storage configuration, private keys or passwords.
 Require a single-use review and typed confirmation for force stop or deletion

@@ -742,6 +742,93 @@ def event_page(path, prefix):
     return jsonify(rows=events, start=start, end=start + len(lines), total=total)
 
 
+DRIVE_FIELDS = "devpath model type transport size health wearout used rpm"
+DRIVE_PATH = re.compile(r"/dev/(?:sd[a-z]+|vd[a-z]+|nvme\d+n\d+|hd[a-z]+)")
+SMART_TEXT = re.compile(
+    r"(Current Drive Temperature|Drive Trip Temperature|Accumulated power on time, hours:minutes|"
+    r"Accumulated start-stop cycles|Accumulated load-unload cycles|Elements in grown defect list|"
+    r"Non-medium error count|Temperature|Available Spare|Percentage Used|Power On Hours|"
+    r"Power Cycles|Unsafe Shutdowns|Media and Data Integrity Errors):?\s+([0-9,]+(?::\d\d| C| Celsius|%)?)")
+
+
+def drive_ref(base, disk):
+    if DRIVE_PATH.fullmatch(disk["devpath"]) and (disk.get("wwn") or disk.get("serial")):
+        return task_ref(json.dumps([base, disk["devpath"], disk.get("wwn"), disk.get("serial")]))
+
+
+def smart_report(base, disks, ref):
+    if not re.fullmatch("[0-9a-f]{64}", ref):
+        abort(400)
+    matches = [d for d in disks if drive_ref(base, d) == ref]
+    if len(matches) != 1:
+        abort(409)
+    disk = matches[0]["devpath"]
+    report = api(cfg, base + "/disks/smart?" + urlencode({"disk": disk}))
+    rows = []
+    for attr in report.get("attributes") or []:
+        raw = str(attr.get("raw", ""))
+        rows.append(dict(Attribute=attr["name"], ID=str(attr["id"]).strip(),
+                         Raw=raw if re.fullmatch(r"[0-9 .,():+-]{1,80}", raw) else None,
+                         **pick(attr, "normalized worst threshold fail")))
+    for line in (report.get("text") or "").splitlines():
+        match = SMART_TEXT.fullmatch(line.strip())
+        if match:
+            rows.append(dict(Attribute=match[1], Raw=match[2]))
+    return jsonify(device=disk, health=report.get("health"), rows=rows)
+
+
+def zfs_report(base, pools, name):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", name):
+        abort(400)
+    if sum(p["name"] == name for p in pools) != 1:
+        abort(404)
+    pool = api(cfg, base + "/disks/zfs/" + name)
+    if pool["name"] != name:
+        abort(409)
+    try:
+        disks = api(cfg, base + "/disks/list")
+    except requests.RequestException:
+        disks = []
+
+    def member(label):
+        alias = re.sub(r"-part[0-9]+$", "", label.rsplit("/", 1)[-1])
+        matches = []
+        for disk in disks:
+            path = disk["devpath"]
+            if not DRIVE_PATH.fullmatch(path):
+                continue
+            serial = disk.get("serial")
+            if not alias:
+                continue
+            if (alias == (disk.get("by_id_link") or "").rsplit("/", 1)[-1] or
+                    re.fullmatch(re.escape(path[5:]) + r"(?:p?\d+)?", alias) or
+                    (alias.startswith("ata-") and serial and alias.endswith("_" + serial))):
+                matches.append(path)
+        return matches[0] if len(matches) == 1 else "Unresolved device"
+
+    rows = []
+
+    def visit(node, position):
+        label = node["name"]
+        if label != name and not re.fullmatch(r"(?:mirror|raidz\d*|logs|special|spares|cache|replacing)(?:-\d+)?", label):
+            label = member(label)
+        rows.append(dict(Position=position, Member=label, State=node.get("state"),
+                         Read=node.get("read"), Write=node.get("write"), Checksum=node.get("cksum"),
+                         Message="Check Proxmox" if node.get("msg") else None))
+        for i, child in enumerate(node.get("children") or [], 1):
+            visit(child, position + "." + str(i))
+
+    for i, child in enumerate(pool.get("children") or [], 1):
+        visit(child, str(i))
+    scan = pool.get("scan") or ""
+    status = pool.get("status") or ""
+    return jsonify(name=name, state=pool.get("state"), rows=rows,
+                   scan=scan if re.fullmatch(r"(?:scrub|resilver) [a-zA-Z0-9 :.,%+-]{1,140}", scan) else None,
+                   errors="No known data errors" if pool.get("errors") == "No known data errors" else None,
+                   notice="Some supported features are disabled." if status.startswith("Some supported and requested features are not enabled")
+                   else "Check the pool status in Proxmox." if status or pool.get("action") else None)
+
+
 @app.get("/inspect/<kind>/<resource>/<view>")
 def inspect_resource(kind, resource, view):
     inventory = state.get("data", {})
@@ -789,7 +876,7 @@ def inspect_resource(kind, resource, view):
             "network": ("network", "iface type active autostart method cidr gateway cidr6 gateway6 bridge_ports bridge_vlan_aware bridge_vids"),
             "dns": ("dns", "search dns1 dns2 dns3"),
             "clock": ("time", "timezone time"),
-            "drives": ("disks/list", "devpath model type transport size health wearout used"),
+            "drives": ("disks/list", DRIVE_FIELDS),
             "zfs": ("disks/zfs", "name health size alloc free frag dedup"),
             "services": ("services", "name desc state active-state unit-state"),
             "updates": ("apt/update", "Package OldVersion Version Origin Priority"),
@@ -816,6 +903,17 @@ def inspect_resource(kind, resource, view):
                 except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
                     result[key] = None
             return jsonify(result)
+        if kind == "host" and view in ("drives", "zfs"):
+            path, keys = fields[view]
+            report = api(cfg, base + "/" + path)
+            if request.args:
+                if set(request.args) != {"detail"} or len(request.args.getlist("detail")) != 1:
+                    abort(400)
+                handler = smart_report if view == "drives" else zfs_report
+                return handler(base, report, request.args["detail"])
+            if view == "drives":
+                return jsonify([dict(pick(d, keys), ref=drive_ref(base, d)) for d in report])
+            return jsonify([pick(p, keys) for p in report])
         if kind == "host" and view == "startup":
             return jsonify(startup_overview(cfg, row["node"]))
         if guest and view == "io":

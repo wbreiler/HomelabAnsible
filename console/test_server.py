@@ -71,6 +71,36 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get(url + "templates?node=src", **opts).json["stored"] is None
         api.side_effect = None
     api.reset_mock()
+    disk = dict(devpath="/dev/sda", serial="hidden", by_id_link="/private/ata-hidden", used="ZFS")
+    api.return_value = [disk]
+    drives = "/inspect/host/src/drives"
+    listed = client.get(drives, **opts).json
+    assert "hidden" not in str(listed) and listed[0]["used"] == "ZFS"
+    smart = drives + "?detail=" + listed[0]["ref"]
+    assert client.get(drives + "?detail=/dev/sda", **opts).status_code == 400
+    api.return_value = [disk | dict(serial="changed")]
+    assert client.get(smart, **opts).status_code == 409
+    api.side_effect = [[disk], dict(health="OK", text="Current Drive Temperature: 32 C\nSerial: hidden",
+                                    attributes=[dict(name="Test", id=" 1", raw="hidden", normalized=0)])]
+    report = client.get(smart, **opts).json
+    assert report["rows"][1]["Raw"] == "32 C" and report["rows"][0]["normalized"] == 0
+    assert "hidden" not in str(report)
+    api.assert_called_with(server.cfg, "/nodes/src/disks/smart?disk=%2Fdev%2Fsda")
+    zfs = "/inspect/host/src/zfs?detail="
+    pools = [dict(name="pool", health="ONLINE")]
+    details = dict(name="pool", state="ONLINE", action="hidden", scan="/private/file",
+                   children=[dict(name="mirror-0", state="ONLINE", children=[
+                       dict(name="ata-hidden-part3", read=0, write=1, cksum=2, msg="hidden"),
+                       dict(name="/private/unknown")])])
+    api.side_effect = [pools, pools, pools, details, [disk]]
+    assert client.get(zfs + "../", **opts).status_code == 400
+    assert client.get(zfs + "unknown", **opts).status_code == 404
+    report = client.get(zfs + "pool", **opts).json
+    assert [r["Member"] for r in report["rows"]] == ["mirror-0", "/dev/sda", "Unresolved device"]
+    assert report["rows"][1]["Read"] == 0 and report["rows"][1]["Checksum"] == 2
+    assert report["notice"] and not report["errors"] and "hidden" not in str(report) and "private" not in str(report)
+    api.side_effect = None
+    api.reset_mock()
     with patch.object(server, "startup_overview", return_value={"guests": []}) as overview:
         assert client.get("/inspect/host/dst/startup", **opts).status_code == 404
         assert client.get("/inspect/guest/104/startup", **opts).status_code == 404

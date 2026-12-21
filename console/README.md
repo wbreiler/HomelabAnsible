@@ -55,6 +55,19 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Host disk health
+
+Open **Hosts → Monitoring and configuration → Disks**. Select a linked
+device to see its current SMART result and supported attributes. Raw values
+depend on the drive model. Text reports show selected numeric measurements
+only. Reselect the disk if its identity changes.
+
+Under **ZFS**, select a pool for the scan summary, data error status and
+member list. Position numbers show the hierarchy. For example, 1.1.2 is
+the second member under 1.1. Unresolved members keep their error counters.
+Check Proxmox for the full status if the pool reports a notice. Refresh
+reads the current status without starting tests, scrubs or upgrades.
+
 ## Permissions
 
 Open **Datacenter → Permissions** to search visible Proxmox assignments by
