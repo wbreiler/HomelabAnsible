@@ -2,7 +2,47 @@ import { migrationChunk } from "./migrationRun";
 import BackupProgress from "./BackupProgress";
 import { backupChunk } from "./backupRun";
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Header, Link, ProgressBar, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
+import { Alert, Button, Header, Link, Pagination, ProgressBar, SpaceBetween, StatusIndicator, TextFilter } from "@cloudscape-design/components";
+
+async function readPage(ref, start, signal) {
+  const response = await fetch("/activity/" + ref + "?start=" + start, { signal });
+  if (response.status === 401) return location.assign("/");
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || "Task log unavailable.");
+  return data;
+}
+
+function LogHistory({ taskRef, page, pages, turn, query }) {
+  const [report, show] = useState(null);
+  const [retry, refresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    readPage(taskRef, (page - 1) * 200, controller.signal).then(data => {
+      if (!controller.signal.aborted) show({ page, lines: data.lines });
+    }).catch(() => {
+      if (!controller.signal.aborted) show({ page, error: true });
+    });
+    return () => controller.abort();
+  }, [page, taskRef, retry]);
+  const current = report?.page === page ? report : null;
+  return <SpaceBetween size="xs">
+    <Pagination currentPageIndex={page} pagesCount={pages} onChange={e => turn(e.detail.currentPageIndex)}
+      ariaLabels={{ nextPageLabel: "Next log page", previousPageLabel: "Previous log page", pageLabel: n => "Log page " + n }} />
+    {!current ? "Reading earlier output…" : current.error ?
+      <Alert type="error" action={<Button onClick={() => { show(null); refresh(n => n + 1); }}>Retry</Button>}>
+        Cannot read this log page. Reopen the task from the archive if it has expired.
+      </Alert> :
+      <div key={page} className="job-output task-output" role="region" aria-label="Earlier task output" tabIndex={0}>
+        <LogLines lines={current.lines} query={query} empty="No output on this page." />
+      </div>}
+  </SpaceBetween>;
+}
+
+function LogLines({ lines, query, empty }) {
+  const matches = query ? lines.filter(l => l.text.toLowerCase().includes(query.toLowerCase())) : lines;
+  if (!matches.length) return query ? "No matching lines in this view." : empty;
+  return matches.map(line => <div key={line.n}><span>{line.n}</span><code>{line.text}</code></div>);
+}
 
 export default function TaskLog({ task, rows, onTransfer, backups }) {
   const [run, record] = useState({ entries: [] });
@@ -12,6 +52,9 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
   const [lines, setLines] = useState([]);
   const [paused, pause] = useState(false);
   const [done, finish] = useState(false);
+  const [result, setResult] = useState(null);
+  const [query, filter] = useState("");
+  const [page, turn] = useState(null);
   const [error, fail] = useState("");
   const cursor = useRef(0);
   const output = useRef(null);
@@ -28,10 +71,7 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
     const { signal } = controller;
     async function read() {
       try {
-        const response = await fetch("/activity/" + task.ref + "?start=" + cursor.current, { signal });
-        if (response.status === 401) return location.assign("/");
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Task log unavailable.");
+        const data = await readPage(task.ref, cursor.current, signal);
         if (signal.aborted) return;
         fail("");
         if (data.lines.length) {
@@ -41,6 +81,7 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
           setLines(old => old.concat(data.lines).slice(-2000));
         }
         if (!data.more && !data.running) {
+          setResult(data.result);
           finish(true);
           return;
         }
@@ -58,9 +99,11 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
 
   function latest() {
     follow.current = true;
-    output.current.scrollTop = output.current.scrollHeight;
+    if (page) turn(null);
+    if (output.current) output.current.scrollTop = output.current.scrollHeight;
   }
-  useEffect(() => { if (follow.current) latest(); }, [lines]);
+  useEffect(() => { if (!page && follow.current) latest(); }, [lines, page, query]);
+  const pages = Math.ceil(cursor.current / 200);
   return <SpaceBetween size="s">
     {backup && <BackupProgress run={run} done={done} backups={backups} />}
     {transferLog.phase && <SpaceBetween size="xs">
@@ -77,6 +120,7 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
     </SpaceBetween>}
     <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
       {!done && <Button onClick={() => pause(!paused)}>{paused ? "Resume" : "Pause"}</Button>}
+      {cursor.current > 2000 && !page && <Button onClick={() => turn(1)}>Browse all pages</Button>}
       <Button onClick={latest}>Latest line</Button>
     </SpaceBetween>}>Task output</Header>
     {task.Task === "hamigrate" && <Alert type="info">
@@ -88,14 +132,20 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
         candidates.length > 1 ? "Multiple transfers match. Check Activity log for the correct task." :
         "Look for the guest’s migration task in Activity log."}
     </Alert>}
+    {done && <StatusIndicator type={result || "info"}>
+      {({ success: "Proxmox task succeeded", warning: "Proxmox task finished with warnings",
+        error: "Proxmox task failed" })[result] || "Task exit result unavailable"}
+    </StatusIndicator>}
     <StatusIndicator type={error ? "warning" : done || paused ? "info" : "in-progress"}>
       {error ? error + " Retrying in 5 seconds." : done ? "End of log" : paused ? "Paused" : "Live · every 2 seconds"}
-      {" · "}{lines.length === 2000 ? "Last 2,000 lines" : lines.length + " lines"}
+      {" · "}{page ? "Browsing earlier output" : lines.length === 2000 ? "Last 2,000 lines" : lines.length + " lines"}
     </StatusIndicator>
-    <div ref={output} className="job-output task-output" role="region" aria-label="Task output" tabIndex={0}
-      onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 10; }}>
-      {lines.map(line => <div key={line.n}><span>{line.n}</span><code>{line.text}</code></div>)}
-      {!lines.length && (done ? "No output recorded." : "Waiting for task output…")}
-    </div>
+    <TextFilter filteringText={query} filteringAriaLabel="Filter task output"
+      filteringPlaceholder={page ? "Filter this page" : "Filter recent output"} onChange={e => filter(e.detail.filteringText)} />
+    {page ? <LogHistory taskRef={task.ref} page={page} pages={pages} turn={turn} query={query} /> :
+      <div ref={output} className="job-output task-output" role="region" aria-label="Task output" tabIndex={0}
+        onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 10; }}>
+        <LogLines lines={lines} query={query} empty={done ? "No output recorded." : "Waiting for task output…"} />
+      </div>}
   </SpaceBetween>;
 }

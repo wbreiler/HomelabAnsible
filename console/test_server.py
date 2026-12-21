@@ -499,6 +499,13 @@ with patch.object(server, "api") as api:
     page = client.get(url + "?start=2", **opts).json
     assert not page["running"] and page["lines"][0]["n"] == 3
     assert api.call_args.args[1].endswith("/log?start=2&limit=200")
+    assert page["result"] is None
+    for code, result in (("OK", "success"), ("WARNINGS: 2", "warning"), ("secret failure", "error")):
+        api.side_effect = [dict(status="stopped", exitstatus=code), [dict(n=1, t=upid)]]
+        page = client.get(url, **opts).json
+        assert page["result"] == result and "UPID:" not in str(page) and "secret" not in str(page)
+    api.side_effect = [dict(status="unknown"), []]
+    assert client.get(url, **opts).status_code == 502
     assert all(len(call.args) == 2 for call in api.call_args_list)
 with patch("socket.socket") as sock:
     assert client.post("/automation", json={"action": "apply"}, **opts).status_code == 403

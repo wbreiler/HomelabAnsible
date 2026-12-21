@@ -502,7 +502,12 @@ readiness. Tasks ending with warnings require inspection. Status tracking
 expires after 24 hours or a web service restart. Migration completion requires the same guest at the destination
 in its original power state. The list refreshes every five seconds. The
 viewer requests new lines every two seconds and keeps the latest 2,000.
-Scroll up to read earlier output. Select **Latest line** to follow the tail.
+Filter the recent output by text. For longer logs, select **Browse all pages**
+to inspect earlier output in 200-line pages. Filtering applies to the current
+view. The live stream continues in the background. Select **Latest line**
+to follow the tail. Clear the filter to see all recent lines.
+The viewer reports the Proxmox task exit result separately from the end
+of the log. A successful task does not establish guest health or placement.
 **Pause** stops fetching output. It does not suspend the task.
 
 Migration logs show the last recognized phase and destination. Each reported

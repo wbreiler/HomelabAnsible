@@ -231,7 +231,18 @@ def task_log(ref):
         chunk = api(cfg, base + f"/log?start={int(start)}&limit=200")
         lines = [{"n": line["n"], "text": "[sensitive line hidden]" if private_line.search(line["t"])
                   else line["t"][:4096]} for line in chunk]
-        return jsonify(lines=lines, more=len(chunk) == 200, running=status["status"] == "running")
+        if status["status"] not in ("running", "stopped"):
+            raise ValueError("Unknown task state")
+        result = None
+        if status["status"] == "stopped":
+            exit_status = status.get("exitstatus")
+            if exit_status == "OK":
+                result = "success"
+            elif re.fullmatch(r"WARNINGS: [0-9]+", exit_status or ""):
+                result = "warning"
+            elif exit_status:
+                result = "error"
+        return jsonify(lines=lines, more=len(chunk) == 200, running=status["status"] == "running", result=result)
     except (requests.RequestException, KeyError, TypeError, ValueError):
         return jsonify(error="Cannot read this task log from Proxmox."), 502
 

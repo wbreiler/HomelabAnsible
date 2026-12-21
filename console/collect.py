@@ -66,7 +66,7 @@ def task_ref(upid):
 
 
 private_line = re.compile(
-    r"password|passwd|secret|token|credential|authorization|api[_-]?key|private key|"
+    r"UPID:|password|passwd|secret|token|credential|authorization|api[_-]?key|private key|"
     r"bearer\s|://[^/\s]+@|[A-Za-z0-9+/=_-]{80,}", re.I)
 
 
