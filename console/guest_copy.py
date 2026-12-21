@@ -74,6 +74,26 @@ def source_config(raw):
     return conf
 
 
+def archive_identity(current, saved, *, fresh=False):
+    def uid(conf):
+        meta = conf.get("meta", "")
+        check(isinstance(meta, str), "Invalid guest metadata. Check the source in Proxmox.")
+        ids = [part.partition("=")[2] for part in meta.split(",") if part.partition("=")[0].strip() == "uid"]
+        if not ids:
+            return None
+        check(len(ids) == 1 and re.fullmatch(r"[a-z2-7]{20}", ids[0]),
+              "Invalid guest identity. Check the source in Proxmox.")
+        return ids[0]
+
+    live, archived = uid(current), uid(saved)
+    if fresh:
+        check(not live or archived, "New backup lacks the source guest identity. Inspect the backup in Proxmox.")
+    if not live or not archived:
+        return "Persistent guest identity unavailable. Check the original source before approving."
+    check(live == archived, "Backup belongs to a different persistent guest identity. Review in Proxmox.")
+    return "Persistent guest identity matches the current guest."
+
+
 def layout(conf, spec):
     try:
         return copy_layout(conf, spec)
@@ -112,8 +132,10 @@ def preview(cfg, spec):
     conf = api(cfg, f"/nodes/{spec['host']}/{spec['kind']}/{spec['id']}/config")
     check(conf.get("digest") and not conf.get("lock"), "Guest is locked or unavailable")
     volume, fingerprint = None, None
+    identity = "The controller will compare guest identities after the new backup."
     if spec["operation"] == "restore":
         volume, data, fingerprint = archive(cfg, spec, spec["time"])
+        identity = archive_identity(conf, data)
     else:
         review(cfg, dict(spec, state=g["status"], action="backup"))
         data = conf
@@ -122,7 +144,7 @@ def preview(cfg, spec):
     check(any(s["name"] == spec["storage"] and s["free"] >= size for s in stores),
           "Insufficient space or incompatible storage")
     return dict(spec=spec, newid=new, name=name, size=size, nets=nets, volume=volume, fingerprint=fingerprint,
-                digest=conf["digest"], status=g["status"])
+                digest=conf["digest"], status=g["status"], identity=identity)
 
 
 def restore_args(plan, volume):
@@ -149,6 +171,9 @@ def execute(cfg, plan):
         records = [x for x in volumes(cfg, spec) if x.get("notes") == marker]
         check(len(records) == 1, "Could not uniquely identify the new backup")
         volume, conf, _ = archive(cfg, spec, records[0]["ctime"])
+        live = api(cfg, f"/nodes/{spec['host']}/{kind}/{spec['id']}/config")
+        check(live.get("digest") == plan["digest"], "Source changed during backup")
+        archive_identity(live, conf, fresh=True)
         check(layout(conf, spec) == (plan["size"], plan["nets"]), "Backup disk or NIC layout changed")
         check(plan == preview(cfg, spec), "Source or destination changed during backup")
     check(int(pve("get", "/cluster/nextid", vmid=plan["newid"])) == plan["newid"], "Destination is occupied")
@@ -213,6 +238,7 @@ def locked_copy(spec, directory, apply):
         events = [f"{spec['operation']} {spec['kind']} {spec['id']} on {spec['host']} → {plan['name']} (ID {plan['newid']})",
                   f"{spec['target']} · {spec['storage']} · {plan['size'] / (1 << 30):.2f} GiB provisioned",
                   plan["volume"] or "Take and retain a new PBS backup first. This may briefly suspend the source.",
+                  plan["identity"],
                   "New stopped guest only. No automatic start. NICs disconnected. No existing guest overwritten.",
                   "Verify the source and copy identity. Review the isolated guest before any manual startup."]
         if not enabled():

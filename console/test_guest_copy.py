@@ -18,7 +18,39 @@ class Recovery(unittest.TestCase):
         self.conf = dict(hostname="example", net0="name=eth0,bridge=vmbr0", unprivileged=1,
                          onboot=1, rootfs="fast:disk,size=8G")
         self.plan = dict(spec=self.spec, volume=self.volume, newid=142, name="nc-recovery-142",
-                         size=8 << 30, nets=["net0"], fingerprint="test", status="running", digest="digest")
+                         size=8 << 30, nets=["net0"], identity="Persistent guest identity matches the current guest.",
+                         fingerprint="test", status="running", digest="digest")
+
+    def test_archive_identity(self):
+        live = dict(meta="ctime=100,uid=" + "a" * 20 + ",rtime=200000")
+        self.assertIn("matches", c.archive_identity(live, dict(meta="uid=" + "a" * 20)))
+        self.assertIn("unavailable", c.archive_identity(live, {}))
+        self.assertIn("unavailable", c.archive_identity({}, live))
+        for bad in ["uid=" + "b" * 20, "uid=bad", "uid", "uid=,uid=" + "a" * 20, None]:
+            with self.assertRaises(c.Blocked) as refused:
+                c.archive_identity(live, dict(meta=bad))
+            self.assertNotIn("b" * 20, str(refused.exception))
+
+    @patch("guest_copy.allocation", return_value=142)
+    @patch("guest_copy.archive")
+    @patch("guest_copy.live_guest", return_value={"status": "running"})
+    @patch("guest_copy.api")
+    def test_restore_review(self, api, live, archive, allocation):
+        uid = "c" * 20
+        conf = self.conf | dict(meta="uid=" + uid, digest="digest")
+        routes = {"/access/permissions": {"/vms/115": {"VM.Backup": 1}},
+                  "/cluster/status": [dict(quorate=1), dict(name="node2", online=1)],
+                  "/cluster/resources?type=vm": [], "/nodes/node/lxc/115/config": conf,
+                  "/nodes/node2/storage": [dict(storage="fast", content="rootdir", active=1, enabled=1, avail=9<<30)]}
+        api.side_effect = lambda cfg, path: routes[path]
+        archive.return_value = self.volume, conf.copy(), "test"
+        plan = c.preview({}, self.spec)
+        self.assertNotIn(uid, json.dumps(plan))
+        self.assertIn("matches", plan["identity"])
+        conf["meta"] = "uid=" + "d" * 20
+        with patch.object(c, "pve") as pve, self.assertRaisesRegex(c.Blocked, "different persistent"):
+            c.execute({}, plan)
+        pve.assert_not_called()
 
     def test_validation(self):
         c.validate_copy(self.spec)
@@ -72,11 +104,28 @@ class Recovery(unittest.TestCase):
     @patch("guest_copy.preview")
     @patch("guest_copy.pve")
     @patch("guest_copy.api")
+    def test_clone_checks_fresh_backup_before_restore(self, api, pve, preview):
+        plan = self.plan | dict(volume=None, spec=self.spec | dict(operation="clone", time=0))
+        preview.return_value = plan
+        api.return_value = dict(digest=plan["digest"], meta="uid=" + "a" * 20)
+        for meta in ("", "uid=" + "b" * 20):
+            pve.reset_mock()
+            with patch.object(c, "volumes", side_effect=lambda *_: [
+                    dict(ctime=100, notes=pve.call_args.kwargs["notes-template"])]), \
+                    patch.object(c, "archive", return_value=(self.volume, self.conf | dict(meta=meta), "digest")), \
+                    self.assertRaisesRegex(c.Blocked, "identity"):
+                c.execute({}, plan)
+            pve.assert_called_once()
+            self.assertEqual(pve.call_args.args[1], "/nodes/node/vzdump")
+
+    @patch("guest_copy.preview")
+    @patch("guest_copy.pve")
+    @patch("guest_copy.api")
     def test_full_clone(self, api, pve, preview):
         plan = self.plan | dict(volume=None, spec=self.spec | dict(operation="clone", time=0))
         preview.return_value = plan
         pve.side_effect = [None, 142, None]
-        api.side_effect = [dict(hostname=plan["name"], unprivileged=1, net0="name=eth0,link_down=1"),
+        api.side_effect = [dict(digest=plan["digest"]), dict(hostname=plan["name"], unprivileged=1, net0="name=eth0,link_down=1"),
                            dict(status="stopped")]
         with patch.object(c, "volumes", side_effect=lambda *_: [
                 dict(ctime=100, notes=pve.call_args.kwargs["notes-template"])]), \
@@ -97,7 +146,9 @@ class Recovery(unittest.TestCase):
             job = Path(tmp)
             saved = job / "copy.tfplan"
             saved.write_bytes(b"saved")
-            self.assertEqual(c.locked_copy(self.spec, job, False)[0], "review")
+            status, events = c.locked_copy(self.spec, job, False)
+            self.assertEqual(status, "review")
+            self.assertIn(self.plan["identity"], events)
             saved.write_bytes(b"tampered")
             with self.assertRaises(c.Blocked):
                 c.locked_copy(self.spec, job, True)

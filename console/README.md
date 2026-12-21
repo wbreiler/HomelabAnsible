@@ -1122,6 +1122,15 @@ The controller checks the archived name before creating a copy. The global
 **Backups** list retains unmatched records. Missing verification results
 are unknown. Failed backups are unavailable for restore.
 
+The private controller compares the persistent Proxmox guest identifier in
+the archived configuration with the live guest during a restore preview.
+The Terraform job in the dashboard and CLI shows the result. A conflict
+or invalid identifier stops the review. An older archive without an ID
+can still pass the existing name and layout checks. Verify its origin
+before approving. The destination check alone cannot perform this comparison.
+Fresh clone backups must retain a known source identifier. A failed check
+leaves the new backup intact and stops before creating the guest.
+
 ### Isolated clone and restore
 
 1. Open **Instances** and select **Clone** for a fresh full copy or **Restore**

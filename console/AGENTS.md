@@ -326,6 +326,10 @@ Allow onboot edits only for managed non-HA guests with one literal Terraform
 boot flag. Reject even ignored HA registrations and changes to running state.
 Keep web recovery checks and copy-check read-only. Share clone layout,
 destination storage and unique PBS record checks with the controller.
+Compare persistent guest UIDs in controller memory only. Bind just the
+verdict to the sealed plan. Reject malformed, duplicate or conflicting UIDs.
+Warn on missing identity for historical restores. A fresh clone backup must
+retain any known source UID. Never expose the UID in events or receipts.
 Accept an absent template flag or explicit zero. Reject other values.
 Never infer restore capacity from PBS logical size or current guest disks. Only the Mac controller may execute
 approved edits and isolated copy jobs. Require the private approval gate or
