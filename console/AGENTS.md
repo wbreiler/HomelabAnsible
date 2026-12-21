@@ -99,6 +99,9 @@ separate from PBS payload and reject conflicting archive markers.
 For Cloud-Init use only the VM cloudinit metadata endpoint, never the generated
 dump. Hide login fields, SSH keys and custom snippets. Classify raw LXC mounts
 and peripheral options on the server without forwarding their values.
+Build snapshot support rows from all instances. Keep failed reads distinct
+from empty lists. Match snapshots by host and ID. Reuse guest action gates
+and open review forms only. Keep PBS verification separate from local support.
 Use current config for snapshot reviews. Keep pending values, paths, ISO
 names and raw mount details out of notes. Never infer coverage from backup flags.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage

@@ -24,6 +24,23 @@ export function actionChoices(item, hasSnapshots) {
   return { power, vmActions, actions, disabled };
 }
 
+export function snapshotOverview({ instances, snapshots, volumes, coverage }, errors = []) {
+  return instances.map(guest => {
+    const { ID, Host, Type } = guest;
+    const here = row => row.ID === ID && row.Host === Host;
+    const path = "/nodes/" + Host + "/" + guestKinds[Type] + "/" + ID;
+    const disks = volumes.filter(v => here(v) && ["Attached", "Bind mount"].includes(v.Role));
+    const backup = coverage.find(c => here(c) && c.Type === Type);
+    return {
+      guest, support: guest.Snapshots || "Unknown",
+      count: errors.includes(path + "/snapshot") ? "Unknown" : snapshots.filter(here).length,
+      devices: errors.includes(path + "/config") ? "Unknown" :
+        disks.map(v => v.Device + " · " + v.Storage).join(", ") || "None listed",
+      verified: backup?.["Latest verified backup"] || "Unknown",
+    };
+  });
+}
+
 export const reviewLink = (item, action) => "#instances/" + item.ID + "/review/" + action + "/" +
   [guestKinds[item.Type], item.Host, item.Name].map(encodeURIComponent).join("/");
 

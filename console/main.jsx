@@ -10,7 +10,7 @@ import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
 import { ConsoleTab } from "./GuestConsole";
-import GuestPanel, { ArchiveContents, InstanceMenu, NativeLinks } from "./GuestActions";
+import GuestPanel, { ArchiveContents, SnapshotOverview, InstanceMenu, NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
 import GuestUsage from "./GuestUsage";
 import BridgeChecks from "./BridgeChecks";
@@ -544,6 +544,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
       : [];
   return (
     <>
+      {id === "snapshots" && <SnapshotOverview inventory={all} errors={errors} managed={managedIds} protectedIds={protectedIds} />}
       {id === "backups" && <Select ariaLabel="Filter by recovery status"
         selectedOption={{ label: recovery || "All recovery statuses", value: recovery }}
         options={["", ...new Set(rows.map(r => r.Recovery))].map(value => ({

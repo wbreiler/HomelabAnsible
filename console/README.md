@@ -623,6 +623,13 @@ Assign it separately to the service user and its token on approved VM paths
 without propagation. Check inherited grants independently. The dashboard reads
 only the three listed agent results, never signed-in users or file contents.
 
+Open **Snapshots → Snapshot support by instance** to find guests even when
+they have no named snapshots. Filter by instance, host, configured storage
+or support status. **Create snapshot** and **Back up now** open the existing
+review forms. A lock links to task history. Select the latest verified PBS
+backup column to check schedules and exclusions. PBS matches use type and ID,
+so verify the guest identity if an ID has been reused.
+
 Open **Snapshots**, select a snapshot and expand **Compare with current settings**.
 Changed settings appear first. The comparison excludes pending changes, host
 paths, credentials and disk contents. It cannot prove a snapshot will restore.

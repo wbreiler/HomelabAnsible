@@ -6,9 +6,9 @@ import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
   Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
-  Pagination, Select, SpaceBetween, StatusIndicator, Table,
+  Pagination, TextFilter, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { snapshotOverview, copyCommand, hardwareEdit, bootCommand, guestCommand, actionChoices, deletionLink, offlineStep, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -19,11 +19,49 @@ const labels = {
 
 const taskKey = item => ["nash-task", item.ID, item.Type, item.Name].join("-");
 
+function canReview(item, inventory, managed, protectedIds) {
+  return managed?.includes(item.ID) && protectedIds && !protectedIds.includes(item.ID) &&
+    inventory.instances.filter(g => g.ID === item.ID).length === 1 && !sessionStorage.getItem(taskKey(item));
+}
+
+export function SnapshotOverview({ inventory, errors, managed, protectedIds }) {
+  const [query, filter] = useState("");
+  const [page, turn] = useState(1);
+  const rows = snapshotOverview(inventory, errors);
+  const matches = rows.filter(({ guest, support, devices }) =>
+    [guest.Name, guest.ID, guest.Host, guest.Type, guest.Lock, support, devices].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const pages = Math.max(1, Math.ceil(matches.length / 8));
+  const current = Math.min(page, pages);
+  const supported = rows.filter(r => r.support === "Supported").length;
+  return <ExpandableSection variant="container" headerText={`Snapshot support by instance · ${supported} of ${rows.length} confirmed`}>
+    <Table variant="embedded" wrapLines
+      header="Configured disks can include pending changes. Review checks current attachments. Verified PBS backups match by guest type and ID, which can be reused."
+      filter={<TextFilter filteringAriaLabel="Filter snapshot support" filteringPlaceholder="Find an instance, host, storage or support status"
+        filteringText={query} onChange={e => { filter(e.detail.filteringText); turn(1); }} />}
+      pagination={<Pagination currentPageIndex={current} pagesCount={pages} onChange={e => turn(e.detail.currentPageIndex)} />}
+      items={matches.slice((current - 1) * 8, current * 8)} empty="No matching instances"
+      columnDefinitions={[
+        { header: "Instance", cell: ({ guest: g }) => <><Link href={"#instances/" + g.ID}>{g.Name}</Link><div>{g.Type} {g.ID} · {g.Host}</div></> },
+        { header: "Local support", cell: r => <StatusIndicator type={r.support === "Supported" ? "success" : "info"}>{r.support}</StatusIndicator> },
+        { header: "Configured disks", cell: r => r.devices },
+        { header: "Named snapshots", cell: r => r.count },
+        { header: "Latest verified PBS backup", cell: r => <Link href={"#coverage/" + r.guest.ID}>{r.verified}</Link> },
+        { header: "Review", cell: ({ guest: g, support }) => {
+          if (!canReview(g, inventory, managed, protectedIds)) return "View only";
+          if (g.Lock) return <Link href={"#activity/archive?vmid=" + g.ID}>Locked · {g.Lock}</Link>;
+          if (!["running", "stopped"].includes(g.State)) return g.State;
+          return <SpaceBetween size="xxs">
+            {support === "Supported" && <Link href={reviewLink(g, "snapshot")}>Create snapshot</Link>}
+            <Link href={reviewLink(g, "backup")}>Back up now</Link>
+          </SpaceBetween>;
+        } },
+      ]} />
+  </ExpandableSection>;
+}
+
 export function InstanceMenu({ item, inventory, managed, protectedIds, scope }) {
   const items = [];
-  const available = managed?.includes(item.ID) && protectedIds && !protectedIds.includes(item.ID) &&
-    inventory.instances.filter(g => g.ID === item.ID).length === 1 && !sessionStorage.getItem(taskKey(item));
-  if (available) {
+  if (canReview(item, inventory, managed, protectedIds)) {
     const link = consoleLink(item);
     if (consoleTarget(link, inventory.instances, managed, protectedIds))
       items.push({ id: "console", text: "Console in new tab", external: true, href: link });

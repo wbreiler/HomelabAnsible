@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { snapshotOverview, storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -1037,3 +1037,19 @@ assert.equal(snapshotMatch(consoleVM, { ...deletePoint, snapstate: "delete" }, [
 assert.equal(deletionLink(consoleVM, "before", 100), "#instances/4/review/delete-snapshot/qemu/node/machine/before/100");
 assert.equal(guestCommand(cliRoute.guest, "delete-snapshot", "before", false, null, 100),
   "console/nash guest-check 101 lxc one guest-1 running delete-snapshot --snapshot before --created 100");
+
+{
+  const guest = { ID: 112, Type: "VM", Host: "a", Snapshots: "Unavailable" };
+  const sample = { instances: [guest], snapshots: [{ ...guest, Host: "b" }],
+    volumes: [{ ...guest, Role: "Attached", Device: "scsi0", Storage: "shared" },
+      { ...guest, Role: "CD-ROM", Device: "ide2", Storage: "iso" }],
+    coverage: [{ ...guest, Type: "LXC", "Latest verified backup": "wrong" }] };
+  assert.deepEqual(snapshotOverview(sample), [{ guest, support: "Unavailable", count: 0, devices: "scsi0 · shared", verified: "Unknown" }]);
+  sample.snapshots.push(guest);
+  sample.coverage.push({ ...guest, "Latest verified backup": "today" });
+  assert.equal(snapshotOverview(sample)[0].verified, "today");
+  assert.equal(snapshotOverview(sample)[0].count, 1);
+  const [failed] = snapshotOverview(sample, ["/nodes/a/qemu/112/config", "/nodes/a/qemu/112/snapshot"]);
+  assert.equal(failed.count, "Unknown");
+  assert.equal(failed.devices, "Unknown");
+}
