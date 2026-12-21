@@ -13,11 +13,30 @@ class Policy(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.enterContext(patch.object(r, "STATE", Path(tmp.name)))
         r.HISTORY = Path(tmp.name) / "jobs.json"
         r.cfg = dict(slots={"100": "192.0.2.1/24"}, targets={"librespeed": {}}, node="test", gateway="192.0.2.254")
         r.jobs = []
         self.spec = dict(tool="terraform", kind="vm", slot="100", name="nc-test",
                          cores=2, disk=32, memory=2048, key="")
+
+    def test_slot_inventory(self):
+        r.cfg.update(storage="local", vlan=40, endpoint="secret", provision="secret")
+        data = json.loads(r.dispatch({}))
+        self.assertEqual(data["occupied"], [])
+        self.assertEqual(data["placement"], dict(storage="local", vlan=40))
+        work = r.STATE / "100/terraform/proxmox"
+        work.mkdir(parents=True)
+        for filename in ("claimed", "terraform.tfstate"):
+            with self.subTest(filename):
+                (work / filename).write_text("secret")
+                data = json.loads(r.dispatch({}))
+                self.assertNotIn("secret", str(data))
+                self.assertEqual(data["occupied"], ["100"])
+                with self.assertRaisesRegex(r.Refused, "occupied"):
+                    r.dispatch(dict(action="preview", spec=self.spec))
+                self.assertFalse(r.jobs)
+                (work / filename).unlink()
 
     def test_limits(self):
         r.validate(self.spec, r.cfg)

@@ -10,6 +10,16 @@ job = dict(id="a" * 32, spec={}, actor="SSH administrator", events=[], status="r
 
 
 class Client(unittest.TestCase):
+    @patch("subprocess.run")
+    def test_slot_listing(self, run):
+        run.return_value.stdout = json.dumps(dict(node="host", targets={}, jobs=[], slots={"100": "a", "101": "b"},
+                                                  occupied=["100"], placement={"storage": "local"}))
+        with patch("sys.argv", ["nash", "list"]), patch.dict("os.environ", NASH_SSH="runner"), patch("builtins.print") as output:
+            client["main"]()
+        output.assert_any_call("100", "a", "Occupied or awaiting reconciliation")
+        output.assert_any_call("101", "b", "Unclaimed · verify in plan")
+        output.assert_any_call("storage", "local")
+
     @patch("controller.work")
     @patch("subprocess.run")
     def test_guest_watch(self, run, work):

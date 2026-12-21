@@ -594,6 +594,20 @@ console/nash status
 ```
 
 Open Ansible in the web UI to review that check. Discard it before starting another job.
+Open **Instances → Create VM** or **Create LXC** to preselect the guest
+type. Verify the runner host, storage, bridge, VLAN and media. Both forms
+use the same create-only runner as the CLI. An approved plan starts the
+guest and enables start at boot. Finish a VM installation in the native
+console. For an LXC, supply only an Ed25519 public key. Replace PATH.pub
+in the displayed command with the path to that public key.
+
+**Occupied or awaiting reconciliation** means the runner has a claim or
+Terraform state. Never remove either to reuse a slot. **Unclaimed** does
+not guarantee availability. The dashboard also flags VMID and configured
+IPv4 conflicts in its inventory. The runner rechecks the claim, state,
+guest ID and name on preview and apply. Verify the address reservation
+before approving. Opening the form does not queue a job.
+
 To preview a new guest, choose a reserved ID from the list and run one command.
 
 ```sh

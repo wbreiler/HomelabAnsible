@@ -178,13 +178,18 @@ def review(plan, spec):
             "Blocked a plan outside the single new guest")
 
 
+def occupied(slot):
+    work = STATE / slot / "terraform/proxmox"
+    return (work / "claimed").exists() or (work / "terraform.tfstate").exists()
+
+
 def terraform(job, apply):
     spec = job["spec"]
     slot = spec["slot"]
     work = STATE / slot / "terraform/proxmox"
     work.mkdir(parents=True, exist_ok=True)
     marker = work / "claimed"
-    require(not marker.exists() and not (work / "terraform.tfstate").exists(),
+    require(not occupied(slot),
             "Slot occupied or awaiting manual reconciliation")
     token = (creds / "provision").read_text().strip()
     response = requests.get(cfg["endpoint"] + "api2/json/cluster/resources?type=vm",
@@ -311,6 +316,8 @@ def dispatch(body, actor="Pocket ID owner"):
                 require(not last or last["status"] not in ACTIVE,
                         "Finish the current job first")
                 validate(body.get("spec"), cfg)
+                if "slot" in body["spec"]:
+                    require(not occupied(body["spec"]["slot"]), "Slot occupied or awaiting manual reconciliation")
                 last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor=actor,
                             created=int(time.time()))
                 jobs.insert(0, last)
@@ -332,6 +339,8 @@ def dispatch(body, actor="Pocket ID owner"):
                 threading.Thread(target=execute, args=(last, action == "apply"), daemon=True).start()
         public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
         return json.dumps(dict(jobs=public, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
+                               occupied=[slot for slot in cfg["slots"] if occupied(slot)],
+                               placement={k: cfg[k] for k in ("storage", "bridge", "vlan", "vm", "lxc") if k in cfg},
                                node=cfg["node"], gateway=cfg["gateway"])).encode()
 
 

@@ -1,3 +1,4 @@
+import { launchSlots, launchReview } from "./launch";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Alert,
@@ -42,7 +43,7 @@ function summary(s, data) {
       ].join(" · ");
 }
 
-export default function Automation({ tool }) {
+export default function Automation({ tool, inventory, initialKind }) {
   const tf = tool === "terraform";
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
@@ -51,7 +52,7 @@ export default function Automation({ tool }) {
     tf
       ? {
           tool,
-          kind: "lxc",
+          kind: initialKind || "lxc",
           slot: "",
           name: "",
           cores: "2",
@@ -107,16 +108,18 @@ export default function Automation({ tool }) {
       return () => clearTimeout(timer);
     }
   }, [data, busy, error, active]);
+  const slots = tf && data ? launchSlots(data, inventory) : [];
+  const launch = tf && !workflow ? launchReview(form, slots, inventory) : null;
   function field(k, label, choices, placeholder) {
     const value = form[k];
-    const options =
+    const options = k === "slot" ? slots :
       choices &&
       Object.entries(choices).map(([value, label]) => ({ value, label }));
     return (
       <FormField label={label}>
-        {choices ? (
+        {options ? (
           <Select
-            placeholder="Choose a slot"
+            placeholder={k === "slot" ? "Choose a slot" : "Choose an option"}
             options={options}
             selectedOption={options.find((o) => o.value === value) || null}
             onChange={({ detail }) =>
@@ -135,15 +138,8 @@ export default function Automation({ tool }) {
   }
   function preview() {
     if (workflow) return sync({ action: "preview", spec: { tool, workflow } });
-    const spec = tf
-      ? {
-          ...form,
-          cores: Number(form.cores),
-          memory: Number(form.memory),
-          disk: Number(form.disk),
-          key: form.kind === "vm" ? "" : form.key.trim(),
-        }
-      : form;
+    const spec = tf ? launch.spec : form;
+    if (!spec) return;
     sync({ action: "preview", spec });
   }
   function output(j) {
@@ -236,16 +232,7 @@ export default function Automation({ tool }) {
                       vm: "Virtual machine",
                     })}
                     {field("name", "Guest name", null, "nc-web01")}
-                    {field(
-                      "slot",
-                      "VMID and address",
-                      Object.fromEntries(
-                        Object.entries(data.slots).map(([id, ip]) => [
-                          id,
-                          id + " · " + ip,
-                        ]),
-                      ),
-                    )}
+                    {field("slot", "VMID and address")}
                     {field("cores", "vCPUs", {
                       1: "1",
                       2: "2",
@@ -257,8 +244,13 @@ export default function Automation({ tool }) {
                       4096: "4 GiB",
                       8192: "8 GiB",
                     })}
-                    {field("disk", "Disk size in GiB", null, "8–64")}
+                    {field("disk", "Disk size in GiB", null, form.kind === "vm" ? "24–64" : "8–64")}
                   </ColumnLayout>
+                  {data.placement && <Box>
+                    {data.node} · {data.placement.storage} · {data.placement.bridge} · VLAN {data.placement.vlan}
+                    {" · "}{data.placement[form.kind]}
+                  </Box>}
+                  {!slots.some(s => !s.disabled) && <Alert type="warning">No unclaimed slots are available. Check the runner and inventory before requesting a new reservation.</Alert>}
                   {form.kind === "lxc" ? (
                     field("key", "Root SSH public key", null, "ssh-ed25519 …")
                   ) : (
@@ -268,6 +260,12 @@ export default function Automation({ tool }) {
                       Minimum disk size is 24 GiB.
                     </Alert>
                   )}
+                  {launch.error ? <Box>{launch.error}</Box> :
+                    <Alert header="Review the request before planning">
+                      {summary(launch.spec, data)} · Starts after approval · Start at boot enabled
+                      <div>Equivalent CLI preview{form.kind === "lxc" && " using the same public key"}</div>
+                      <code>{launch.command}</code>
+                    </Alert>}
                 </>
               ) : (
                 <ColumnLayout columns={2}>
@@ -289,7 +287,7 @@ export default function Automation({ tool }) {
               )}
               <Button
                 variant="primary"
-                disabled={active || queued || review || busy}
+                disabled={active || queued || review || busy || !!launch?.error || !!error}
                 onClick={preview}
               >
                 {tf ? "Create plan" : "Run check"}

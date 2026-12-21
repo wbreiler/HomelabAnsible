@@ -361,3 +361,23 @@ assert.deepEqual(refs.map(r => r.lookups.map(l => l.url)), [
   ["/inspect/guest/1/aliases", "/cluster/aliases"], ["/cluster/ipsets?name=global"], ["/inspect/guest/1/ipsets?name=guestSet"],
 ]);
 assert.equal(ruleReferences("+guest/guestSet", { label: "Host" }).length, 0);
+
+import { launchReview, launchSlots } from "./launch.js";
+const worker = { slots: { 101: "192.0.2.1/24", 102: "192.0.2.2/24", 103: "192.0.2.3/24", 104: "192.0.2.4/24" }, occupied: ["101"] };
+const guests = { guests: [{ vmid: 102, name: "nc-used" }], networks: [{ ip: "192.0.2.3/32" }] };
+const choices = launchSlots(worker, guests);
+assert.deepEqual(choices.map(o => o.disabled), [true, true, true, false]);
+assert(launchSlots({ slots: worker.slots }, guests).every(o => o.disabled));
+assert(launchSlots(worker, null).every(o => o.disabled));
+const form = { tool: "terraform", kind: "vm", slot: "104", name: "nc-demo", cores: "2", memory: "2048", disk: "24", key: "ignored" };
+const launch = changes => launchReview({ ...form, ...changes }, choices, guests);
+assert.equal(launch({}).command, "console/nash plan vm 104 nc-demo --cores 2 --memory 2048 --disk 24");
+assert.equal(launch({}).spec.key, "");
+for (const change of [{ name: "nc-used" }, { name: "nc-unsafe;cmd" }, { disk: "23" }, { disk: "65" },
+  { disk: "2e1" }, { slot: "101" }, { slot: "105" }, { kind: "lxc", key: "private" }])
+  assert(!launch(change).spec);
+const publicKey = "ssh-ed25519 " + Buffer.concat([Buffer.from("\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"), Buffer.alloc(32)]).toString("base64");
+const lxcPlan = launch({ kind: "lxc", disk: "8", key: publicKey + " private-comment" });
+assert.equal(lxcPlan.spec.key, publicKey);
+assert.equal(lxcPlan.spec.disk, 8);
+assert(lxcPlan.command.endsWith("--key PATH.pub"));

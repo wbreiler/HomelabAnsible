@@ -167,7 +167,13 @@ def main():
         if args.json:
             print(json.dumps(data))
         else:
-            print(data["node"], data["slots"], ", ".join(data["targets"]))
+            print(data["node"], ", ".join(data["targets"]))
+            for slot, address in data["slots"].items():
+                status = "Unknown" if "occupied" not in data else (
+                    "Occupied or awaiting reconciliation" if slot in data["occupied"] else "Unclaimed · verify in plan")
+                print(slot, address, status)
+            for field, value in data.get("placement", {}).items():
+                print(field, value)
             print("Controller workflows:", ", ".join(data.get("workflows", {})))
             for j in data["jobs"]:
                 print(j["id"][:8], j["status"], j["actor"], j["spec"])

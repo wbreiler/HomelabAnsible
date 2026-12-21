@@ -750,6 +750,7 @@ function App() {
   const path = hash.startsWith("#instances") ? hash.split("?")[0] : hash;
   const [route, detail] = path.slice(1).split("/");
   const id = Object.hasOwn(labels, route) ? route : "home";
+  const launchKind = id === "terraform" && ["vm", "lxc"].includes(detail) ? detail : null;
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
   const archive = id === "activity" && (detail === "archive" || detail?.startsWith("archive?"));
@@ -916,9 +917,13 @@ function App() {
           <SpaceBetween size="l">
             <Header
               variant="h1"
-              description={archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
+              description={launchKind ? "Review a new guest plan on the dedicated runner. Creating a plan does not start a guest." : archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
+                  {id === "instances" && <>
+                    <Button href="#terraform/vm">Create VM</Button>
+                    <Button href="#terraform/lxc">Create LXC</Button>
+                  </>}
                   {["jobs", "coverage", "backups"].includes(id) && <Button href="#runs">Backup runs</Button>}
                   {id === "runs" && <Button href="#activity/archive?type=vzdump">Archived backup runs</Button>}
                   {id === "activity" && <Button href={archive ? "#activity" : "#activity/archive"}>
@@ -956,10 +961,10 @@ function App() {
                 <Spinner /> Reading hosts, guest configurations and backups…
               </Box>
             )}
-            {["terraform", "ansible"].includes(id) && <Automation key={"automation-"+id} tool={id} />}
+            {["terraform", "ansible"].includes(id) && <Automation key={"automation-"+id+"-"+launchKind} tool={id} inventory={d} initialKind={launchKind} />}
             {Object.hasOwn(clusterPages, id) ?
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
-              rows && (id === "home" ? (
+              rows && !launchKind && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
               ) : id === "usage" ? (
                 <GuestUsage key={detail || ""} instances={rows.usage} hosts={rows.nodes} host={detail} />
