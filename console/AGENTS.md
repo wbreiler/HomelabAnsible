@@ -79,6 +79,9 @@ Keep bridge comparisons read-only. Match the exact bridge on each host,
 check complete VLAN ranges and flag unavailable reports separately. Never
 use these results to bypass a migration or guest review.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
+Use the shared network field filter for guest settings and comparisons.
+Keep operation locks out of snapshot comparisons. Separate pending option
+removal from an explicit zero and do not infer omitted defaults.
 For pending changes, preserve zero values and removals. Use the settings
 allowlist and sanitized device summaries. Count unknown changes without
 disclosing keys or values. Never count failed or mismatched reads as clean.

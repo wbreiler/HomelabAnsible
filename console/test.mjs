@@ -1,6 +1,11 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const options = guestOptions([{ key: "tags", value: "lab", delete: 1 },
+  { key: "swap", value: 512, pending: 0 }, { key: "onboot", value: "1", pending: "0" }]);
+assert.deepEqual(options.map(o => o.Pending), ["No", "0 MiB", "Remove"]);
+assert.equal(options[0].Current, "Yes");
 
 const paths = hostNetwork([
   { iface: "v20", "vlan-id": 20, "vlan-raw-device": "br", active: 1 },

@@ -626,6 +626,29 @@ export function replicationOverview(inventory, reports) {
   });
 }
 
+const optionNames = {
+  name: "Name", hostname: "Hostname", onboot: "Start at boot", startup: "Start and shutdown order",
+  protection: "Protection", template: "Template", tags: "Tags", lock: "Operation lock",
+  cpulimit: "CPU limit", cpuunits: "CPU units", cpu: "Processor type", cores: "Cores", sockets: "Sockets",
+  memory: "Memory", balloon: "Balloon target", swap: "Swap", agent: "QEMU guest agent",
+  unprivileged: "Unprivileged container", features: "Container features", timezone: "Time zone",
+  ostype: "Operating system", boot: "Boot order", nameserver: "DNS servers", searchdomain: "DNS search domain",
+};
+
+export function guestOptions(rows) {
+  return rows.map(({ key, value, pending, delete: removal }) => {
+    function format(v) {
+      if (v == null) return "—";
+      if (["protection", "template", "onboot", "unprivileged", "tablet", "acpi", "kvm", "ciupgrade"].includes(key)
+        && /^[01]$/.test(String(v))) return Number(v) ? "Yes" : "No";
+      if (["memory", "balloon", "swap"].includes(key) && /^\d+$/.test(String(v))) return v + " MiB";
+      return v;
+    }
+    return { Option: optionNames[key] || key, Key: key, Current: format(value),
+      Pending: Number(removal) ? "Remove" : format(pending) };
+  }).sort((a, b) => a.Option.localeCompare(b.Option));
+}
+
 export function hostNetwork(rows) {
   const byName = new Map(rows.map(r => [r.iface, r]));
   function path(name, seen) {

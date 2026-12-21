@@ -44,6 +44,13 @@ Pause updates to inspect a sample. Closing the panel stops polling.
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
 
+Under **Instances → Monitoring and configuration**, select **Configuration
+and pending changes**. Filter by option name or Proxmox key. Select **Pending
+options only** to see edits and removals. This list covers explicit options.
+Use **Disks and mount points** for ACLs, quotas, EFI type and I/O limits.
+Snapshot comparisons include names, tags, time zones and template flags.
+Operation locks appear only in the configuration view.
+
 Under **Instances → Monitoring and configuration**, open **Boot order and devices**
 for VM boot priorities and additional hardware. **Cloud-Init** compares selected
 image settings and pending changes. Empty results do not establish whether a

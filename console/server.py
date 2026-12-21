@@ -556,7 +556,9 @@ def disk_rows(entries):
             if ":" not in source or not re.fullmatch(r"[a-zA-Z][\w.-]*", storage):
                 storage = "Empty" if source == "none" else "Host path"
             flags = dict(part.split("=", 1) for part in settings if "=" in part)
-            details = pick(flags, "size media cache discard ssd iothread aio backup replicate ro shared mbps iops")
+            details = pick(flags, "size media cache discard ssd iothread aio backup replicate ro shared acl quota efitype pre-enrolled-keys "
+                           "mbps mbps_rd mbps_wr iops iops_rd iops_wr mbps_max mbps_rd_max mbps_wr_max "
+                           "iops_max iops_rd_max iops_wr_max iops_max_length iops_rd_max_length iops_wr_max_length")
             if flags.get("media") != "cdrom" and disk_id(source):
                 details["Volume"] = source
             rows.append({"Device": key, "State": "Current" if field == "value" else "Pending",
@@ -632,18 +634,31 @@ def cloudinit_rows(entries):
 SETTINGS = set(("cores sockets cpu cpulimit cpuunits memory balloon swap numa onboot startup "
                 "ostype arch machine bios boot scsihw agent hotplug protection unprivileged "
                 "features nameserver searchdomain citype ciupgrade keyboard tablet acpi kvm "
-                "console cmode tty shares vcpus").split())
+                "name hostname tags timezone template console cmode tty shares vcpus").split())
 
 
 def visible_setting(key):
-    return key in SETTINGS or re.fullmatch(r"(?:net|ipconfig)\d+", key)
+    return key in SETTINGS or key == "lock" or re.fullmatch(r"(?:net|ipconfig)\d+", key)
+
+
+def setting_row(entry):
+    row = pick(entry, "key value pending delete")
+    if row["key"] not in SETTINGS and row["key"] != "lock":
+        for field in ("value", "pending"):
+            if row.get(field) is not None:
+                row[field] = network_summary(row[field])
+    return row
+
+
+def network_summary(value):
+    return ", ".join(f"{k}={v}" for k, v in sorted(network_fields(value).items())) or "Hidden"
 
 
 def comparable(options):
     values = {k: v for k, v in options.items() if k in SETTINGS}
     for key, value in options.items():
         if re.fullmatch(r"(?:net|ipconfig)\d+", key):
-            values[key] = ", ".join(f"{k}={v}" for k, v in sorted(network_fields(value).items()))
+            values[key] = network_summary(value)
     for disk in disk_rows({"key": k, "value": v} for k, v in options.items()):
         device = disk.pop("Device")
         disk.pop("State")
@@ -1007,7 +1022,7 @@ def inspect_resource(kind, resource, view):
             return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
                            changes=pending_changes(entries))
         if guest and view == "settings":
-            return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
+            return jsonify([setting_row(r) for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])
         if guest and view in ("compare", "snapshot-disks"):
             args = request.args

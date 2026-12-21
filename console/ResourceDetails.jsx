@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -155,6 +155,16 @@ function DiskHealth({ report, zfs }) {
     {report.notice && <Alert type="warning">{report.notice}</Alert>}
     {zfs && <span>Read, write and checksum columns show error counts. Position shows the hierarchy of pool members.</span>}
     {report.rows.length ? <Records rows={report.rows} /> : "No supported measurements returned."}
+  </SpaceBetween>;
+}
+
+function GuestOptions({ rows }) {
+  const [changes, filter] = useState(false);
+  const pending = rows.filter(r => Number(r.delete) || r.pending != null);
+  return <SpaceBetween size="s">
+    <Checkbox checked={changes} onChange={e => filter(e.detail.checked)}>Pending options only ({pending.length})</Checkbox>
+    {changes && !pending.length ? "No pending options in this view." :
+      <Records rows={guestOptions(changes ? pending : rows)} />}
   </SpaceBetween>;
 }
 
@@ -346,6 +356,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
+        guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} /> :
         io ? <DeviceIO rows={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :

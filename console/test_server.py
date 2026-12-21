@@ -141,12 +141,22 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/cluster/stores", **opts).json == [dict(storage="store")]
     api.return_value = [dict(key="cipassword", value="secret"), dict(key="cores", value=2, pending=4)]
     assert client.get("/inspect/guest/104/settings", **opts).json == [dict(key="cores", value=2, pending=4)]
+    api.return_value = [dict(key="net0", value="bridge=br,unknown=secret", pending="tag=0,script=/private"),
+                        dict(key="tags", value="home", delete=1), dict(key="lock", value="backup"),
+                        dict(key="description", value="secret")]
+    assert client.get("/inspect/guest/104/settings", **opts).json == [
+        dict(key="net0", value="bridge=br", pending="tag=0"), dict(key="tags", value="home", delete=1),
+        dict(key="lock", value="backup")]
+    assert server.comparable(dict(tags="home", lock="backup", timezone="UTC", template=0)) == dict(
+        tags="home", timezone="UTC", template=0)
+    assert server.pending_changes([dict(key="tags", value="home", pending="lab")])[0]["Pending"] == "lab"
     api.return_value = [dict(key="scsi0", value="file=store:drive,cache=none,size=32G",
                              pending="store:disk,size=64G,serial=secret"),
-                        dict(key="mp0", value="/private/path,mp=/host,ro=1", delete=1),
+                        dict(key="mp0", value="/private/path,mp=/host,ro=1,acl=0,quota=1", delete=1),
                         dict(key="cipassword", value="secret")]
     disks = client.get("/inspect/guest/104/disks", **opts).json
     assert len(disks) == 4 and disks[1]["size"] == "64G" and disks[0]["Storage"] == "store"
+    assert disks[2]["acl"] == "0" and disks[2]["quota"] == "1"
     assert disks[2]["Storage"] == "Host path" and disks[3]["State"] == "Pending removal"
     assert "secret" not in str(disks) and "/private" not in str(disks)
     api.return_value = [dict(key="boot", value="order=scsi0;net0", pending="order=net0"),
