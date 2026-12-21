@@ -17,6 +17,20 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("/private/example", str(data))
 
     @patch("collect.api")
+    def test_access_service_power(self, api):
+        cfg = dict(PROTECTED=[], ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "login"]})
+        api.return_value = [dict(vmid=104, type="lxc", name="login", node="a", status="running")]
+        spec = dict(id=104, name="login", kind="lxc", host="a", action="shutdown")
+        for changes in ({}, {"accessConfirmation": "other"}):
+            with self.assertRaisesRegex(ValueError, "losing dashboard access"):
+                power(cfg, spec | changes)
+        self.assertTrue(all(len(c.args) == 2 for c in api.call_args_list))
+        power(cfg, dict(spec, accessConfirmation="login"))
+        api.assert_called_with(cfg, "/nodes/a/lxc/104/status/shutdown", "POST")
+        with self.assertRaisesRegex(ValueError, "outside"):
+            power(cfg | {"MANAGED_GUESTS": {}}, dict(spec, accessConfirmation="login"))
+
+    @patch("collect.api")
     def test_power_boundary(self, api):
         cfg = {"PROTECTED": [2]}
         guest = dict(vmid=1, type="lxc", name="guest", node="test", status="running")

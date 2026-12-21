@@ -33,11 +33,22 @@ def live_guest(cfg, body):
         guest["name"], guest["node"], guest["type"]
     ) != (body.get("name"), body.get("host"), body.get("kind")):
         raise ValueError("The guest changed. Refresh before retrying.")
+    if "MANAGED_GUESTS" in cfg and not managed(cfg, guest):
+        raise ValueError("This guest is outside the managed guest list.")
     return guest
+
+
+def check_access(cfg, spec, payload):
+    vmid = spec.get("id")
+    if vmid in cfg.get("ACCESS_SERVICES", []):
+        identity = cfg["MANAGED_GUESTS"].get(str(vmid))
+        if not identity or identity != [spec.get("kind"), spec.get("name")] or payload.get("accessConfirmation") != identity[1]:
+            raise ValueError("Confirm the risk of losing dashboard access for this guest.")
 
 
 def power(cfg, body):
     guest = live_guest(cfg, body)
+    check_access(cfg, body, body)
     vmid, action = guest["vmid"], body.get("action")
     actions = {"running": ("shutdown", "reboot"), "stopped": ("start",)}
     if action not in actions.get(guest["status"], ()):
@@ -95,6 +106,8 @@ def collect(cfg):
         path = f"/nodes/{guest['node']}/{guest['type']}/{guest['vmid']}"
         options = query(path + "/config") or {}
         if managed(cfg, guest):
+            if guest["vmid"] in cfg.get("ACCESS_SERVICES", []):
+                guest["access_service"] = True
             if guest["type"] == "qemu" and guest["status"] == "running":
                 guest["qmp"] = (query(path + "/status/current") or {}).get("qmpstatus")
             feature = query(path + "/feature?feature=snapshot") or {}

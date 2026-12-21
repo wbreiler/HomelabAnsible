@@ -80,6 +80,16 @@ with patch("socket.socket") as sock:
     conn.makefile.return_value.__enter__.return_value.readline.return_value = b'{"jobs":[]}'
     assert client.get("/automation", **opts).json == {"jobs": []}
     conn.sendall.assert_called_once_with(b"{}\n")
+with patch.dict(server.cfg, ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "example"]}), patch("socket.socket") as sock:
+    preview = dict(action="preview", spec=dict(id=104, name="example", kind="lxc", workflow="guest-edit"))
+    assert client.post("/automation", json=preview, headers={"Origin": origin}, **opts).status_code == 409
+    sock.assert_not_called()
+    conn = sock.return_value.__enter__.return_value
+    conn.makefile.return_value.__enter__.return_value.readline.return_value = b'{"ok":true}'
+    response = client.post("/automation", json=dict(preview, accessConfirmation="example"),
+                           headers={"Origin": origin}, **opts)
+    assert response.status_code == 200
+    assert json.loads(conn.sendall.call_args.args[0]) == preview
 with patch.object(server, "power", return_value="test-task") as power:
     assert client.post("/power", json={}, **opts).status_code == 403
     power.assert_not_called()
@@ -101,6 +111,16 @@ with patch.object(server, "review") as review, patch.object(server, "api") as ap
     assert client.post("/guest/review", json=spec, **opts).status_code == 403
     plan = ("/nodes/src/lxc/104/migrate", {"target": "dst", "restart": 1}, "digest", ["restart"])
     review.return_value = plan
+    with patch.dict(server.cfg, ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc", "example"]}):
+        for ack in ({}, {"accessConfirmation": "other"}):
+            key = submit("review", spec).json["review"]
+            assert submit("confirm", {"review": key, **ack}).status_code == 409
+        api.assert_not_called()
+        key = submit("review", spec).json["review"]
+        api.return_value = "UPID:src:demo"
+        assert submit("confirm", {"review": key, "accessConfirmation": "example"}).status_code == 202
+        api.assert_called_once_with(server.cfg, plan[0], "POST", data=plan[1])
+        api.reset_mock()
     token = submit("review", spec).json["review"]
     assert submit("confirm", {"review": token, "target": "other"}).status_code == 400
     review.return_value = (*plan[:2], "different", plan[3])

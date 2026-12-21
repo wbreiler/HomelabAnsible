@@ -56,6 +56,7 @@ export function inventory(d) {
     ID: x.vmid,
     Type: x.type === "qemu" ? "VM" : "LXC",
     State: x.status,
+    ...(x.access_service && { Access: "Access service" }),
     ...(x.qmp && { Runtime: x.qmp }),
     Host: x.node,
     vCPUs: x.maxcpu,

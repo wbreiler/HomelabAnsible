@@ -1,7 +1,7 @@
 import GuestConsole from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, ExpandableSection, FormField, Input, Link,
+  Alert, Button, Checkbox, ExpandableSection, FormField, Input, Link,
   Select, SpaceBetween, StatusIndicator,
 } from "@cloudscape-design/components";
 import { gib, guestKinds, nativeLinks } from "./data";
@@ -27,6 +27,9 @@ async function request(path, payload) {
 }
 
 export default function GuestActions({ item, nodes, inventory, management, protectedIds, managed, refresh }) {
+  const [acknowledged, acknowledge] = useState(false);
+  const gated = !!item.Access && !acknowledged;
+  const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
   const [action, choose] = useState("");
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -100,8 +103,8 @@ export default function GuestActions({ item, nodes, inventory, management, prote
         setPlan(await request("/guest/review", spec));
         return;
       }
-      const response = isPower ? await request("/power", spec) :
-        await request("/guest/confirm", { review: plan.review, confirmation: expected ? confirmation : undefined });
+      const response = isPower ? await request("/power", { ...spec, accessConfirmation }) :
+        await request("/guest/confirm", { review: plan.review, accessConfirmation, confirmation: expected ? confirmation : undefined });
       setLog(response.log);
       if (isPower) {
         report({ type: "success", text: "Proxmox accepted the request. Check Activity log for completion." });
@@ -117,6 +120,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
         " Check Activity log before retrying." : " No operation was submitted."), reviewOnly: !plan && !isPower });
       if (plan || isPower) choose("");
     } finally {
+      if (isPower || plan) acknowledge(false);
       if (plan) setPlan(null);
       setBusy(false);
     }
@@ -126,6 +130,14 @@ export default function GuestActions({ item, nodes, inventory, management, prote
       {result && <Alert type={result.type} dismissible={!task} onDismiss={() => report(null)}>
         {result.text} {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
+      </Alert>}
+      {item.Access && managed && <Alert type="warning" header="This service provides dashboard access">
+        <SpaceBetween size="xs">
+          Interrupting {item.Name} can disconnect you or prevent sign-in. You may need direct Proxmox access to restart it.
+          <Checkbox checked={acknowledged} disabled={busy} onChange={({ detail }) => acknowledge(detail.checked)}>
+            I understand I could lose access to Nash Cloud.
+          </Checkbox>
+        </SpaceBetween>
       </Alert>}
       {protectedIds.includes(item.ID) ? (
         <StatusIndicator type="info">This access service is protected from dashboard changes.</StatusIndicator>
@@ -162,7 +174,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
               <Button variant="primary" loading={busy} onClick={submit}
-                disabled={(action === "migrate" && !target) || ((action === "snapshot" || deleting) && !snapshot)
+                disabled={gated || (action === "migrate" && !target) || ((action === "snapshot" || deleting) && !snapshot)
                   || Boolean(plan && expected && confirmation !== expected)}>
                 {plan || isPower ? "Confirm " + labels[action].toLowerCase() : "Review"}
               </Button>
@@ -182,7 +194,7 @@ export default function GuestActions({ item, nodes, inventory, management, prote
             {[...power, ...vmActions, "migrate", "snapshot", "backup",
               ...(managed && item.State === "running" ? ["stop"] : []),
               ...(managed && snapshots.length ? ["delete-snapshot"] : [])].map(a => (
-              <Button key={a} disabled={!!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
+              <Button key={a} disabled={gated || !!task || !!item.Lock || (["pause", "resume"].includes(a) && !!item["HA target"]) || (a === "migrate" && !!item.Migration)
                 || (a === "snapshot" && item.Snapshots === "Unavailable")}
                 onClick={() => { report(null); confirm(""); setSnapshot(""); choose(a); }}>
                 {labels[a]}
@@ -191,10 +203,10 @@ export default function GuestActions({ item, nodes, inventory, management, prote
           </SpaceBetween>
         </SpaceBetween>
       )}
-      {managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
-        <GuestConsole item={item} />}
-      {!protectedIds.includes(item.ID) && managed !== false && !item.Lock && !action && !task &&
-        <GuestSettings item={item} inventory={inventory} />}
+      {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
+        <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
+      {!gated && !protectedIds.includes(item.ID) && managed !== false && !item.Lock && !action && !task &&
+        <GuestSettings item={item} inventory={inventory} accessConfirmation={accessConfirmation} />}
       <NativeLinks management={management} item={item} />
     </SpaceBetween>
   );
@@ -221,7 +233,7 @@ export function NativeLinks({ management, item }) {
   );
 }
 
-function GuestSettings({ item, inventory }) {
+function GuestSettings({ item, inventory, accessConfirmation }) {
   const [mode, choose] = useState("");
   const [value, setValue] = useState("");
   const [field, setField] = useState(null);
@@ -263,7 +275,7 @@ function GuestSettings({ item, inventory }) {
         const change = edit ? { workflow: "guest-edit", field: field.value, value: Number(value) } :
           { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
             time: mode === "restore" ? Number(point.value) : 0 };
-        await request("/automation", { action: "preview", spec: {
+        await request("/automation", { action: "preview", accessConfirmation, spec: {
           ...guest, tool: "terraform", ...change,
         } });
         location.hash = "terraform";

@@ -32,7 +32,11 @@ Native shortcuts require a separate login and do not count as Cloudscape coverag
 
 Reboot and shutdown interrupt workloads. The service checks the current VMID, name, host,
 guest type and running state at confirmation. It never retries a power request.
-Keep the proxy, identity provider, console and subnet router in the protected list.
+The proxy, identity provider, dashboard and subnet router require an extra acknowledgment.
+Select the guest and check **I understand I could lose access to Nash Cloud**.
+Verify that you can reach native Proxmox independently before interrupting a service.
+Stopping the dashboard or its network path can prevent you from starting it again here.
+A disconnected dashboard may miss the task result. Check native tasks before retrying.
 Grant power permissions only on specific VMIDs. Review ACLs before VMID reuse.
 Terraform owns provisioning, hardware, backup and HA policy.
 
@@ -445,6 +449,10 @@ grant both principals non-propagating PVEDatastoreUser for manual backups.
 The token can delete local snapshots. The dashboard requires separate confirmation.
 Review group membership, privilege separation and protected IDs after changes.
 The guest-level ACL replaces inherited permissions. Set `PROTECTED` to an array of excluded integer VMIDs.
+List each approved infrastructure guest in `MANAGED_GUESTS` with its exact identity.
+Put its integer VMID in `ACCESS_SERVICES` for the additional lockout acknowledgment.
+Remove only those approved VMIDs from `PROTECTED`. Check both PVE principals.
+The controller stays outside dashboard management. Never grant the role at the cluster root.
 Restrict PVE firewall access to TCP 8006 from the console address.
 
 Set `PBS_HOST`, `PBS_IP`, `PBS_STORE`, `PBS_NS` and `PBS_TOKEN` (token ID, colon and secret).

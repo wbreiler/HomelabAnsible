@@ -3,7 +3,7 @@ import { nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages 
 
 const source = {
   guests: [
-    { vmid: 1, type: "lxc", name: "sample", maxcpu: 2, maxmem: 2 ** 30 },
+    { vmid: 1, type: "lxc", name: "sample", access_service: true, maxcpu: 2, maxmem: 2 ** 30 },
     { vmid: 4, type: "qemu", name: "machine", qmp: "paused", maxcpu: 4, maxmem: 2 ** 30 },
     { vmid: 2, type: "qemu", name: "template", template: 1 },
   ],
@@ -37,6 +37,8 @@ assert.deepEqual(
 );
 assert.equal(rows.instances.find(x => x.ID === 4).Runtime, "paused");
 assert.equal(rows.storage.length, 3);
+assert.equal(rows.instances[0].Access, "Access service");
+assert.equal(rows.instances[1].Access, undefined);
 assert.equal(rows.jobs[0].Retention, "keep-daily=7");
 assert.equal(rows.backups[0].Verification, "Verified");
 assert.equal(rows.backups[0].Protected, "Yes");

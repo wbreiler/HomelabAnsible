@@ -56,6 +56,15 @@ if __name__ == "__main__":
     actual = {str(g["vmid"]) for g in guests if collect.managed(cfg, g)}
     if not actual or actual != set(cfg["MANAGED_GUESTS"]):
         sys.exit("Managed guest identities changed. Review the private configuration.")
+    access = set(cfg.get("ACCESS_SERVICES", []))
+    if not {str(i) for i in access} <= actual:
+        sys.exit("Access services must match managed guest identities.")
+    permissions = collect.api(cfg, "/access/permissions")
+    required = {"VM.PowerMgmt", "VM.Console", "VM.Migrate", "VM.Backup", "VM.Snapshot"}
+    for vmid in sorted(access):
+        if not required <= permissions.get(f"/vms/{vmid}", {}).keys():
+            sys.exit(f"Access service {vmid} is missing guest permissions.")
+    print(len(access), "access services with verified identities and permissions")
     with ThreadPoolExecutor(max_workers=3) as pool:
         totals = sum(pool.map(lambda g: check_guest(cfg, g), guests), Counter())
     print(len(guests), "guests,", len(actual), "managed,", dict(totals))

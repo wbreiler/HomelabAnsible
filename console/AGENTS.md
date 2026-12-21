@@ -8,6 +8,9 @@ For interactive consoles require exact Origin, Pocket ID owner, running state,
 MANAGED_GUESTS, live identity and VM.Console. Use the guest VNC proxy only.
 Never expose PVE tickets or API tokens. Mock all console connections to PVE.
 Run test_console.py on Debian. Keep the single-process limit for session revocation.
+Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
+Require the additional lockout acknowledgment on power, reviewed writes,
+guest automation previews and consoles. Preserve the controller exclusion.
 Keep live identity, permissions, expiration, single-use confirmation and native
 migration checks. Never forward arbitrary PVE paths or parameters. Keep Ansible limited to the packaged applications.
 Allow raw LXC settings during migration only for exact private CPU and

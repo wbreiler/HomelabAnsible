@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import activity, api, collect, live_guest, managed, power, review, task_ref
+from collect import activity, api, check_access, collect, live_guest, managed, power, review, task_ref
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -199,6 +199,12 @@ def automation():
     body = request.get_json() if request.method == "POST" else {}
     if not isinstance(body, dict) or (request.method == "POST" and not body):
         abort(400)
+    if body.get("action") == "preview" and isinstance(body.get("spec"), dict):
+        try:
+            check_access(cfg, body["spec"], body)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 409
+        body.pop("accessConfirmation", None)
     try:
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(4)
@@ -223,7 +229,7 @@ def guest_action(phase):
     if phase not in ("review", "confirm") or not isinstance(body, dict):
         abort(400)
     key = body.get("review")
-    if phase == "confirm" and (not isinstance(key, str) or set(body) - {"review", "confirmation"}):
+    if phase == "confirm" and (not isinstance(key, str) or set(body) - {"review", "confirmation", "accessConfirmation"}):
         abort(400)
     if not operations.acquire(False):
         return jsonify(error="Another guest request is in progress. Review again."), 409
@@ -244,6 +250,7 @@ def guest_action(phase):
         if not pending:
             raise ValueError("Review expired or already used. Review again.")
         expires, spec, plan = pending
+        check_access(cfg, spec, body)
         if spec["action"] in ("stop", "reset", "delete-snapshot"):
             expected = spec["name"] if spec["action"] != "delete-snapshot" else spec["snapshot"]
             if body.get("confirmation") != expected:
@@ -465,8 +472,9 @@ def console_owner():
 
 
 def console_target(body):
-    if not isinstance(body, dict) or set(body) != {"id", "host", "name", "kind"}:
+    if not isinstance(body, dict) or set(body) - {"accessConfirmation"} != {"id", "host", "name", "kind"}:
         raise ValueError("Invalid console request")
+    check_access(cfg, body, body)
     guest = live_guest(cfg, body)
     if not managed(cfg, guest) or guest["status"] != "running" or not re.fullmatch(
             r"[a-zA-Z0-9][a-zA-Z0-9.-]*", guest["node"]):

@@ -19,7 +19,7 @@ def test():
         host = "127.0.0.1:" + str(listener.getsockname()[1])
         origin = "https://" + host
         config = dict(SECRET_KEY="fake", CLIENT_ID="test", ISSUER="https://example.invalid",
-                      PROXY="127.0.0.1", SUBJECT="demo", ORIGIN=origin, PROTECTED=[101],
+                      PROXY="127.0.0.1", SUBJECT="demo", ORIGIN=origin, PROTECTED=[101], ACCESS_SERVICES=[104],
                       MANAGED_GUESTS={"104": ["lxc", "demo"], "105": ["qemu", "vm"]},
                       PVE_HOSTS=["example.invalid"], PVE_TOKEN="fake", CA="fake")
         Path(tmp, "cloud.json").write_text(json.dumps(config))
@@ -83,7 +83,7 @@ websockets.sync.client.connect=connect
                 except InvalidStatus as exc:
                     assert exc.response.status_code == expected, exc.response.status_code
             body = dict(id=104, name="demo", host="src", kind="lxc")
-            for change in (dict(id=101), dict(id=106, name="other"), dict(host="dst"), dict(path="/other")):
+            for change in ({}, dict(accessConfirmation="other"), dict(id=101), dict(id=106, name="other"), dict(host="dst"), dict(path="/other")):
                 with dial() as ws:
                     ws.send(json.dumps(body | change))
                     try:
@@ -91,7 +91,7 @@ websockets.sync.client.connect=connect
                         raise AssertionError("Accepted invalid guest")
                     except ConnectionClosed:
                         pass
-            for spec in (body, dict(body, id=105, name="vm", kind="qemu")):
+            for spec in (dict(body, accessConfirmation="demo"), dict(body, id=105, name="vm", kind="qemu")):
                 cookie = app.config["SESSION_COOKIE_NAME"] + "=" + app.session_interface.get_signing_serializer(app).dumps(
                     {"sub": "demo", "_permanent": True, "sid": str(spec["id"])})
                 with dial(c=cookie) as ws:

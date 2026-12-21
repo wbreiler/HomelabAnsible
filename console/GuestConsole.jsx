@@ -2,11 +2,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
 import { guestKinds } from "./data";
 
-export default function GuestConsole({ item }) {
+export default function GuestConsole({ item, accessConfirmation }) {
   const [state, change] = useState("closed");
   const screen = useRef(null);
   const active = useRef(null);
-  const identity = JSON.stringify({ id: item.ID, kind: guestKinds[item.Type], host: item.Host, name: item.Name });
+  const identity = JSON.stringify({ accessConfirmation, id: item.ID, kind: guestKinds[item.Type], host: item.Host, name: item.Name });
 
   function close(next = "closed") {
     const connection = active.current;
