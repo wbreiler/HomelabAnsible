@@ -549,9 +549,68 @@ def schedule_preview():
     return jsonify(checked=checked, starts=starts, jobs=jobs, warnings=warnings)
 
 
+def notification_rule(expr, fields, depth=0):
+    unknown = {"op": "unknown"}
+    if depth > 10 or not isinstance(expr, dict) or len(expr) != 1:
+        return unknown
+    op, item = next(iter(expr.items()))
+    if op == "constant" and type(item) is bool:
+        return {"op": op, "value": item}
+    if op == "not":
+        return {"op": op, "args": [notification_rule(item, fields, depth + 1)]}
+    if op in ("all-of", "any-of", "one-of") and isinstance(item, list) and item:
+        return {"op": op, "args": [notification_rule(child, fields, depth + 1) for child in item]}
+    if op != "match" or not isinstance(item, dict):
+        return unknown
+    if item.get("type") == "calendar":
+        return {"op": "calendar"}
+    if item.get("type") == "field" and "regex" in item:
+        return {"op": "regex"}
+    if item.keys() == {"type", "severities"} and item["type"] == "severity":
+        field, values = "severity", item["severities"]
+    elif item.keys() == {"type", "field", "values"} and item["type"] == "field":
+        field, values = item["field"], item["values"]
+        if field == "severity":
+            return unknown
+    else:
+        return unknown
+    if isinstance(field, str) and isinstance(values, list) and values and all(v in fields.get(field, []) for v in values):
+        return {"op": field, "values": values}
+    return unknown
+
+
+def notification_routes():
+    base = "/cluster/notifications/"
+    fields = {"severity": ["error", "warning", "notice", "info", "unknown"]}
+    metadata = api(cfg, base + "matcher-field-values")
+    for key in ("type", "hostname", "job-id"):
+        fields[key] = sorted({r["value"] for r in metadata if r["field"] == key
+                              and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", r["value"])})
+    targets = [pick(t, "name type disable origin") for t in api(cfg, base + "targets")]
+    matchers = []
+    for row in api(cfg, base + "matchers"):
+        name = row["name"]
+        if not isinstance(row["target"], list) or not all(isinstance(t, str) for t in row["target"]):
+            raise ValueError
+        matcher = pick(row, "name target disable")
+        matcher["rule"] = {"op": "unknown"}
+        matchers.append(matcher)
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", name):
+            continue
+        try:
+            detail = api(cfg, base + "matchers/" + name + "?migrate-to-expression=1")
+            if detail["name"] == name and detail["target"] == row["target"] and detail.get("disable", 0) == row.get("disable", 0):
+                matcher["rule"] = notification_rule(json.loads(detail["expression"]), fields)
+        except (requests.RequestException, TypeError, ValueError, KeyError, RecursionError):
+            continue
+    return jsonify(fields=fields, targets=targets, matchers=matchers)
+
+
 @app.get("/cluster/<view>")
 def cluster_view(view):
     try:
+        if view == "notifications":
+            return notification_routes()
         if view == "schedules":
             return schedule_preview()
         if view == "membership":

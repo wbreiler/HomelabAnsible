@@ -74,6 +74,12 @@ Pause updates to inspect a sample. Closing the panel stops polling.
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
 
+Open **Datacenter → Notification targets** or **Notification matchers** to
+preview an event. Choose severity, type and optional host or job. Each row
+shows one matcher and target pair. Unspecified fields, unavailable rules,
+regular expressions and calendars can leave a result undetermined.
+This preview sends nothing and cannot verify delivery or legacy mail.
+
 Under **Instances → Monitoring and configuration**, select **Configuration
 and pending changes**. Filter by option name or Proxmox key. Select **Pending
 options only** to see edits and removals. This list covers explicit options.

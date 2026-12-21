@@ -354,3 +354,8 @@ Keep Spot collector tokens on the target. Run previews with the Mac watcher stop
 The one-time agent trial used direct HCP submission from the Mac. Keep the
 controller in place until dashboard submission has its own scoped identity.
 Do not switch HCP execution mode without approval. See the HCP agent assessment in README.md.
+
+Keep notification previews read-only. Use the Proxmox expression GET for
+legacy rules. Return only advertised exact fields, severity and logical
+operators. Treat unsupported conditions as unknown, including under negation.
+Never return destination details, raw expressions or send test messages.

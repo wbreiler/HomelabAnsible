@@ -1302,3 +1302,44 @@ export function hardwareEdit(guest, field, rows, input, volumes) {
   return { current, valid, context, summary: current + (valid ? " → " + value : "") + " " + unit + total + growth,
     command: args && valid ? ["console/nash edit", ...args.slice(0, 4), field, value].join(" ") : null };
 }
+
+export function notificationMatch({ op, args, values, value }, event) {
+  if (op === "constant") return [value, value ? "Always" : "Never"];
+  if (values) return [event[op] ? values.includes(event[op]) : null, op + " in (" + values.join(", ") + ")"];
+  if (!args) return [null, op + " (not evaluated)"];
+  const parts = args.map(a => notificationMatch(a, event));
+  const yes = parts.filter(([v]) => v).length, unknown = parts.some(([v]) => v === null);
+  const text = op + " (" + parts.map(([, label]) => label).join(", ") + ")";
+  if (op === "not") return [unknown ? null : !yes, text];
+  if (op === "any-of") return [yes ? true : unknown ? null : false, text];
+  if (op === "all-of") return [parts.some(([v]) => v === false) ? false : unknown ? null : true, text];
+  return [yes > 1 ? false : unknown ? null : yes === 1, text];
+}
+
+export function notificationRows({ targets, matchers }, event, byTarget) {
+  const rows = [];
+  function enabled(row) {
+    if (!row) return "—";
+    if ([1, true, "1"].includes(row.disable)) return "No";
+    return [0, false, "0", undefined].includes(row.disable) ? "Yes" : "Unknown";
+  }
+  function add(m, t, name) {
+    const [match, Conditions] = m ? notificationMatch(m.rule, event) : [null, "—"];
+    const Target = name || "None", Matcher = m?.name || "None";
+    const Preview = !m ? "Unreferenced" : !t ? "Target unavailable" :
+      enabled(m) === "No" ? "Matcher disabled" :
+      enabled(t) === "No" ? "Target disabled" :
+      match === null || [m, t].some(r => enabled(r) === "Unknown") ? "Undetermined" :
+      match ? "Would route" : "No match";
+    rows.push({ ...byTarget ? { Target, Matcher } : { Matcher, Target }, Preview, Conditions,
+      Type: t?.type, Origin: t?.origin, "Target enabled": enabled(t), "Matcher enabled": enabled(m) });
+  }
+  for (const m of matchers) {
+    for (const name of m.target?.length ? m.target : [null]) add(m, targets.find(t => t.name === name), name);
+  }
+  if (byTarget) {
+    for (const t of targets) if (!matchers.some(m => m.target?.includes(t.name))) add(null, t, t.name);
+    rows.sort((a, b) => a.Target.localeCompare(b.Target));
+  }
+  return rows;
+}

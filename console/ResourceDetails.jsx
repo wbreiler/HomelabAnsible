@@ -8,7 +8,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { notificationRows, snapshotImpact, storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -668,9 +668,10 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const devices = !cluster && ["drives", "zfs"].includes(view.value);
   const [setName, chooseSet] = useState("");
   const sets = (cluster || view.value) === "ipsets";
+  const notifications = ["targets", "matchers"].includes(cluster);
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
-    cluster ? "/cluster/" + (quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
+    cluster ? "/cluster/" + (notifications ? "notifications" : quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
     "/" + view.value + (snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
@@ -760,6 +761,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         runtime ? <GuestRuntime report={result.rows} paused={paused} metric={liveMetric} select={plotLive} /> :
         io ? <DeviceIO rows={result.rows} /> :
         cluster === "stores" ? <StoreReports stores={result.rows} nodes={nodes} pools={pools} /> :
+        notifications ? <NotificationRoutes report={result.rows} byTarget={cluster === "targets"} /> :
         cluster === "roles" ? <Roles roles={result.rows} /> :
         ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
@@ -785,4 +787,24 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
     </SpaceBetween>;
   return cluster || pool ? content : <ExpandableSection headerText={impact ? "Recovery impact · " + snapshot : snapshot ? (initiallyOpen ? snapshot + " compared with " + (peer?.name || "current settings") : peer ? "Compare with " + peer.name : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
+}
+
+function NotificationRoutes({ report, byTarget }) {
+  const [selection, select] = useState({});
+  const event = {};
+  const controls = Object.entries(report.fields).map(([field, values]) => {
+    const options = values.map(value => ({ value, label: value }));
+    const initial = field === "severity" ? "error" : field === "type" ? "vzdump" : "";
+    if (!initial || !values.length) options.unshift({ value: "", label: "Unspecified" });
+    const selected = options.find(o => o.value === (selection[field] ?? initial)) || options[0];
+    event[field] = selected.value;
+    return <div key={field}><strong>{field}</strong>
+      <Select ariaLabel={field} options={options} filteringType="auto" selectedOption={selected}
+        onChange={e => select({ ...selection, [field]: e.detail.selectedOption.value })} /></div>;
+  });
+  return <SpaceBetween size="m">
+    <Header variant="h3" description="Simulate an event using visible Proxmox rules. No messages are sent. Legacy delivery bypasses these rules.">Routing preview</Header>
+    <ColumnLayout columns={4}>{controls}</ColumnLayout>
+    <Records pageSize={10} rows={notificationRows(report, event, byTarget)} />
+  </SpaceBetween>;
 }

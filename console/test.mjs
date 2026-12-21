@@ -861,3 +861,18 @@ for (const patch of [{ id: 104 }, { host: "two" }, { name: "new" }, { created: 1
 for (const points of [[], [impactBackup, impactBackup], [{ ...impactBackup, Format: "pbs-vm" }],
                       [{ ...impactBackup, Verification: "Failed" }], [{ ...impactBackup, Volume: "pool/ct/101/21" }]])
   assert.equal(impactCheck(impactReport, points).archive, null);
+
+import { notificationMatch, notificationRows } from "./data.js";
+const severityRule = { op: "severity", values: ["error"] }, unsupported = { op: "regex" };
+const routeRule = { op: "all-of", args: [severityRule, { op: "type", values: ["vzdump"] }] };
+const exampleEvent = { severity: "error", type: "vzdump" };
+const notificationFixture = { targets: [{ name: "hook" }, { name: "mail", disable: 1 }, { name: "other" }],
+  matchers: [{ name: "backup", target: ["hook", "mail", "gone"], rule: routeRule }] };
+assert.deepEqual(notificationRows(notificationFixture, exampleEvent, true).map(r => r.Preview),
+  ["Target unavailable", "Would route", "Target disabled", "Unreferenced"]);
+assert.equal(notificationRows(notificationFixture, { severity: "warning" }, false)[0].Preview, "No match");
+assert.equal(notificationMatch(routeRule, { severity: "error" })[0], null);
+for (const [op, args, expected] of [["not", [unsupported], null], ["any-of", [unsupported, routeRule], true],
+  ["one-of", [unsupported, routeRule], null], ["one-of", [routeRule, severityRule, unsupported], false]]) {
+  assert.equal(notificationMatch({ op, args }, exampleEvent)[0], expected);
+}

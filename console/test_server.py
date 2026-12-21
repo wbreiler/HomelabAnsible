@@ -25,6 +25,7 @@ assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
 assert client.get("/replication/104-0/log", **opts).status_code == 401
+assert client.get("/cluster/notifications", **opts).status_code == 401
 assert client.get("/cluster/usage", **opts).status_code == 401
 assert client.get("/cluster/permissions", **opts).status_code == 401
 assert client.get("/inspect/guest/104/effective", **opts).status_code == 401
@@ -190,6 +191,18 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get("/inspect/guest/104/startup", **opts).status_code == 404
         assert client.get("/inspect/host/src/startup", **opts).json == {"guests": []}
         overview.assert_called_once_with(server.cfg, "src")
+    route = {"name": "test", "target": ["ops"], "comment": "private"}
+    api.side_effect = [[{"field": "type", "value": "vzdump"}], [{"name": "ops", "url": "private"}],
+                       [route, dict(route, name="../")], dict(route, expression=json.dumps({"all-of": [
+                           {"match": {"type": "field", "field": "type", "values": ["vzdump"]}},
+                           {"match": {"type": "field", "field": "type", "regex": "private"}},
+                           {"match": {"type": "field", "field": "type", "values": ["private"]}}]}))]
+    routes = client.get("/cluster/notifications", **opts).json
+    assert "private" not in str(routes)
+    assert [r["op"] for r in routes["matchers"][0]["rule"]["args"]] == ["type", "regex", "unknown"]
+    assert routes["matchers"][1]["rule"]["op"] == "unknown"
+    api.side_effect = None
+    api.reset_mock()
     assert client.get("/cluster/unknown", **opts).status_code == 404
     for url in ("/cluster/ipsets?name=../", "/cluster/groups?name=bad%2Fpath",
                 "/inspect/guest/104/ipsets?name=a1&name=b2", "/cluster/groups?name=" + "a" * 19):
