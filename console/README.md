@@ -364,6 +364,12 @@ does not change the guest.
 
 ### Recovery history
 
+Choose **Monitoring and configuration → Snapshot ancestry** on an instance.
+Expand branches to locate **Current state**. Select **Compare** to see how
+saved settings differ from current settings. Use **Search records** for a
+flat list. Refresh inventory if a new snapshot has no comparison yet.
+Incomplete parent data shows a warning and the flat list.
+
 Open **Instances → Recovery history** for local snapshots and paginated
 Mnemosyne backups. Select a snapshot name to compare settings. **Review
 deletion** preselects that snapshot and still requires review and typed

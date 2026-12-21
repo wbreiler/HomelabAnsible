@@ -43,6 +43,9 @@ Keep reported addresses separate from configured values. Resolve bridge and
 VLAN only for a unique MAC within the guest. Preserve partial failure reporting.
 Restrict agent reads to network interfaces, OS metadata and filesystem usage.
 Use the settings allowlist for snapshot comparisons and omit raw disk paths.
+Build ancestry from parent names. Preserve all records in a flat view if
+parents are missing, names repeat or the graph has cycles. Treat current
+as a marker and never offer snapshot operations on it.
 Verify the storage and node pair from inventory before reading status or history.
 Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.

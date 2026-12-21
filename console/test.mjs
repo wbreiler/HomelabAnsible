@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -169,3 +169,15 @@ const routes = inventory({ ...source, nodes: [{node:"a"}, {node:"b"}, {node:"c"}
 assert.deepEqual(routes.map(r => [r.guest.ID, r.target, r.eligible]), [
   [1, "b", true], [1, "c", true], [4, "a", false], [4, "c", false],
 ]);
+
+const currentPoint = { name: "current", parent: "base" };
+const basePoint = { name: "base", snaptime: 10 };
+const branch = { name: "fork", snaptime: 20, parent: "base" };
+const tree = snapshotTree([currentPoint, branch, basePoint]);
+assert.deepEqual(tree.roots, [basePoint]);
+assert.deepEqual(tree.children.get("base"), [branch, currentPoint]);
+assert.deepEqual(snapshotTree([{ name: "current" }]).roots, [{ name: "current" }]);
+assert.equal(snapshotTree([currentPoint]), null);
+assert.equal(snapshotTree([currentPoint, basePoint, basePoint]), null);
+assert.equal(snapshotTree([currentPoint, branch, { ...basePoint, parent: "fork" }]), null);
+assert.equal(snapshotTree([basePoint]), null);

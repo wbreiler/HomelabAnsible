@@ -360,3 +360,28 @@ export function reportedAddresses(guest, interfaces, configured) {
     };
   });
 }
+
+// Return the original records as a flat view if ancestry cannot be proven.
+export function snapshotTree(rows) {
+  const children = new Map(rows.map(r => [r.name, []]));
+  if (children.size !== rows.length || !children.has("current")) return null;
+  const roots = [];
+  for (const row of rows) {
+    if (!row.name || row.parent === "current") return null;
+    if (!row.parent) roots.push(row);
+    else if (!children.has(row.parent)) return null;
+    else children.get(row.parent).push(row);
+  }
+  const pending = [...roots];
+  let seen = 0;
+  while (pending.length) {
+    const row = pending.pop();
+    seen++;
+    pending.push(...children.get(row.name));
+  }
+  if (seen !== rows.length) return null;
+  for (const group of [roots, ...children.values()]) {
+    group.sort((a, b) => (a.snaptime ?? Infinity) - (b.snaptime ?? Infinity));
+  }
+  return { roots, children };
+}

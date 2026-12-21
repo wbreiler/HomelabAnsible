@@ -3,7 +3,7 @@ import {
   Alert, Button, ExpandableSection, LineChart, Select, SpaceBetween, Spinner, Table, TextFilter,
 } from "@cloudscape-design/components";
 import TaskLog from "./TaskLog";
-import { date, gib, performanceValue } from "./data";
+import { snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -97,7 +97,45 @@ function Records({ rows, onSet }) {
   }))} />;
 }
 
-export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
+function SnapshotTree({ rows, id, inventory }) {
+  const [expanded, expand] = useState(rows);
+  const [name, select] = useState(null);
+  const selected = inventory.find(s => s.ID === id && s.Snapshot === name);
+  const [flat, toggle] = useState(false);
+  const tree = snapshotTree(rows);
+  if (!tree) return <SpaceBetween size="s">
+    <Alert type="warning">Incomplete snapshot ancestry. Refresh before relying on parent relationships.</Alert>
+    <Records rows={rows} />
+  </SpaceBetween>;
+  const label = r => r.name === "current" ? "Current state" : r.name;
+  return <SpaceBetween size="s">
+    <Button onClick={() => toggle(!flat)}>{flat ? "Show tree" : "Search records"}</Button>
+    {flat ? <Records rows={rows} /> : <Table variant="embedded" wrapLines items={tree.roots} trackBy="name"
+      ariaLabels={{ expandButtonLabel: r => "Expand " + label(r), collapseButtonLabel: r => "Collapse " + label(r) }}
+      expandableRows={{
+        getItemChildren: r => tree.children.get(r.name),
+        isItemExpandable: r => tree.children.get(r.name).length > 0,
+        expandedItems: expanded,
+        onExpandableItemToggle: ({ detail }) => expand(old => detail.expanded ?
+          [...old, detail.item] : old.filter(r => r.name !== detail.item.name)),
+      }}
+      columnDefinitions={[
+        { id: "name", header: "Snapshot", cell: r => r.name === "current" ? <strong>Current state</strong> : r.name },
+        { id: "time", header: "Created", cell: r => date(r.snaptime) },
+        { id: "state", header: "State", cell: r => r.name === "current" ? "Current" : r.snapstate || "Available" },
+        { id: "contents", header: "Contents", cell: r => r.name === "current" ? "—" : Number(r.vmstate) ? "Disk and memory" : "Disk only" },
+        { id: "compare", header: "Settings", cell: r => {
+          if (r.name === "current" || r.snapstate) return "—";
+          const match = inventory.find(s => s.ID === id && s.Snapshot === r.name);
+          return match ? <Button variant="inline-link" ariaLabel={selected === match ? "Close comparison for " + r.name : "Compare " + r.name + " with current settings"}
+            onClick={() => select(selected === match ? null : r.name)}>{selected === match ? "Close" : "Compare"}</Button> : "Refresh inventory";
+        } },
+      ]} />}
+    {selected && <ResourceDetails key={selected.Snapshot} item={selected} initiallyOpen />}
+  </SpaceBetween>;
+}
+
+export default function ResourceDetails({ item = {}, cluster, managed, pool, snapshots = [], initiallyOpen = false }) {
   const snapshot = item.Snapshot;
   const guest = !!item.Type || !!snapshot;
   const views = pool ? options({ runtime: "Pool status", history: "Capacity history" }) : snapshot ? options({ compare: "Compare settings" }) : options({ ...common, ...(guest ? guestViews : hostViews),
@@ -114,7 +152,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
   const [metric, plot] = useState(choices[0]);
   const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
-  const [open, expand] = useState(!!cluster || !!pool);
+  const [open, expand] = useState(initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
   const tasks = view.value === "tasks";
@@ -168,6 +206,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
       {cluster === "groups" && <strong>Rules in {item.Group}</strong>}
       {result?.url !== url ? <Spinner /> : result.error ?
         <Alert type="error">{result.message || "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved."}</Alert> :
+        view.value === "snapshots" ? <SnapshotTree rows={result.rows} id={item.ID} inventory={snapshots} /> :
         tasks ? <TaskHistory result={result.rows} page={page} turn={turn} /> :
         history ? <Performance metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} onSet={sets && !setName ? chooseSet : null} />}
       {!cluster && !pool && view.value === "runtime" && "Runtime refreshes every five seconds."}
@@ -184,6 +223,6 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool }) {
       {view.value === "disks" && "Current and pending disk settings. Host paths are hidden. Absent flags use Proxmox defaults."}
       {view.value === "settings" && "Selected settings only. Credentials, keys and custom paths are excluded."}
     </SpaceBetween>;
-  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? "Compare with current settings" : "Monitoring and configuration"} expanded={open}
+  return cluster || pool ? content : <ExpandableSection headerText={snapshot ? (initiallyOpen ? snapshot + " compared with current settings" : "Compare with current settings") : "Monitoring and configuration"} expanded={open}
     onChange={e => expand(e.detail.expanded)}>{content}</ExpandableSection>;
 }

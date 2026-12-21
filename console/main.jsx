@@ -578,7 +578,7 @@ function Listing({ id, destination, archive, jobs, reports, errors, rows: config
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
-                <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}
+                <ResourceDetails snapshots={all.snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
                 columns={2}
                 items={Object.entries(item).map(([label, value]) => ({
