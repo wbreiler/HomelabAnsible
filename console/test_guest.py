@@ -36,6 +36,19 @@ class GuestTest(unittest.TestCase):
     def plan(self, **changes):
         return review({"PROTECTED": [109]}, self.spec | changes)
 
+    def test_backup_prelaunch(self):
+        self.live.update(type="qemu", status="prelaunch")
+        self.conf["lock"] = "backup"
+        for action in ("migrate", "backup", "snapshot"):
+            with self.assertRaisesRegex(ValueError, "backup lock"):
+                self.plan(kind="qemu", state="prelaunch", action=action)
+        self.conf.pop("lock")
+        with self.assertRaisesRegex(ValueError, "not ready"):
+            self.plan(kind="qemu", state="prelaunch")
+        self.live["status"] = "stopped"
+        with self.assertRaisesRegex(ValueError, "state changed"):
+            self.plan(kind="qemu", state="prelaunch")
+
     def test_recovery(self):
         self.routes["/cluster/resources?type=node"][0]["status"] = "online"
         self.routes["/cluster/nextid"] = "105"

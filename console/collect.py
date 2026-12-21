@@ -538,8 +538,6 @@ def review(cfg, body):
     rights.update(dict.fromkeys(vm_actions, "VM.PowerMgmt"))
     if not isinstance(action, str) or action not in rights:
         raise ValueError("Unknown guest action.")
-    if guest["status"] not in ("running", "stopped") or guest["status"] != body.get("state"):
-        raise ValueError("Guest power state changed. Refresh before retrying.")
     if (action in vm_actions or action in ("stop", "delete-snapshot")) and not managed(cfg, guest):
         raise ValueError("This guest is outside the managed guest list.")
     permissions = api(cfg, "/access/permissions")
@@ -548,6 +546,10 @@ def review(cfg, body):
     options = api(cfg, base + "/config")
     if options.get("lock") == "backup":
         raise ValueError("A backup lock is active. Wait for the backup to finish and review again.")
+    if guest["status"] not in ("running", "stopped"):
+        raise ValueError("Guest power state is not ready. Check its current task and refresh before retrying.")
+    if guest["status"] != body.get("state"):
+        raise ValueError("Guest power state changed. Refresh before retrying.")
     if options.get("lock") or not options.get("digest"):
         raise ValueError("Guest is locked or its configuration cannot be verified.")
     path = base + "/" + action

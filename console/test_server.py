@@ -312,12 +312,51 @@ with patch.dict(server.cfg, ACCESS_SERVICES=[104], MANAGED_GUESTS={"104": ["lxc"
                            headers={"Origin": origin}, **opts)
     assert response.status_code == 200
     assert json.loads(conn.sendall.call_args.args[0]) == preview
-with patch.object(server, "power", return_value="test-task") as power:
+with patch.object(server, "power", return_value="UPID:src:test") as power:
     assert client.post("/power", json={}, **opts).status_code == 403
     power.assert_not_called()
-    payload = {"id": 999, "action": "start"}
-    assert client.post("/power", json=payload, headers={"Origin": origin}, **opts).status_code == 202
-    power.assert_called_once_with(server.cfg, payload)
+    payload = dict(id=999, action="start", name="example", host="src", kind="lxc")
+    def submit_power():
+        return client.post("/power", json=payload, headers={"Origin": origin}, **opts)
+    with server.operations:
+        assert submit_power().status_code == 409
+    power.assert_not_called()
+    for bad in (None, "UPID:other:invalid", "bad"):
+        power.return_value = bad
+        assert submit_power().status_code == 502
+    for action, desired in [("start", "running"), ("shutdown", "stopped"), ("reboot", "running")]:
+        power.return_value = "UPID:src:test"
+        payload["action"] = action
+        result = submit_power()
+        assert result.status_code == 202 and "UPID" not in result.text
+        assert result.json["log"] == server.task_ref(power.return_value)
+        url = "/guest/task/" + result.json["task"]
+        guest = dict(vmid=999, type="lxc", name="example", node="src", status=desired)
+        done = dict(status="stopped", exitstatus="OK")
+        with patch.object(server, "api") as api:
+            api.side_effect = [dict(status="running"), dict(done, exitstatus="ERROR"), dict(done, exitstatus="WARNINGS: 1"),
+                               done, [dict(guest, name="other")], done, [guest, guest], done, [dict(guest, node="dst")],
+                               done, [dict(guest, status="unknown")], done, [guest]]
+            assert client.get(url, **opts).json["status"] == "running"
+            assert client.get(url, **opts).json["status"] == "failed"
+            assert client.get(url, **opts).json["status"] == "warning"
+            assert client.get(url, **opts).status_code == 409
+            for _ in range(3):
+                assert client.get(url, **opts).json["desired"] == desired
+            assert client.get(url, **opts).json == dict(status="completed", observed=dict(node="src", status=desired))
+            assert all(len(c.args) == 2 for c in api.call_args_list)
+    assert power.call_count == 6
+    with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "peer"}]}):
+        power.return_value = "UPID:peer:test"
+        tracked = submit_power()
+        assert tracked.status_code == 202
+        with patch.object(server, "api", return_value=dict(status="running")) as api:
+            assert client.get("/guest/task/" + tracked.json["task"], **opts).json["status"] == "running"
+            api.assert_called_once_with(server.cfg, "/nodes/peer/tasks/UPID%3Apeer%3Atest/status")
+            with patch.object(server.time, "monotonic", return_value=server.time.monotonic() + 86401):
+                assert client.get("/guest/task/" + tracked.json["task"], **opts).status_code == 404
+            assert api.call_count == 1
+
 def submit(phase, data):
     return client.post("/guest/" + phase, json=data, headers={"Origin": origin}, **opts)
 

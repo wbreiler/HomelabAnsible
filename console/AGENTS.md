@@ -34,7 +34,9 @@ Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
-Read backup events through existing task handles. Require an explicit
+Report a verified backup lock before a transitional power state. Do not
+infer guest membership from a host backup task or success from a transfer
+percentage. Read backup events through existing task handles. Require an explicit
 per-guest finish marker for completion. Link only a unique Mnemosyne
 archive match by type, ID and exact timestamp. Never infer schedule
 membership or restore success from a task result.
@@ -145,6 +147,10 @@ access-service acknowledgment and confirmation.
 After migration changes, run check_migrations.py against the deployed service.
 Account for every guest and peer. Inspect each refusal and recheck temporary
 locks. Separate successful reviews from completed migration tasks.
+Keep power tracking handles opaque. Never return a raw UPID to the browser.
+Bind tab storage to VMID, name and type. Retain the selected log after
+completion until hidden or superseded. Verify unique identity, host and
+power state after a successful task. Report warning exits separately.
 Keep inline log selection across host refreshes. Retry transient task status
 reads only. Require unique guest identity, host and power state for migration
 completion. A matching HA transfer is a log suggestion only.

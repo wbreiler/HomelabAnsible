@@ -27,6 +27,12 @@ export function backupChunk(previous, lines) {
       continue;
     }
     if (!last || last.result) continue;
+    const progress = /^INFO: +(\d{1,3})% \((\d+(?:\.\d+)? (?:[KMGTPE]i)?B of \d+(?:\.\d+)? (?:[KMGTPE]i)?B)\) in ([0-9dhms ]+), read: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s), write: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s)$/.exec(text);
+    if (progress && last.type === "qemu" && Number(progress[1]) <= 100) {
+      const [, percent, size, elapsed, read, write] = progress;
+      entries[entries.length - 1] = { ...last, transfer: { percent: Number(percent), size, elapsed, read, write } };
+      continue;
+    }
     const mode = /^INFO: backup mode: (snapshot|suspend|stop)$/.exec(text);
     const archive = /^INFO: creating Proxmox Backup Server archive '(ct|vm)\/(\d+)\/(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)'$/.exec(text);
     if (mode) entries[entries.length - 1] = { ...last, mode: mode[1] };

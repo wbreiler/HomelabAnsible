@@ -391,3 +391,13 @@ assert.deepEqual(launchStatus(createJob, "a", [createdGuest], launchTasks).tasks
 for (const changed of [[], [createdGuest, createdGuest], [{ ...createdGuest, name: "reused" }],
   [{ ...createdGuest, type: "lxc" }], [{ ...createdGuest, node: "b" }], [{ ...createdGuest, template: 1 }]])
   assert(!launchStatus(createJob, "a", changed, launchTasks).guest);
+
+const progressLine = "INFO:  13% (33.4 GiB of 256.0 GiB) in 1m 40s, read: 366.9 MiB/s, write: 0 B/s";
+const partialRun = backupChunk({ entries: [] }, runLines(["INFO: Starting Backup of VM 111 (qemu)", progressLine]));
+assert.deepEqual(partialRun.entries[0].transfer, { percent: 13, size: "33.4 GiB of 256.0 GiB", elapsed: "1m 40s",
+  read: "366.9 MiB/s", write: "0 B/s" });
+const fullRun = backupChunk(partialRun, runLines([progressLine.replace("13%", "100%"), progressLine.replace("13%", "101%")]));
+assert.equal(fullRun.entries[0].transfer.percent, 100);
+assert.equal(backupResults(fullRun, false, [])[0].result, "In progress");
+assert.equal(backupResults(fullRun, true, [])[0].result, "Incomplete");
+assert.equal(backupChunk(started, runLines([progressLine])).entries[0].transfer, undefined);

@@ -108,6 +108,13 @@ Select a run to follow its output and guest results. **Archived backup runs**
 searches retained tasks on both hosts. Leave VMID blank for multi-guest
 tasks. Proxmox can omit the task-level VMID for those runs.
 
+On a guest with a backup lock, select **Backup runs** or follow an active
+host task. Batch tasks without a VMID may cover other guests. Check the
+guest list in the log. For recognized VM transfer lines the table shows
+the latest percentage, processed size, elapsed time and read/write rates.
+Even 100% transferred requires a separate finish event. A VM in prelaunch
+during a backup stays locked until Proxmox releases it.
+
 The table follows explicit start, finish and failure events across log pages.
 An unfinished attempt becomes incomplete at the next start or end of output.
 A finished guest can have warnings. Inspect the task output for details and
@@ -290,10 +297,18 @@ web service to end existing connections. Check role assignments before editing.
 After submitting a guest operation, follow output inside the instance panel
 or select a task in **Activity log**. If the recent list misses a task, the panel
 checks the first page of that guest's task history for its exact reference.
-The panel keeps the selected log open across placement changes. **Hide output**
+The panel keeps the selected log open across placement changes. Reopen
+the same guest in the same browser tab to resume the selected output,
+including after completion. Only opaque references are kept in tab storage.
+The log may age out of recent activity and the first history page.
+Use the task archive for older output. **Hide output**
 closes the viewer and leaves the operation running. When a status read fails
 temporarily, the panel retries that read after five seconds. It never resubmits
-the operation. Migration completion requires the same guest at the destination
+the operation. Start, shutdown and reboot track the Proxmox task and
+check the unique guest name, type, ID, host and expected power state.
+A successful reboot task and running state do not establish application
+readiness. Tasks ending with warnings require inspection. Status tracking
+expires after 24 hours or a web service restart. Migration completion requires the same guest at the destination
 in its original power state. The list refreshes every five seconds. The
 viewer requests new lines every two seconds and keeps the latest 2,000.
 Scroll up to read earlier output. Select **Latest line** to follow the tail.

@@ -30,9 +30,15 @@ async function request(path, payload) {
 
 export default function GuestPanel(props) {
   const { item, inventory } = props;
-  const store = "nash-task-" + item.ID;
-  const [log, setLog] = useState(() => sessionStorage.getItem(store) && sessionStorage.getItem(store + "-log"));
+  const store = ["nash-task", item.ID, item.Type, item.Name].join("-");
+  const [result, report] = useState(null);
+  const [log, setLog] = useState(() => sessionStorage.getItem(store + "-log"));
   const [selected, select] = useState(null);
+  function remember(ref) {
+    if (ref) sessionStorage.setItem(store + "-log", ref);
+    else sessionStorage.removeItem(store + "-log");
+    setLog(ref);
+  }
   const recent = log && inventory.activity.find(x => x.ref === log);
   const [missing, markMissing] = useState(null);
   useEffect(() => {
@@ -57,30 +63,32 @@ export default function GuestPanel(props) {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [log, output, item.ID]);
   return <SpaceBetween size="s">
-    <GuestActions key={item.Host + "/" + item.State} {...props} store={store} log={log} setLog={setLog} />
+    <GuestActions key={item.Host + "/" + item.State} {...props} store={store} result={result} report={report} log={log} setLog={remember} />
     {log && <SpaceBetween size="xs">
       <SpaceBetween direction="horizontal" size="s">
         <strong>{output ? [output.Task, output.Host, output.Started].join(" · ") :
           missing === log ? "Output unavailable. Check Task history for older records." : "Waiting for task in Activity log"}</strong>
-        <Button onClick={() => setLog(null)}>Hide output</Button>
+        <Button onClick={() => remember(null)}>Hide output</Button>
       </SpaceBetween>
       {output && <TaskLog key={log} backups={inventory.backups} task={output} rows={inventory.activity} onTransfer={row => {
-        select(row); setLog(row.ref);
+        select(row); remember(row.ref);
       }} />}
     </SpaceBetween>}
   </SpaceBetween>;
 }
 
-function GuestActions({ item, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
+function GuestActions({ item, restoreVolume, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, result, report, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [result, report] = useState(null);
   const [memory, includeMemory] = useState(false);
   const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
+  const backupRuns = item.Lock === "backup" ? inventory.activity.filter(t =>
+    t.Task === "vzdump" && t.Host === item.Host && t.State === "In progress" &&
+    (!t.Resource || String(t.Resource) === String(item.ID))) : [];
   const local = inventory.snapshots.filter(s => s.ID === item.ID);
   const backups = inventory.backups.filter(b => matchesBackup(item, b));
   const snapshots = local.filter(s => s.State === "available")
@@ -126,6 +134,8 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
         const position = observed?.node ? " Observed " + observed.status + " on " + observed.node + "." : "";
         if (status === "completed") {
           report({ type: "success", text: "Task completed." + position + " Refreshing inventory." });
+        } else if (status === "warning") {
+          report({ type: "warning", text: "Proxmox ended the task with warnings. Inspect the output and verify guest state." });
         } else if (status === "failed") {
           report({ type: "error", text: "Proxmox reported a task failure. Check Activity log." });
         } else if (Date.now() >= end) {
@@ -139,7 +149,6 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
         }
       }
       sessionStorage.removeItem(store);
-      sessionStorage.removeItem(store + "-log");
       track(null);
       refresh(true);
     }
@@ -160,7 +169,6 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
   async function submit() {
     setBusy(true);
     report(null);
-    setLog(null);
     const spec = { id: item.ID, name: item.Name, kind: guestKinds[item.Type],
       host: item.Host, state: item.State, action };
     if (action === "migrate") spec.target = target.value;
@@ -171,17 +179,13 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
         setPlan(await request("/guest/review", spec));
         return;
       }
+      setLog(null);
       const response = isPower ? await request("/power", { ...spec, accessConfirmation }) :
         await request("/guest/confirm", { review: plan.review, accessConfirmation, confirmation: expected ? confirmation : undefined });
+      if (!response.task || !response.log) throw Error("Task tracking unavailable.");
+      sessionStorage.setItem(store, response.task);
       setLog(response.log);
-      if (isPower) {
-        report({ type: "success", text: "Proxmox accepted the request. Check Activity log for completion." });
-        setTimeout(() => refresh(true), 2500);
-      } else {
-        sessionStorage.setItem(store, response.task);
-        if (response.log) sessionStorage.setItem(store + "-log", response.log);
-        track(response.task);
-      }
+      track(response.task);
       choose("");
     } catch (e) {
       report({ type: "error", text: e.message + (plan || isPower ?
@@ -259,6 +263,12 @@ function GuestActions({ item, restoreVolume, destination, nodes, inventory, erro
           {item.Lock && <SpaceBetween direction="horizontal" size="xs">
             <StatusIndicator type="warning">Guest lock · {item.Lock}. Refresh after the task ends.</StatusIndicator>
             <Button onClick={() => refresh(true)}>Refresh inventory</Button>
+          </SpaceBetween>}
+          {item.Lock === "backup" && <SpaceBetween size="xs">
+            <Link href="#runs">Backup runs</Link>
+            {backupRuns.map(t => <Link key={t.ref} href={"#runs/" + t.ref}>
+              {t.Resource ? "Guest backup" : "Host backup · check guest list"} · {t.Started}
+            </Link>)}
           </SpaceBetween>}
           {item.Migration && <StatusIndicator type="info">{item.Migration}.</StatusIndicator>}
           {item.Snapshots === "Unavailable" &&

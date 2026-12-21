@@ -241,14 +241,18 @@ def change():
     body = request.get_json()
     if not isinstance(body, dict):
         abort(400)
+    if not operations.acquire(False):
+        return jsonify(error="Another guest request is in progress. Check Activity log."), 409
     try:
         task = power(cfg, body)
+        app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
+        return track_task(pick(body, "id name kind host action"), task)
     except ValueError as exc:
         return jsonify(error=str(exc)), 409
     except requests.RequestException:
         return jsonify(error="Could not confirm acceptance. Check Proxmox tasks before retrying."), 502
-    app.logger.warning("Accepted %s for guest %s", body["action"], body["id"])
-    return jsonify(task=task, log=task_ref(task)), 202
+    finally:
+        operations.release()
 
 
 @app.route("/automation", methods=["GET", "POST"])
@@ -281,6 +285,22 @@ tasks = {}
 operations = threading.Lock()
 
 
+def track_task(spec, task):
+    # Caller holds operations. Keep native task IDs inside the server.
+    parts = task.split(":", 2) if isinstance(task, str) else []
+    if (len(parts) != 3 or parts[0] != "UPID" or not parts[2] or
+            not re.fullmatch(r"[\w.-]+", parts[1]) or
+            (parts[1] != spec["host"] and not any(n["node"] == parts[1] for n in (state.get("data") or {}).get("nodes", [])))):
+        return jsonify(error="No valid task reference returned. Check Activity log before retrying."), 502
+    now = time.monotonic()
+    for token, entry in list(tasks.items()):
+        if entry[0] <= now:
+            del tasks[token]
+    ref = secrets.token_urlsafe()
+    tasks[ref] = (now + 86400, spec, task)
+    return jsonify(task=ref, log=task_ref(task)), 202
+
+
 @app.post("/guest/<phase>")
 def guest_action(phase):
     body = request.get_json()
@@ -293,10 +313,9 @@ def guest_action(phase):
         return jsonify(error="Another guest request is in progress. Review again."), 409
     try:
         now = time.monotonic()
-        for cache in (reviews, tasks):
-            for token in list(cache):
-                if cache[token][0] <= now:
-                    del cache[token]
+        for token in list(reviews):
+            if reviews[token][0] <= now:
+                del reviews[token]
         if phase == "review":
             plan = review(cfg, body)
             key = secrets.token_urlsafe()
@@ -324,11 +343,7 @@ def guest_action(phase):
         task = api(cfg, plan[0], method, data=plan[1])
         app.logger.warning("Accepted %s for guest %s on %s, target %s",
                            spec["action"], spec["id"], spec["host"], plan[1].get("target", "-"))
-        if not isinstance(task, str) or not task.startswith("UPID:"):
-            return jsonify(error="Check the Activity log before retrying. No task ID returned."), 502
-        ref = secrets.token_urlsafe()
-        tasks[ref] = (now + 86400, spec, task)
-        return jsonify(task=ref, log=task_ref(task)), 202
+        return track_task(spec, task)
     except ValueError as exc:
         return jsonify(error=str(exc) if type(exc) is ValueError else "Invalid Proxmox response."), 409
     except (requests.RequestException, KeyError):
@@ -344,10 +359,13 @@ def task_status(ref):
         return jsonify(error="Task tracking expired. Check Activity log."), 404
     _, spec, task = entry
     try:
-        path = f"/nodes/{spec['host']}/tasks/{quote(task, safe='')}/status"
+        node = task.split(":", 2)[1]
+        path = f"/nodes/{node}/tasks/{quote(task, safe='')}/status"
         status = api(cfg, path)
         if status.get("status") == "running":
             return jsonify(status="running")
+        if re.fullmatch(r"WARNINGS: [0-9]+", status.get("exitstatus") or ""):
+            return jsonify(status="warning")
         if status.get("exitstatus") != "OK":
             return jsonify(status="failed")
         if spec["action"] in ("pause", "resume"):
@@ -355,18 +373,19 @@ def task_status(ref):
             expected = "paused" if spec["action"] == "pause" else "running"
             if current.get("name") != spec["name"] or current.get("qmpstatus") != expected:
                 return jsonify(status="failed")
-        if spec["action"] in ("migrate", "stop"):
+        if spec["action"] in ("migrate", "stop", "start", "shutdown", "reboot"):
             # HA can accept a move before the guest arrives.
             guests = api(cfg, "/cluster/resources?type=vm")
             moving = spec["action"] == "migrate"
-            node, desired = (spec["target"], spec["state"]) if moving else (spec["host"], "stopped")
+            node = spec["target"] if moving else spec["host"]
+            desired = spec["state"] if moving else "stopped" if spec["action"] in ("stop", "shutdown") else "running"
             matches = [g for g in guests if g.get("vmid") == spec["id"]]
             current = matches[0] if len(matches) == 1 else {}
-            if current and (current.get("name"), current.get("type")) != (spec["name"], spec["kind"]):
+            if current and (current.get("template") or (current.get("name"), current.get("type")) != (spec["name"], spec["kind"])):
                 return jsonify(error="Guest identity changed. Check Activity log."), 409
             observed = pick(current, "node status")
             if (current.get("node"), current.get("status")) != (node, desired):
-                return jsonify(status="placement" if moving else "stopping", observed=observed,
+                return jsonify(status="placement" if moving else "stopping" if desired == "stopped" else "starting", observed=observed,
                                target=node, desired=desired)
             return jsonify(status="completed", observed=observed)
         if spec["action"] == "delete-snapshot":
