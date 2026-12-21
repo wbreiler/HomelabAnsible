@@ -70,27 +70,28 @@ export default function GuestPanel(props) {
   </SpaceBetween>;
 }
 
-function GuestActions({ item, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
+function GuestActions({ item, destination, nodes, inventory, errors = [], management, protectedIds, managed, refresh, store, log, setLog }) {
   const [acknowledged, acknowledge] = useState(false);
   const gated = !!item.Access && !acknowledged;
   const accessConfirmation = item.Access && acknowledged ? item.Name : undefined;
-  const [action, choose] = useState("");
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, report] = useState(null);
   const [memory, includeMemory] = useState(false);
   const [snapshot, setSnapshot] = useState("");
   const [confirmation, confirm] = useState("");
-  const deleting = action === "delete-snapshot";
   const local = inventory.snapshots.filter(s => s.ID === item.ID);
   const backups = inventory.backups.filter(b => matchesBackup(item, b));
   const snapshots = local.filter(s => s.State === "available")
     .map(s => ({ label: s.Snapshot, value: s.Snapshot, description: s.Created }));
-  const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const targets = nodes.filter(n => n.Host !== item.Host && n.State === "online")
     .map(n => ({ label: n.Host, value: n.Host, description: n.Memory + " RAM" }));
-  const [target, select] = useState(targets.length === 1 ? targets[0] : null);
+  const requested = targets.find(t => t.value === destination);
+  const [target, select] = useState(requested || (targets.length === 1 ? targets[0] : null));
   const [task, track] = useState(() => sessionStorage.getItem(store));
+  const [action, choose] = useState(requested && !task && !item.Lock && !item.Migration ? "migrate" : "");
+  const deleting = action === "delete-snapshot";
+  const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const vmActions = managed && item.Type === "VM" && item.State === "running"
     ? item.Runtime === "paused" ? ["resume"] : item.Runtime === "running" ? ["pause", "reset"] : []
     : [];

@@ -174,6 +174,14 @@ Host history checks only the selected host. Each page contains up to 50 tasks
 per host. New tasks can shift the page boundaries. A reused VMID can include
 older guest records. Treat output as private even with sensitive-line filtering.
 
+Open **Compute → Migration checks** or start from a host to check migration
+readiness. Choose a source host or all hosts and click **Check routes**.
+The table covers each non-template instance and peer, including excluded
+guests. Filter by name, mode or reason. Expand a passing result to see
+the impact. Running containers restart and lose their connections.
+**Open migration** selects the destination. You still need to review and
+confirm each move individually.
+
 Open **Instances**, select the guest name and choose an action.
 The instance panel lists recent cluster tasks tagged with that
 guest ID. Select a task to follow its output. Refresh the inventory after

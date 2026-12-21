@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
 client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
 assert client.get("/inspect/guest/104/settings", **opts).status_code == 401
+assert client.get("/inspect/guest/104/migration?target=dst", **opts).status_code == 401
 assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
@@ -177,6 +178,26 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     api.return_value = [dict(node="src", id="105")]
     assert client.get("/inspect/guest/104/tasks", **opts).status_code == 502
     assert all(len(call.args) == 2 for call in api.call_args_list)
+
+with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
+        "guests": [dict(type="lxc", name="example", node="src", vmid=104, status="running")]}), patch.dict(
+        server.cfg, MANAGED_GUESTS={"104": ["lxc", "example"]}, PROTECTED=[]), patch.object(server, "review") as review:
+    url = "/inspect/guest/104/migration?target="
+    for invalid in ("src", "other", "dst%26force", ""):
+        assert client.get(url + invalid, **opts).status_code == 400
+    with patch.dict(server.cfg, PROTECTED=[104]):
+        assert client.get(url + "dst", **opts).status_code == 404
+    review.assert_not_called()
+    spec = dict(id=104, name="example", host="src", kind="lxc", state="running", target="dst", action="migrate")
+    review.return_value = ("private", {"restart": 1}, "sensitive", ["Downtime"])
+    result = client.get(url + "dst", **opts).json
+    assert result == dict(result="Passed", mode="Restart", notes=["Downtime"], spec=spec)
+    review.assert_called_once_with(server.cfg, spec)
+    review.side_effect = ValueError("Guest locked")
+    assert client.get(url + "dst", **opts).json == dict(spec=spec, result="Blocked", notes=["Guest locked"])
+    review.side_effect = server.requests.RequestException("private")
+    assert client.get(url + "dst", **opts).status_code == 502
+    assert not server.reviews and not server.tasks
 
 with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}]}), patch.object(server, "api") as api:
     archive = "/activity/archive?"

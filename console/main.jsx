@@ -1,6 +1,7 @@
 import ResourceDetails from "./ResourceDetails";
 import GuestPanel, { NativeLinks } from "./GuestActions";
 import Automation from "./Automation";
+import MigrationChecks from "./MigrationChecks";
 import ActivityArchive from "./ActivityArchive";
 import TaskLog from "./TaskLog";
 import React, { useState, useEffect, useMemo } from "react";
@@ -55,6 +56,7 @@ const notes = {
   ha: "Target states from the Proxmox HA configuration.",
   replication:
     "Configured replication jobs. Enabled jobs can still have sync errors.",
+  migrations: "Check individual guest moves before host maintenance. No capacity is reserved. Moving several guests can change the results.",
   activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
   terraform:
     "Tracked Proxmox configuration files. Private deployment files and state are excluded.",
@@ -387,7 +389,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -557,7 +559,8 @@ function Listing({ id, archive, jobs, reports, errors, rows: configured, detail,
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
               {id === "instances" && (
                 <GuestPanel
-                  key={[item.Type, item.ID, item.Name].join("/")}
+                  key={[item.Type, item.ID, item.Name, destination].join("/")}
+                  destination={destination}
                   item={item}
                   protectedIds={protectedIds}
                   managed={managedIds?.includes(item.ID)}
@@ -572,6 +575,7 @@ function Listing({ id, archive, jobs, reports, errors, rows: configured, detail,
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
+              {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Type, item.State, item.Snapshot].join("/")} item={item} />}
@@ -845,6 +849,8 @@ function App() {
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
+              ) : id === "migrations" ? (
+                <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail} />
               ) : archive ? (
                 <ActivityArchive key={query} hosts={rows.nodes} query={query}>
                   {tasks => <Listing id="activity" archive={"?" + query} rows={tasks} all={rows}
@@ -855,6 +861,7 @@ function App() {
                   key={id}
                   id={id}
                   rows={rows[id]}
+                  destination={id === "instances" && hash.split("/")[2] === "migrate" ? hash.split("/")[3] : null}
                   errors={d.errors}
                   reports={d.storage}
                   jobs={d.jobs}

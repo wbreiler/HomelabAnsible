@@ -647,6 +647,22 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if guest and view == "migration":
+            target = request.args.get("target")
+            if target == row["node"] or not any(n["node"] == target for n in inventory["nodes"]):
+                abort(400)
+            if not managed(cfg, row) or row.get("template"):
+                abort(404)
+            spec = dict(id=row["vmid"], name=row["name"], kind=row["type"], host=row["node"],
+                        state=row["status"], action="migrate", target=target)
+            try:
+                _, args, _, notes = review(cfg, spec)
+            except ValueError as exc:
+                if type(exc) is not ValueError:
+                    raise
+                return jsonify(spec=spec, result="Blocked", notes=[str(exc)])
+            mode = "Live" if args.get("online") else "Restart" if args.get("restart") else "Offline"
+            return jsonify(spec=spec, result="Passed", mode=mode, notes=notes)
         if kind == "storage" and view == "runtime":
             data = api(cfg, base + "/status")
             return jsonify([pick(data, "type active enabled shared content used avail total")])

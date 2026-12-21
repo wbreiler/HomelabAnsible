@@ -162,3 +162,10 @@ sendConsoleKey(viewer, "Tab");
 sendConsoleKey(viewer, "vt-F12");
 assert.deepEqual(sent, [[0xff09, "Tab"], [0xffe3, "ControlLeft", true], [0xffe9, "AltLeft", true],
   [0xffc9, "F12"], [0xffe9, "AltLeft", false], [0xffe3, "ControlLeft", false]]);
+
+const routes = inventory({ ...source, nodes: [{node:"a"}, {node:"b"}, {node:"c"}],
+  guests: source.guests.map(g => ({ ...g, node: g.vmid === 1 ? "a" : "b" })),
+  managed: [1, 4], protected: [4] }).migrations;
+assert.deepEqual(routes.map(r => [r.guest.ID, r.target, r.eligible]), [
+  [1, "b", true], [1, "c", true], [4, "a", false], [4, "c", false],
+]);
