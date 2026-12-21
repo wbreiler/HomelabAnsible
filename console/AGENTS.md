@@ -198,6 +198,9 @@ deployment lock, reserved VMIDs, no-overwrite checks, stopped state and disconne
 networking. Never add destructive recovery, fallback IDs or automatic retries.
 Preserve the generic HCP guard and the dedicated worker's separate state.
 Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
+Use the same live capacity reads for migration checks and individual reviews.
+Keep free-space samples outside the approval plan. Recheck every limit during
+confirmation. Never count shared volumes toward local disk requirements.
 Keep migration checks read-only. Use the same live review for each managed
 guest and known peer without issuing approval tokens or queuing tasks.
 Treat stale inventory and unavailable checks separately from refusals.

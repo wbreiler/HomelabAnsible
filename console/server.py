@@ -317,12 +317,14 @@ def guest_action(phase):
             if reviews[token][0] <= now:
                 del reviews[token]
         if phase == "review":
-            plan = review(cfg, body)
+            # Capacity readings vary. Confirmation reruns the checks against fresh data.
+            capacity = []
+            plan = review(cfg, body, capacity=capacity)
             key = secrets.token_urlsafe()
             if len(reviews) >= 64:
                 reviews.pop(next(iter(reviews)))
             reviews[key] = (now + 120, body, plan)
-            return jsonify(review=key, notes=plan[3])
+            return jsonify(review=key, notes=plan[3], capacity=capacity)
         pending = reviews.pop(key, None)
         if not pending:
             raise ValueError("Review expired or already used. Review again.")
@@ -1028,13 +1030,14 @@ def inspect_resource(kind, resource, view):
             spec = dict(id=row["vmid"], name=row["name"], kind=row["type"], host=row["node"],
                         state=row["status"], action="migrate", target=target)
             try:
-                _, args, _, notes = review(cfg, spec)
+                capacity = []
+                _, args, _, notes = review(cfg, spec, capacity=capacity)
             except ValueError as exc:
                 if type(exc) is not ValueError:
                     raise
                 return jsonify(spec=spec, result="Blocked", notes=[str(exc)])
             mode = "Live" if args.get("online") else "Restart" if args.get("restart") else "Offline"
-            return jsonify(spec=spec, result="Passed", mode=mode, notes=notes)
+            return jsonify(spec=spec, result="Passed", mode=mode, notes=notes, capacity=capacity)
         if kind == "storage" and view == "runtime":
             data = api(cfg, base + "/status")
             return jsonify([pick(data, "type active enabled shared content used avail total")])

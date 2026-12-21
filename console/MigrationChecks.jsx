@@ -2,7 +2,20 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
-import { guestKinds } from "./data";
+import { gib, guestKinds } from "./data";
+
+export function DestinationCapacity({ rows }) {
+  if (!rows?.length) return null;
+  return <SpaceBetween size="xs">
+    <strong>Destination capacity at review</strong>
+    {rows.map(r => <div key={(r.devices ? "storage/" : "host/") + r.resource}>
+      <strong>{r.resource}</strong>{r.devices && " · " + r.devices.join(", ")}
+      <div>{r.shared ? "Shared storage · no local copy" :
+        gib(r.required) + " required · " + gib(r.free) + " free · " + gib(r.free - r.required) + " remaining"}</div>
+    </div>)}
+    <div>Local disk totals use provisioned sizes. Actual transfers can differ. No space is reserved.</div>
+  </SpaceBetween>;
+}
 
 export default function MigrationChecks({ pairs, hosts, source }) {
   const [results, setResults] = useState({});
@@ -64,7 +77,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
         filteringPlaceholder="Find a guest, host, result or reason" onChange={e => setFilter(e.detail.filteringText)} />}
       empty={rows.length ? "No matching routes" : "No destinations found. Refresh host inventory."}
       items={rows.filter(r => [r.guest.Name, r.guest.ID, r.guest.Type, r.guest.Host, r.target, r.mode, r.result,
-        r.guest.Access, ...(r.notes || [])].join(" ").toLowerCase().includes(filter.toLowerCase()))}
+        r.guest.Access, ...(r.notes || []), ...(r.capacity || []).flatMap(c => [c.resource, ...(c.devices || [])])].join(" ").toLowerCase().includes(filter.toLowerCase()))}
       columnDefinitions={[
         { id: "guest", header: "Instance", cell: ({ guest }) => <><Link href={"#instances/" + guest.ID}>{guest.Name}</Link>
           <div>{guest.Type} {guest.ID} · {guest.State}</div>
@@ -76,6 +89,7 @@ export default function MigrationChecks({ pairs, hosts, source }) {
         }>{r.result}</StatusIndicator> },
         { id: "notes", header: "Impact or reason", cell: r => r.result === "Passed" ?
           <ExpandableSection headerText={r.mode === "Restart" ? "Restart · connections drop" : r.mode}>
+            <DestinationCapacity rows={r.capacity} />
             <ul>{r.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
           </ExpandableSection> : r.notes?.[0] || (!r.eligible ? "Outside dashboard management" : "—") },
         { id: "review", header: "Action", cell: r => r.result === "Passed" ?

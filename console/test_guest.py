@@ -67,6 +67,24 @@ class GuestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             recovery(cfg, dict(spec, target="offline"))
 
+    def test_destination_capacity(self):
+        self.conf.update(mp0="local:second,size=512M", mp1="shared:third,size=8G")
+        self.routes["/nodes/b/storage"].append(dict(storage="shared", active=1, shared=1))
+        metrics = []
+        plan = review({"PROTECTED": []}, self.spec, capacity=metrics)
+        self.assertEqual(metrics, [
+            dict(resource="RAM", required=1024, free=3072),
+            dict(resource="local", devices=["mp0", "rootfs"], shared=False, required=4608 << 20, free=8 << 30),
+            dict(resource="shared", devices=["mp1"], shared=True, required=None, free=None)])
+        self.routes["/nodes/b/storage"][0]["avail"] = 4608 << 20
+        self.assertEqual(plan, self.plan())
+        self.routes["/nodes/b/storage"][0]["avail"] -= 1
+        with self.assertRaisesRegex(ValueError, "local needs"):
+            self.plan()
+        del self.routes["/cluster/resources?type=node"][0]["mem"]
+        with self.assertRaisesRegex(ValueError, "Cannot verify destination RAM"):
+            self.plan()
+
     def test_modes(self):
         path, args, _, notes = self.plan()
         self.assertEqual((path, args), ("/nodes/a/lxc/104/migrate", {"target": "b", "restart": 1}))

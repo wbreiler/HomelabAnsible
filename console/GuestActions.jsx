@@ -1,3 +1,4 @@
+import { DestinationCapacity } from "./MigrationChecks";
 import PendingChanges from "./PendingChanges";
 import TaskLog from "./TaskLog";
 import GuestConsole, { AccessWarning } from "./GuestConsole";
@@ -213,7 +214,7 @@ function GuestActions({ item, archives, restoreVolume, destination, nodes, inven
           <SpaceBetween size="s">
             {isPower ? (action === "start" ? "This allocates host resources." :
               "This interrupts running services and connections.") :
-              plan ? <><ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
+              plan ? <><DestinationCapacity rows={plan.capacity} /><ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
                 Review expires after two minutes. Proxmox checks run again on confirmation.
                 {expected && <FormField label={`Type ${expected} to confirm`}>
                   <Input value={confirmation} disabled={busy} onChange={({ detail }) => confirm(detail.value)} />

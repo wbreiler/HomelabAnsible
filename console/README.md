@@ -468,6 +468,13 @@ Host history checks only the selected host. Each page contains up to 50 tasks
 per host. New tasks can shift the page boundaries. A reused VMID can include
 older guest records. Treat output as private even with sensitive-line filtering.
 
+Expand a passed migration check or review a move to see destination
+capacity. Running guests include RAM. Each local pool includes device IDs,
+provisioned size, available space and the difference. Shared volumes need
+no local allocation. These readings do not reserve space or predict bytes
+sent. Confirmation repeats the live checks. Search migration results by
+storage name or device ID.
+
 Open **Compute → Migration checks** or start from a host to check migration
 readiness. Choose a source host or all hosts and click **Check routes**.
 The table covers each non-template instance and peer, including excluded

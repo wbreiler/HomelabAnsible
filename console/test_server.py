@@ -417,8 +417,8 @@ with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
     spec = dict(id=104, name="example", host="src", kind="lxc", state="running", target="dst", action="migrate")
     review.return_value = ("private", {"restart": 1}, "sensitive", ["Downtime"])
     result = client.get(url + "dst", **opts).json
-    assert result == dict(result="Passed", mode="Restart", notes=["Downtime"], spec=spec)
-    review.assert_called_once_with(server.cfg, spec)
+    assert result == dict(result="Passed", mode="Restart", notes=["Downtime"], spec=spec, capacity=[])
+    review.assert_called_once_with(server.cfg, spec, capacity=[])
     review.side_effect = ValueError("Guest locked")
     assert client.get(url + "dst", **opts).json == dict(spec=spec, result="Blocked", notes=["Guest locked"])
     review.side_effect = server.requests.RequestException("private")

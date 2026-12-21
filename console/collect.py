@@ -425,7 +425,7 @@ def pinned_lxc(cfg, guest, options, target):
     return f"Preserve CPU pinning ({cpus}) and NUMA memory nodes ({mems}) on {target}."
 
 
-def migration(cfg, guest, options, base, target):
+def migration(cfg, guest, options, base, target, capacity=None):
     if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
         raise ValueError("Choose a different destination host.")
     status = api(cfg, "/cluster/status")
@@ -457,15 +457,22 @@ def migration(cfg, guest, options, base, target):
             raise ValueError(f"Review the guest setting {key} in Proxmox before moving this guest.")
     nodes = api(cfg, "/cluster/resources?type=node")
     dest = next((n for n in nodes if n["node"] == target), {})
-    if running and dest.get("maxmem", 0) - dest.get("mem", 0) < guest["maxmem"]:
-        raise ValueError("Destination free RAM is below the guest allocation.")
+    if running:
+        total, used, required = dest.get("maxmem"), dest.get("mem"), guest.get("maxmem")
+        if any(type(n) is not int or n < 0 for n in (total, used, required)) or not required or used > total:
+            raise ValueError("Cannot verify destination RAM or guest allocation.")
+        free = total - used
+        if free < required:
+            raise ValueError(f"Destination RAM needs {required / 2**30:.2f} GiB but only {free / 2**30:.2f} GiB is free.")
+        if capacity is not None:
+            capacity.append(dict(resource="RAM", required=required, free=free))
     devices = {"volumes": [], "networks": []}
     config(guest, devices, options)
     bridges = {n["iface"] for n in api(cfg, f"/nodes/{target}/network") if n.get("active")}
     if any(n.get("bridge") not in bridges for n in devices["networks"]):
         raise ValueError("A guest bridge is missing or inactive on the destination.")
     stores = {s["storage"]: s for s in api(cfg, f"/nodes/{target}/storage") if s.get("active")}
-    local = {}
+    local, attachments = {}, {}
     for disk in devices["volumes"]:
         name = disk["storage"]
         if name == "Bind mount":
@@ -474,13 +481,24 @@ def migration(cfg, guest, options, base, target):
             raise ValueError(f"Verify the host path for {disk['device']} on both nodes. Use Proxmox for bind mounts.")
         if name not in stores:
             raise ValueError(f"{name} is unavailable on the target. Review mounts and storage in Proxmox.")
+        attachments.setdefault(name, []).append(disk["device"])
         if not stores[name].get("shared"):
             size = re.fullmatch(r"(\d+(?:\.\d+)?)([KMGT]?)", disk["size"] or "")
             if not size:
                 raise ValueError("Cannot verify local disk capacity.")
             local[name] = local.get(name, 0) + float(size[1]) * 1024 ** " KMGT".index(size[2])
-    if any(size > stores[k].get("avail", 0) for k, size in local.items()):
-        raise ValueError("The destination lacks space for the provisioned local disks.")
+    for name, ids in attachments.items():
+        size = local.get(name)
+        free = stores[name].get("avail")
+        if size is not None:
+            if type(free) is not int or free < 0:
+                raise ValueError(f"Cannot verify free space on {name}.")
+            if size > free:
+                raise ValueError(f"{name} needs {size / 2**30:.2f} GiB for {', '.join(ids)} "
+                                 f"but only {free / 2**30:.2f} GiB is free.")
+        if capacity is not None:
+            capacity.append(dict(resource=name, devices=sorted(ids), shared=size is None,
+                                 required=size, free=free if type(free) is int and free >= 0 else None))
     if any(d.get("cdrom") for d in check.get("local_disks", [])):
         raise ValueError("Remove local installation media in Proxmox before migration.")
     args = {"target": target}
@@ -558,7 +576,7 @@ def ram_snapshot(cfg, guest, base, options):
             "Saved memory may contain passwords and keys. The VM may pause briefly. This snapshot is not a backup."]
 
 
-def review(cfg, body):
+def review(cfg, body, *, capacity=None):
     guest = live_guest(cfg, body)
     vmid, host, kind = guest["vmid"], guest["node"], guest["type"]
     base = f"/nodes/{host}/{kind}/{vmid}"
@@ -585,7 +603,7 @@ def review(cfg, body):
         raise ValueError("Guest is locked or its configuration cannot be verified.")
     path = base + "/" + action
     if action == "migrate":
-        args, notes = migration(cfg, guest, options, base, body.get("target"))
+        args, notes = migration(cfg, guest, options, base, body.get("target"), capacity)
     elif action in vm_actions:
         if kind != "qemu" or guest["status"] != "running":
             raise ValueError("Select a running VM.")
