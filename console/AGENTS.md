@@ -101,6 +101,9 @@ Check live managed guest identity for each firewall log page. Use PVE's
 total to read the latest 200 events. Preserve the exact VMID prefix check
 and sensitive-line filter. Stop polling on pause, collapse or navigation.
 Resolve named IP sets and firewall groups against their own live scope.
+Limit inline group inspection to one level. Read only macro names and
+descriptions. Keep implicit ports and unresolved references distinct from
+explicit list and range matches. Never infer ports from macro descriptions.
 Keep rule positions local to each scope. Show partial read failures, keep
 group definitions distinct from references and never infer packet delivery
 from rule flags. Resolve ambiguous aliases separately for each scope.

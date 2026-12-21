@@ -34,7 +34,7 @@ export function instanceLink(hash) {
 export const clusterPages = {
   schedules: "Upcoming jobs", quorum: "Cluster status", options: "Datacenter options", hastatus: "HA status", affinity: "HA rules", pools: "Resource pools",
   stores: "Storage configuration", firewall: "Cluster firewall", defaults: "Firewall options",
-  aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
+  macros: "Firewall macros", aliases: "Firewall aliases", ipsets: "IP sets", zones: "SDN zones", vnets: "Virtual networks",
   pci: "PCI mappings", usb: "USB mappings", permissions: "Permissions",
   users: "Users", usergroups: "User groups", tokens: "API tokens", roles: "Roles", domains: "Realms",
   targets: "Notification targets", matchers: "Notification matchers",
@@ -1205,6 +1205,22 @@ export function firewallRows(scopes) {
     Protocol: r.proto, "Source port": r.sport, "Destination port": r.dport, Macro: r.macro,
     "IP version": r.ipversion, "ICMP type": r["icmp-type"], Log: r.log,
   })));
+}
+
+export function firewallPort(row, field, port) {
+  if (row.Direction === "group" || row.Macro) return "Inspect reference";
+  if (["icmp", "icmpv6", "ipv6-icmp", "1", "58"].includes(String(row.Protocol))) return null;
+  const value = row[field];
+  if (value == null || value === "") return "No port specified";
+  let unknown = false;
+  for (const part of String(value).split(",")) {
+    const range = /^(\d+)(?::(\d+))?$/.exec(part);
+    if (!range) { unknown = true; continue; }
+    const low = Number(range[1]), high = Number(range[2] ?? range[1]);
+    if (high < low || high > 65535) { unknown = true; continue; }
+    if (low <= port && port <= high) return "Explicit match";
+  }
+  return unknown ? "Check manually" : null;
 }
 
 export function ruleReferences(value, target) {

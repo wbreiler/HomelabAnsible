@@ -903,3 +903,18 @@ assert.equal(copyCommand(cliRoute.guest, "restore", "dst", 100, "pool"), "consol
 assert.equal(copyCommand(cliRoute.guest, "restore", "dst"), null);
 assert.equal(copyCommand(cliRoute.guest, "clone", "dst;id"), null);
 assert.equal(copyCommand(cliRoute.guest, "clone", "dst", null, "x;id"), null);
+
+import { firewallPort } from "./data.js";
+const checkPort = (value, port, extra) => firewallPort({ "Destination port": value, ...extra }, "Destination port", port);
+for (const port of [0, 80, 8000, 8080, 8100, 65535]) {
+  assert.equal(checkPort("0,80,8000:8100,65535", port), "Explicit match");
+}
+for (const port of [8, 79, 81, 7999, 8101]) assert.equal(checkPort("80,8000:8100", port), null);
+assert.equal(checkPort("https,80", 443), "Check manually");
+assert.equal(checkPort("443:80", 100), "Check manually");
+assert.equal(checkPort("1:65536", 80), "Check manually");
+assert.equal(checkPort(null, 443), "No port specified");
+assert.equal(checkPort(null, 443, { Macro: "HTTPS" }), "Inspect reference");
+assert.equal(checkPort(null, 443, { Direction: "group" }), "Inspect reference");
+assert.equal(checkPort("8", 8, { Protocol: "icmp" }), null);
+assert.equal(firewallPort({ "Destination port": "80", "Source port": "53" }, "Source port", 80), null);

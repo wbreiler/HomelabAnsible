@@ -415,6 +415,7 @@ CLUSTER_VIEWS = {
     "hastatus": ("cluster/ha/status/current", "id type node state status request_state crm_state max_restart max_relocate"),
     "affinity": ("cluster/ha/rules", "rule type resources nodes strict affinity order disable"),
     "firewall": ("cluster/firewall/rules", RULE_FIELDS),
+    "macros": ("cluster/firewall/macros", "macro descr"),
     "defaults": ("cluster/firewall/options", "enable policy_in policy_out policy_forward ebtables log_ratelimit"),
     "aliases": ("cluster/firewall/aliases", "name cidr"),
     "ipsets": ("cluster/firewall/ipset", "name"),

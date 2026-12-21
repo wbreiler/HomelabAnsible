@@ -26,6 +26,7 @@ assert client.get("/automation", **opts).status_code == 401
 assert client.get("/api", base_url=origin).status_code == 403
 assert client.get("/api", **opts).status_code == 401
 assert client.get("/replication/104-0/log", **opts).status_code == 401
+assert client.get("/cluster/macros", **opts).status_code == 401
 assert client.get("/cluster/notifications", **opts).status_code == 401
 assert client.get("/cluster/usage", **opts).status_code == 401
 assert client.get("/cluster/permissions", **opts).status_code == 401
@@ -219,6 +220,9 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert report["warnings"] == ["Guest selection unknown for daily."]
     assert [j["guests"] for j in report["jobs"]] == [None, [104]] and "hidden" not in str(report)
     api.reset_mock(side_effect=True)
+    api.side_effect = [[dict(macro="DNS", descr="Domain Name System", comment="hidden", digest="private")]]
+    assert client.get("/cluster/macros", **opts).json == [dict(macro="DNS", descr="Domain Name System")]
+    api.assert_called_with(server.cfg, "/cluster/firewall/macros")
     for url, path in (("/cluster/ipsets", "/cluster/firewall/ipset"),
                       ("/inspect/guest/104/ipsets", "/nodes/src/qemu/104/firewall/ipset")):
         api.side_effect = [[], [dict(name="allow_1")], [dict(cidr="192.0.2.1", nomatch=1, comment="secret")]]

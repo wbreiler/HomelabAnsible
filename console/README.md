@@ -521,7 +521,17 @@ port, interface or action. The position belongs to the original scope.
 The rule flag alone cannot establish which traffic is allowed. A failed
 read appears above the available results. Select **Refresh** to retry.
 
-Select a group action to inspect its definition. **Inspect** looks up
+Use **Port number** with **Destination port** or **Source port** to
+check explicit numeric ports, comma lists and inclusive ranges. For example,
+8080 matches 8000:8100. An explicit match can belong to a disabled rule.
+References, named services and rules without a specified port remain
+visible separately. ICMP types are excluded from numeric port checks.
+
+Choose **Inspect group** to read its definition inline, or select the group
+name to open its page. Select a macro for its Proxmox description.
+**Datacenter → Firewall macros** searches the cluster's built-in catalog.
+Macro descriptions do not expand into port or protocol matches.
+**Inspect** looks up
 named source or destination references. Guest and datacenter matches
 are shown separately for unqualified names, without inferring precedence.
 An IP set exclusion is marked **(excluded)**. A group definition appears
