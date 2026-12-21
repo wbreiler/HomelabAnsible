@@ -4,10 +4,10 @@ import TaskLog from "./TaskLog";
 import GuestConsole, { AccessWarning } from "./GuestConsole";
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Button, ButtonDropdown, Checkbox, ExpandableSection, FormField, Input, Link,
+  Alert, Button, ButtonDropdown, Checkbox, CopyToClipboard, ExpandableSection, FormField, Input, Link,
   Pagination, Select, SpaceBetween, StatusIndicator, Table,
 } from "@cloudscape-design/components";
-import { actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
+import { bootCommand, guestCommand, actionChoices, reviewLink, bootSource, consoleLink, consoleTarget, date, gib, guestKinds, matchesBackup, nativeLinks } from "./data";
 
 const labels = {
   start: "Start", shutdown: "Shut down", reboot: "Reboot",
@@ -130,6 +130,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const deleting = action === "delete-snapshot";
   const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const isPower = power.includes(action);
+  const command = !gated && guestCommand(item, action, snapshot, memory, target?.value);
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
     item.Host + (action === "migrate" && target ? " → " + target.value :
       (action === "snapshot" || deleting) ? " · " + snapshot : action === "backup" ? " → Mnemosyne" : "");
@@ -263,6 +264,11 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
                   Include VM memory and device state. Saved RAM can contain secrets and uses extra storage.
                 </Checkbox>}</SpaceBetween>
               ) : "Check availability for a single guest backup to Mnemosyne."}
+            {command && <ExpandableSection headerText="Recheck with CLI or Codex">
+              <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy guest check"
+                copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+              <div>Read-only check. This cannot submit or approve the operation.</div>
+            </ExpandableSection>}
             {(isPower || action === "stop" || action === "migrate") && <PendingChanges item={item} />}
             <SpaceBetween direction="horizontal" size="xs">
               <Button disabled={busy} onClick={() => { choose(""); setPlan(null); report(null); }}>Cancel</Button>
@@ -421,6 +427,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
     ],
   };
   const order = item["Boot order"];
+  const bootPreview = mode === "order" && bootCommand(item, value);
   const boot = item["Start at boot"];
   const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(kind === "qemu" && order && { order: "Edit boot order" }),
@@ -488,6 +495,11 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                   })}
                 </SpaceBetween> },
               ]} />
+            {bootPreview && <FormField label="Queue this preview with CLI or Codex"
+              description="Use the command or the preview button once. Review the plan before approval.">
+              <CopyToClipboard variant="inline" wrapText textToCopy={bootPreview} copyButtonAriaLabel="Copy boot order preview"
+                copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+            </FormField>}
           </> : mode === "boot" ? (
             <Alert type="warning" header={value === "1" ? "Enable start at boot?" : "Disable start at boot?"}>
               Currently {boot.toLowerCase()}. This affects future host restarts. Disabling it can leave this guest offline.

@@ -10,6 +10,40 @@ job = dict(id="a" * 32, spec={}, actor="SSH administrator", events=[], status="r
 
 
 class Client(unittest.TestCase):
+    @patch("subprocess.run")
+    @patch("collect.review")
+    @patch("guest_edit.dashboard_config", return_value={"MANAGED_GUESTS": {"101": ["qemu", "demo"]},
+                                                        "PROTECTED": [], "ACCESS_SERVICES": [101]})
+    def test_guest_check(self, config, review, run):
+        argv = "nash --json guest-check 101 qemu one demo running".split()
+        def check(options, status):
+            with patch("sys.argv", argv + options.split()), patch("builtins.print") as output:
+                self.assertEqual(client["main"](), status)
+                return json.loads(output.call_args.args[0])
+
+        review.return_value = "private", {"secret": 1}, "digest", ["test"]
+        for action in ["backup", "pause", "resume", "reset", "stop", "delete-snapshot --snapshot old",
+                       "snapshot --snapshot demo --memory"]:
+            report = check(action, 0)
+            self.assertEqual(report["spec"], review.call_args.args[1])
+            self.assertEqual(report["result"], "Passed")
+            self.assertIn("access service", report["notes"][0])
+            self.assertNotRegex(str(report), "private|secret|digest")
+        self.assertTrue(report["spec"]["memory"])
+        review.side_effect = ValueError("Guest locked")
+        self.assertIn("Guest locked", check("backup", 1)["notes"])
+        review.side_effect = KeyError("private")
+        self.assertEqual(check("backup", 1)["result"], "Unavailable")
+        review.reset_mock()
+        config.return_value["PROTECTED"] = [101]
+        self.assertEqual(check("stop", 1)["result"], "Blocked")
+        for bad in ["snapshot", "delete-snapshot --snapshot current", "backup --memory", "pause --snapshot old",
+                    "start", "reset --apply"]:
+            with patch("sys.argv", argv + bad.split()), patch("sys.stderr"), self.assertRaises(SystemExit):
+                client["main"]()
+        review.assert_not_called()
+        run.assert_not_called()
+
     @patch("collect.review")
     @patch("guest_edit.dashboard_config", return_value={"MANAGED_GUESTS": {"101": ["lxc", "demo"], "102": ["qemu", "vm"]},
                                                         "PROTECTED": [], "ACCESS_SERVICES": [101]})

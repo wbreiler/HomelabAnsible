@@ -122,6 +122,49 @@ def check_routes(args, parser):
     return int(totals is None or any(r["required"] > r["free"] for r in totals))
 
 
+def check_guest(args, parser):
+    import requests
+    from collect import managed, review, user_snapshot
+    from guest_edit import dashboard_config
+    if not (100 <= args.id <= 999999999 and all(
+            re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", v) for v in (args.host, args.name))):
+        parser.error("Use the exact VMID, host and guest name from inventory.")
+    snapshot = args.action in ("snapshot", "delete-snapshot")
+    if snapshot != (args.snapshot is not None) or (snapshot and not user_snapshot(args.snapshot)):
+        parser.error("Use --snapshot NAME only for snapshot creation or deletion.")
+    if args.memory and (args.action != "snapshot" or args.kind != "qemu"):
+        parser.error("--memory requires VM snapshot creation.")
+    spec = dict(id=args.id, host=args.host, kind=args.kind, name=args.name, state=args.state, action=args.action)
+    if snapshot:
+        spec["snapshot"] = args.snapshot
+    if args.memory:
+        spec["memory"] = True
+    result, notes = "Unavailable", ["Cannot verify guest configuration or dashboard access."]
+    try:
+        cfg = dashboard_config()
+        if not managed(cfg, dict(vmid=args.id, type=args.kind, name=args.name)):
+            result, notes = "Blocked", ["Guest identity is outside dashboard management."]
+        else:
+            try:
+                _, _, _, notes = review(cfg, spec)
+                result = "Passed"
+            except ValueError as error:
+                if type(error) is ValueError:
+                    result, notes = "Blocked", [str(error)]
+        if args.id in cfg.get("ACCESS_SERVICES", []):
+            notes = ["This access service can interrupt dashboard access.", *notes]
+    except (OSError, KeyError, TypeError, ValueError, requests.RequestException):
+        pass
+    if args.json:
+        print(json.dumps(dict(spec=spec, result=result, notes=notes)))
+    else:
+        print(args.id, args.name, args.host, args.action, "·", result)
+        for note in notes:
+            print("  ", note)
+        print("Read-only check. No approval issued or guest operation submitted.")
+    return int(result != "Passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="Print machine-readable results")
@@ -170,6 +213,15 @@ def main():
     copy.add_argument("target")
     copy.add_argument("storage")
     copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
+    guest = commands.add_parser("guest-check", help="Recheck one dashboard operation without submitting it")
+    guest.add_argument("id", type=int)
+    guest.add_argument("kind", choices=["lxc", "qemu"])
+    guest.add_argument("host")
+    guest.add_argument("name")
+    guest.add_argument("state", choices=["running", "stopped"])
+    guest.add_argument("action", choices=["backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
+    guest.add_argument("--snapshot")
+    guest.add_argument("--memory", action="store_true")
     moves = commands.add_parser("migration-check", help="Check selected migrations and combined capacity without moving guests")
     moves.add_argument("--route", action="append", nargs=6, required=True,
                        metavar=("VMID", "KIND", "SOURCE", "NAME", "STATE", "TARGET"))
@@ -181,6 +233,8 @@ def main():
     disk.add_argument("device")
     disk.add_argument("target")
     args = parser.parse_args()
+    if args.command == "guest-check":
+        return check_guest(args, parser)
     if args.command == "migration-check":
         return check_routes(args, parser)
     if args.command == "disk-check":

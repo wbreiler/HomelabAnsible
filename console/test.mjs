@@ -701,8 +701,22 @@ assert.equal(diskMove.phase, "Updating disk configuration");
 assert.deepEqual(diskMove.disks, {});
 assert.equal(migrationChunk(diskMove, transferLines("transferred 2.0 MiB of 4.0 MiB (50.00%)")).disks.efidisk0.percent, 50);
 
-import { migrationCommand, migrationTotals, reconcileMoves } from "./data.js";
+import { bootCommand, guestCommand, migrationCommand, migrationTotals, reconcileMoves } from "./data.js";
 const cliRoute = { guest: { ID: 101, Name: "guest-1", Host: "one", State: "running", Type: "LXC" }, target: "two" };
+const bootVm = { ...cliRoute.guest, Type: "VM", "Boot order": "sata0 → net0" };
+assert.equal(bootCommand(bootVm, ["net0", "sata0"]), "console/nash edit 101 qemu one guest-1 boot_order net0,sata0");
+for (const devices of [["net0"], ["net0", "net0"], ["net0", "ide2"], ["sata0", "net0"]])
+  assert.equal(bootCommand(bootVm, devices), null);
+assert.equal(bootCommand({ ...bootVm, "Boot order": "net0 → sata0;id" }, ["sata0;id", "net0"]), null);
+assert.equal(guestCommand(cliRoute.guest, "backup"), "console/nash guest-check 101 lxc one guest-1 running backup");
+assert.equal(guestCommand(cliRoute.guest, "migrate", "", false, "two"), migrationCommand([cliRoute]));
+assert.equal(guestCommand({ ...cliRoute.guest, Type: "VM" }, "snapshot", "before", true),
+  "console/nash guest-check 101 qemu one guest-1 running snapshot --snapshot before --memory");
+for (const snap of ["", "current", "foo;id", "oops\n", "$(echo)"])
+  assert.equal(guestCommand(cliRoute.guest, "delete-snapshot", snap), null);
+assert.equal(guestCommand(cliRoute.guest, "snapshot", "before", true), null);
+assert.equal(guestCommand(cliRoute.guest, "apply"), null);
+assert.equal(guestCommand({ ...cliRoute.guest, Host: "one;id" }, "backup"), null);
 assert.equal(migrationCommand([cliRoute]), "console/nash migration-check --route 101 lxc one guest-1 running two");
 assert.equal(migrationCommand([{ ...cliRoute, target: "two;reboot" }]), null);
 assert.equal(migrationCommand([{ ...cliRoute, guest: { ...cliRoute.guest, Name: "$(echo bad)" } }]), null);

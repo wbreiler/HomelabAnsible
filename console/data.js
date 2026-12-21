@@ -867,13 +867,46 @@ export function reconcileMoves(saved, instances, pairs) {
   return { selection, changed };
 }
 
+const safeArgument = v => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(v);
+function guestArguments(g) {
+  if (!/^[1-9][0-9]{2,8}$/.test(g.ID) || !Object.hasOwn(guestKinds, g.Type) ||
+      !["running", "stopped"].includes(g.State) || ![g.Name, g.Host].every(safeArgument)) return null;
+  return [g.ID, guestKinds[g.Type], g.Host, g.Name, g.State];
+}
+
+export function bootCommand(guest, devices) {
+  const args = guestArguments(guest);
+  const prior = guest["Boot order"]?.split(" → ") || [];
+  if (!args || guest.Type !== "VM" || devices.length < 2 || devices.length > 128 ||
+      devices.length !== prior.length || new Set(devices).size !== devices.length ||
+      devices.join(" → ") === guest["Boot order"] || !devices.every(d => prior.includes(d) &&
+        /^(ide|scsi|sata|virtio|net|hostpci|usb)[0-9]{1,3}$/.test(d))) return null;
+  return ["console/nash edit", ...args.slice(0, 4), "boot_order", devices.join(",")].join(" ");
+}
+
+export function guestCommand(guest, action, snapshot, memory, target) {
+  if (action === "migrate") return migrationCommand([{ guest, target }]);
+  const args = guestArguments(guest);
+  if (!args || !["backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"].includes(action)) return null;
+  const parts = ["console/nash guest-check", ...args, action];
+  if (action === "snapshot" || action === "delete-snapshot") {
+    if (typeof snapshot !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(snapshot) ||
+        ["current", "pending", "vzdump"].includes(snapshot)) return null;
+    parts.push("--snapshot", snapshot);
+  }
+  if (memory) {
+    if (action !== "snapshot" || guest.Type !== "VM") return null;
+    parts.push("--memory");
+  }
+  return parts.join(" ");
+}
+
 export function migrationCommand(routes) {
   const parts = ["console/nash migration-check"];
-  for (const { guest: g, target } of routes) {
-    if (!/^[1-9][0-9]{2,8}$/.test(g.ID) || !Object.hasOwn(guestKinds, g.Type) ||
-        !["running", "stopped"].includes(g.State) || target === g.Host ||
-        ![g.Name, g.Host, target].every(v => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(v))) return null;
-    parts.push("--route", g.ID, guestKinds[g.Type], g.Host, g.Name, g.State, target);
+  for (const { guest, target } of routes) {
+    const args = guestArguments(guest);
+    if (!args || target === guest.Host || !safeArgument(target)) return null;
+    parts.push("--route", ...args, target);
   }
   return parts.join(" ");
 }

@@ -265,6 +265,10 @@ replace a stale selection with all eligible routes.
 Keep selected routes visible in the counts after filtering. Require all
 selected routes to pass before summing capacity. Use minimum free space
 per destination and resource. Never submit a batch from the check page.
+Keep guest-check read-only. Validate the guest identity, state, action and
+snapshot parameters. Use collect.review without issuing approval tokens.
+Generate shell-safe CLI commands. Distinguish a boot order preview from
+a read-only check. Copy only changed permutations of existing VM devices.
 Bind copied migration commands to the selected VMID, type, host, name,
 state and target. Use only shell-safe values. Reject duplicate guests.
 Share migration_check with the CLI. Keep aggregate limits consistent with

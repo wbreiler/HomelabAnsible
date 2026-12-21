@@ -664,6 +664,15 @@ the impact. Running containers restart and lose their connections.
 confirm each move individually.
 
 Open **Instances**, select the guest name and choose an action.
+
+For a single guest, open **Recheck with CLI or Codex** in the action form.
+Run the copied command from the repository root on the controller.
+Use `console/nash guest-check VMID KIND HOST NAME STATE ACTION` for
+`backup`, `stop`, `pause`, `resume`, `reset`, `snapshot` or `delete-snapshot`.
+Both snapshot actions require `--snapshot NAME`. Add `--memory` only to
+create a VM snapshot with RAM. The command reads live data with the local
+dashboard credentials. It exits with a nonzero status if the check fails.
+It cannot approve or submit an operation.
 The instance panel lists recent cluster tasks tagged with that
 guest ID. Select a task to follow its output. Refresh the inventory after
 a lock clears. Proxmox reserves temporary backup snapshots for its own use.
@@ -794,7 +803,9 @@ Choose **Edit boot order** on a managed VM with two or more explicit boot
 devices. Check the disk, mounted ISO or network details next to each device ID.
 Move devices up or down and queue a preview. The CLI equivalent is
 `console/nash edit VMID qemu HOST NAME boot_order scsi0,net0` with your exact
-device list in the desired order. The Mac controller checks eligibility during
+device list in the desired order. Copy the command after you move a device.
+Use either the command or the button to queue one preview.
+The Mac controller checks eligibility during
 preview. It accepts a literal Terraform list or an installed PXE or ISO VM
 with a matching name and ID. Installed VMs use the module’s disk-first default
 until an explicit `runtime_boot_order` is set. The controller requires the
