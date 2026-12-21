@@ -32,6 +32,20 @@ For swap, open the individual container's runtime view.
 
 Open **Instances** or **Hosts**, select a resource and expand **Monitoring and configuration**.
 Runtime updates every five seconds. Performance refreshes each minute.
+
+In an instance’s **Runtime** view, use **Live metric** to inspect up to
+five minutes of samples. The browser keeps samples while the panel is open.
+**Pause updates** freezes the display. Resume, refresh or reopen the panel
+to start a new series. A restart, runtime state change or gap over 30 seconds
+also resets the series. Disk and network charts use changes in byte counters
+over guest uptime. The table shows cumulative totals.
+
+Pressure readings cover the last ten seconds. For VMs, check **Memory
+source** and **Balloon last update** before interpreting memory use.
+Proxmox can use host accounting when the guest driver supplies no reading.
+Host memory includes the VM process. The guest driver can also report page
+faults and swap traffic. A dash means a reading is unavailable.
+
 Select **Performance** to see all charts on the same timeline. Choose
 **Average** or **Maximum** for periods from one hour to one year. Use
 **Expand** to focus on one metric and **All charts** to return. These

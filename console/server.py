@@ -590,6 +590,37 @@ def cluster_view(view):
 AGENT_READS = {"interfaces": "network-get-interfaces", "os": "get-osinfo", "filesystems": "get-fsinfo"}
 
 
+def counters(values, fields):
+    return {k: v for k, v in pick(values, fields).items() if type(v) is int and 0 <= v < 2**53}
+
+
+def guest_runtime(row, current):
+    if (current.get("vmid") != row["vmid"] or current.get("name") != row["name"] or
+            current.get("type", row["type"]) != row["type"]):
+        raise ValueError("Guest identity changed")
+    sample = pick(row, "vmid name type node")
+    sample["time"] = int(time.time())
+    sample.update(counters(current, "uptime cpus mem maxmem swap maxswap disk maxdisk netin netout diskread diskwrite"))
+    for key, value in pick(current, "status qmpstatus running-machine running-qemu").items():
+        if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9.+_-]{1,128}", value):
+            sample[key] = value
+    if "status" not in sample:
+        raise ValueError("Missing guest state")
+    if type(current.get("cpu")) in (float, int) and 0 <= current["cpu"] <= 1:
+        sample["cpu"] = current["cpu"]
+    for key, value in pick(current, "pressurecpusome pressurecpufull pressureiosome pressureiofull "
+                                   "pressurememorysome pressurememoryfull").items():
+        if re.fullmatch(r"[0-9]{1,3}(?:[.][0-9]+)?", str(value)) and float(value) <= 100:
+            sample[key] = float(value)
+    if row["type"] == "qemu":
+        sample.update(counters(current, "memhost balloon balloon_min"))
+        info = current.get("ballooninfo")
+        if isinstance(info, dict):
+            sample["ballooninfo"] = counters(info, "total_mem free_mem last_update major_page_faults minor_page_faults "
+                                                   "mem_swapped_in mem_swapped_out")
+    return sample
+
+
 def guest_io(row, base):
     if not managed(cfg, row) or row.get("template"):
         abort(404)
@@ -597,9 +628,6 @@ def guest_io(row, base):
     if (current.get("vmid") != row["vmid"] or current.get("name") != row["name"] or
             current.get("status") != "running" or current.get("qmpstatus", "running") != "running"):
         return jsonify(error="Guest changed or stopped. Refresh the instance inventory."), 409
-
-    def counters(values, fields):
-        return {k: v for k, v in pick(values, fields).items() if type(v) is int and 0 <= v < 2**53}
 
     sample = pick(row, "vmid name type node")
     sample.update(counters(current, "uptime diskread diskwrite netin netout"), disks={}, adapters={})
@@ -1025,7 +1053,6 @@ def inspect_resource(kind, resource, view):
             "snapshots": ("snapshot", "name parent snaptime snapstate vmstate running"),
             "aliases": ("firewall/aliases", "name cidr"),
             "ipsets": ("firewall/ipset", "name"),
-            "runtime": ("status/current", "status qmpstatus uptime cpus mem maxmem swap maxswap disk maxdisk netin netout diskread diskwrite running-machine running-qemu"),
         })
     else:
         fields.update({
@@ -1113,6 +1140,8 @@ def inspect_resource(kind, resource, view):
             return jsonify([pick(p, keys) for p in report])
         if kind == "host" and view == "startup":
             return jsonify(startup_overview(cfg, row["node"]))
+        if guest and view == "runtime":
+            return jsonify([guest_runtime(row, api(cfg, base + "/status/current"))])
         if guest and view == "io":
             return guest_io(row, base)
         if guest and view == "migration":

@@ -817,3 +817,30 @@ assert.match(grow("40", [{ ...hwDisk, State: "Pending removal" }]).error, /pendi
 import { retentionCommand } from "./data.js";
 assert.equal(retentionCommand(cliRoute.guest, "night"), "console/nash retention 101 lxc one guest-1 night");
 assert.equal(retentionCommand(cliRoute.guest, "night;id"), null);
+
+import { runtimeSample, runtimeSummary } from "./data.js";
+const liveVM = { ID: 133, Type: "VM", Name: "demo", Host: "one" };
+const livePoint = { vmid: 133, type: "qemu", name: "demo", node: "one", status: "running", qmpstatus: "running",
+  cpu: 0.25, mem: 1024, maxmem: 2048, memhost: 1024, pressurecpusome: 1.2, pressurecpufull: 0,
+  uptime: 20, time: 100, netin: 500, netout: 200, diskread: 123 };
+const firstPoint = runtimeSample(liveVM, livePoint);
+assert.equal(firstPoint.history[0].netin, undefined);
+const secondPoint = { ...livePoint, time: 105, uptime: 25, netin: 600, diskread: 10 };
+const liveSeries = runtimeSample(liveVM, secondPoint, firstPoint);
+assert.equal(liveSeries.history[1].netin, 20);
+assert.equal(liveSeries.history[1].netout, 0);
+assert.equal(liveSeries.history[1].diskread, undefined);
+assert.equal(liveSeries.current.netin, 600);
+for (const patch of [{ uptime: 0 }, { time: 150 }, { qmpstatus: "paused" }, { time: 99 }])
+  assert.equal(runtimeSample(liveVM, { ...secondPoint, ...patch }, firstPoint).history.length, 1);
+assert.equal(runtimeSample(liveVM, { ...livePoint, status: "stopped" }, firstPoint).history.length, 0);
+for (const patch of [{ name: "other" }, { vmid: 10 }, { type: "lxc" }, { node: "two" }])
+  assert.throws(() => runtimeSample(liveVM, { ...livePoint, ...patch }, firstPoint));
+let rolling;
+for (let i = 0; i < 100; i++) rolling = runtimeSample(liveVM, { ...livePoint, time: 100 + i * 5, uptime: i * 5 }, rolling);
+assert.equal(rolling.history.length, 61);
+assert.equal(runtimeSummary(livePoint)["Memory source"], "Host accounting");
+assert.equal(runtimeSummary(livePoint)["CPU pressure (some / full)"], "1.20% / 0.00%");
+assert.equal(runtimeSummary({ ...livePoint, ballooninfo: { total_mem: 1024, free_mem: 0 } })["Memory source"], "Guest balloon driver");
+assert.equal(runtimeSummary({ ...livePoint, type: "lxc", maxswap: 0 })["Swap used"], "No swap");
+assert.equal(runtimeSummary({ ...livePoint, status: "stopped" })["Memory used"], undefined);

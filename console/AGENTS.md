@@ -111,6 +111,11 @@ guest type only. Check managed identity, running state, name and VMID.
 Keep only numeric counters for recognized disks and the VM's own tap
 devices. Show failure counts only when accounting is enabled. Use uptime
 deltas and discard stale baselines. Never infer LXC device counters from totals.
+Use only status/current for live guest charts. Require the guest identity
+and validate numeric balloon fields and pressure percentages. LXC pressure
+can arrive as decimal strings. Never expose the raw monitor, device paths
+or process IDs. Reset live history on identity or runtime state changes,
+nonadvancing uptime, long gaps, pause and failed reads.
 Allowlist nested host status fields. Keep free and available memory distinct.
 Drop failed host samples and show missing Secure Boot data as unknown.
 Keep bridge comparisons read-only. Match the exact bridge on each host,

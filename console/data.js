@@ -1071,9 +1071,53 @@ export function bridgeCheck(adapter, interfaces) {
   return { type: "success", text: "Active · " + ports + (tag === "Untagged" ? " · Untagged" : " · VLANs " + bridge.bridge_vids) };
 }
 
+function sameGuest(g, r) {
+  return r?.vmid === g.ID && r.type === guestKinds[g.Type] && r.node === g.Host && r.name === g.Name && !r.template;
+}
+
+export function runtimeSample(guest, sample, previous) {
+  if (!sameGuest(guest, sample) || !sample.status || !Number.isSafeInteger(sample.time)) throw Error("Guest changed");
+  const prior = previous?.current;
+  const continuous = sameGuest(guest, prior) && sample.status === "running" && prior.status === sample.status &&
+    sample.qmpstatus === prior.qmpstatus && sample.time > prior.time && sample.time - prior.time <= 30 &&
+    Number.isFinite(prior.uptime) && sample.uptime > prior.uptime && sample.uptime - prior.uptime <= 30;
+  const [rates] = guestUsage([guest], [sample], continuous ? [prior] : []);
+  const point = { ...sample, swapused: sample.swap, swaptotal: sample.maxswap };
+  for (const key of ["netin", "netout", "diskread", "diskwrite"]) point[key] = rates[key];
+  const history = continuous ? previous.history.filter(p => sample.time - p.time <= 300) : [];
+  if (sample.status === "running") history.push(point);
+  return { current: sample, history };
+}
+
+export function runtimeSummary(r) {
+  const vm = r.type === "qemu";
+  const info = r.ballooninfo;
+  const usage = (used, total) => used != null && total > 0 ?
+    gib(used) + " / " + gib(total) + " (" + pct(used / total) + ")" : "—";
+  const summary = { State: r.status, ...(vm && { "QEMU state": r.qmpstatus }), Uptime: uptime(r.uptime),
+    vCPUs: r.cpus, "Memory capacity": gib(r.maxmem), "Root disk capacity": gib(r.maxdisk) };
+  if (r.status !== "running") return summary;
+  const pressure = v => v == null ? "—" : v.toFixed(2) + "%";
+  const pair = key => pressure(r[key + "some"]) + " / " + pressure(r[key + "full"]);
+  return { ...summary, CPU: pct(r.cpu), "Memory used": usage(r.mem, r.maxmem),
+    ...(vm ? {
+      "Memory source": info?.total_mem != null && info.free_mem != null ? "Guest balloon driver" :
+        r.memhost != null && r.mem === r.memhost ? "Host accounting" : "Unknown",
+      "Host memory used": gib(r.memhost), "Balloon allocation": gib(r.balloon), "Balloon minimum": gib(r.balloon_min),
+      "Guest total memory": gib(info?.total_mem), "Guest free memory": gib(info?.free_mem),
+      "Balloon last update": date(info?.last_update),
+      "Major page faults": info?.major_page_faults, "Minor page faults": info?.minor_page_faults,
+      "Swapped in": gib(info?.mem_swapped_in), "Swapped out": gib(info?.mem_swapped_out),
+      Machine: r["running-machine"], QEMU: r["running-qemu"],
+    } : { "Swap used": r.maxswap === 0 ? "No swap" : usage(r.swap, r.maxswap),
+          "Root disk used": usage(r.disk, r.maxdisk) }),
+    "CPU pressure (some / full)": pair("pressurecpu"), "Memory pressure (some / full)": pair("pressurememory"),
+    "I/O pressure (some / full)": pair("pressureio"), "Network received": gib(r.netin), "Network sent": gib(r.netout),
+    "Disk read": gib(r.diskread), "Disk written": gib(r.diskwrite) };
+}
+
 export function guestIO(guest, now, before) {
-  const same = r => r?.vmid === guest.ID && r.type === guestKinds[guest.Type] &&
-    r.node === guest.Host && r.name === guest.Name;
+  const same = r => sameGuest(guest, r);
   if (!same(now)) throw Error("Guest changed");
   const valid = n => Number.isSafeInteger(n) && n >= 0;
   const seconds = same(before) && valid(before.uptime) && valid(now.uptime) ? now.uptime - before.uptime : 0;
@@ -1105,16 +1149,14 @@ export function guestIO(guest, now, before) {
 
 export function guestUsage(instances, sample, previous = []) {
   const valid = n => Number.isFinite(n) && n >= 0;
-  const same = (g, r) => r.vmid === g.ID && r.type === guestKinds[g.Type] &&
-    r.node === g.Host && r.name === g.Name && !r.template;
   return instances.map(g => {
     const base = { name: g.Name, id: g.ID, host: g.Host, type: g.Type };
-    const matches = sample.filter(r => same(g, r));
+    const matches = sample.filter(r => sameGuest(g, r));
     if (matches.length !== 1 || !matches[0].status) return { ...base, state: "Unavailable" };
     const r = matches[0];
     const row = { ...base, state: r.status };
     if (r.status !== "running") return row;
-    const prior = previous.filter(p => same(g, p));
+    const prior = previous.filter(p => sameGuest(g, p));
     const p = prior.length === 1 && prior[0].status === "running" ? prior[0] : null;
     const seconds = valid(r.uptime) && valid(p?.uptime) ? r.uptime - p.uptime : 0;
     for (const key of ["netin", "netout", "diskread", "diskwrite"]) {

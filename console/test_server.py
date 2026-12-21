@@ -55,6 +55,24 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/host/src/pci", **opts).json == [{"id": "0000:11:00.1", "iommugroup": 0}]
     api.assert_called_once_with(server.cfg, "/nodes/src/hardware/pci?pci-class-blacklist=")
     api.reset_mock()
+    runtime = "/inspect/guest/104/runtime"
+    with patch.dict(server.state["data"]["guests"][0], name="demo"):
+        api.return_value = dict(name="demo", vmid=104, status="running", cpu=0.05, mem=4, memhost=8, pid=123,
+                                pressurecpusome="1.23", pressurecpufull=0, pressureiofull="bad", pressureiosome=101,
+                                ballooninfo=dict(free_mem=0, minor_page_faults=5, total_mem=4, secret="hidden",
+                                                 last_update=-1, major_page_faults=2**60), serial="hidden")
+        sample = client.get(runtime, **opts).json[0]
+        api.assert_called_once_with(server.cfg, "/nodes/src/qemu/104/status/current")
+        assert sample["memhost"] == 8 and sample["cpu"] == .05 and sample["node"] == "src"
+        assert sample["pressurecpusome"] == 1.23 and sample["pressurecpufull"] == 0
+        assert not {"pressureiosome", "pressureiofull", "serial", "pid"} & sample.keys()
+        assert sample["ballooninfo"] == dict(total_mem=4, free_mem=0, minor_page_faults=5)
+        for wrong in (dict(name="other"), dict(type="lxc"), dict(vmid=105)):
+            with patch.dict(api.return_value, **wrong):
+                assert client.get(runtime, **opts).status_code == 502
+        with patch.dict(server.state["data"]["guests"][0], type="lxc"):
+            assert "ballooninfo" not in client.get(runtime, **opts).json[0]
+    api.reset_mock()
     retention = "/inspect/guest/104/retention?job=night"
     assert client.get(retention, **opts).status_code == 404
     with patch.dict(server.cfg, PROTECTED=[], MANAGED_GUESTS={"104": ["qemu", "demo"]}), patch.dict(

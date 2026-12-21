@@ -8,7 +8,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, runtimeSample, runtimeSummary, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -68,7 +68,7 @@ function PerformanceChart({ data, xDomain, metric: { value: metric, label }, per
   return <SpaceBetween size="s">
     {series.length > 0 && <div>{samples.map(s => s.title + " · " + s.data.length + "/" + data.length + " samples").join(" · ")}</div>}
     {series.length ? <LineChart series={series} xDomain={xDomain} ariaLabel={label + " history"} height={190} xScaleType="time"
-      hideFilter yTickFormatter={format} xTickFormatter={x => period === "hour" || period === "day"
+      hideFilter yTickFormatter={format} xTickFormatter={x => period === "live" ? x.toLocaleTimeString() : period === "hour" || period === "day"
         ? x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : x.toLocaleDateString()}
       i18nStrings={{ legendAriaLabel: "Metrics", detailPopoverDismissAriaLabel: "Dismiss",
         xTickFormatter: x => x.toLocaleString() }} /> : "No samples in this period."}
@@ -104,6 +104,24 @@ function TaskHistory({ result, page, turn, backups }) {
       select({ ...r, label: r.Task + " · " + date(r.start), value: r.ref })} />}
     <Records rows={rows.map(r => ({ Task: r.Task, Host: r.Host, Resource: r.Resource,
       Started: date(r.start), State: r.State }))} />
+  </SpaceBetween>;
+}
+
+function GuestRuntime({ report: { current, history }, paused, metric, select }) {
+  const charts = options({ ...metrics, disk: "Disk I/O", ...pressureMetrics,
+    ...(current.type === "qemu" ? { memhost: "Host memory used" } : { diskUsage: "Root disk usage", swap: "Swap usage" }) });
+  return <SpaceBetween size="s">
+    <Header variant="h3" description={(paused ? "Updates paused" : "Updates every five seconds") + " · " + date(current.time)}>
+      {current.name} · {current.status} on {current.node}
+    </Header>
+    {current.status === "running" && <>
+      <Select ariaLabel="Live metric" options={charts} selectedOption={metric} onChange={e => select(e.detail.selectedOption)} />
+      {history.length > 1 ? <PerformanceChart {...performanceWindow(history)} metric={metric} period="live" /> :
+        "Waiting for a second sample to plot live usage."}
+      <div>Up to five minutes of samples. Pressure measures the last ten seconds when at least one task (some)
+        or all active tasks (full) stalled. Disk and network charts show rates. The table shows totals.</div>
+    </>}
+    <Records rows={[runtimeSummary(current)]} />
   </SpaceBetween>;
 }
 
@@ -598,12 +616,14 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
     ...(item.Type === "LXC" ? { diskUsage: "Root disk usage" } : { memhost: "Host memory used" }) } :
     { iowait: "I/O wait", loadavg: "Load average", root: "Root disk usage", swap: "Swap usage", arcsize: "ZFS ARC" }), ...pressureMetrics });
   const [metric, plot] = useState(overview);
+  const [liveMetric, plotLive] = useState(options(metrics)[0]);
   const [aggregate, summarize] = useState(aggregates[0]);
   const [period, range] = useState(periods[0]);
   const [open, expand] = useState(startup || initiallyOpen || !!cluster || !!pool);
   const [version, refresh] = useState(0);
   const [result, update] = useState(null);
   const io = view.value === "io";
+  const runtime = guest && !cluster && !pool && view.value === "runtime";
   const quorum = cluster === "quorum";
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
@@ -623,7 +643,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
   useEffect(() => {
-    if (!open || selfUpdating || ((io || quorum) && paused)) return;
+    if (!open || selfUpdating || ((io || quorum || runtime) && paused)) return;
     const controller = new AbortController();
     let timer, previous;
     async function load() {
@@ -636,9 +656,10 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
           return;
         }
         if (controller.signal.aborted) return;
-        update({ url, rows: io ? guestIO(item, rows, previous) : rows });
+        if (runtime) previous = runtimeSample(item, rows[0], previous);
+        update({ url, rows: runtime ? previous : io ? guestIO(item, rows, previous) : rows });
         if (io) previous = rows;
-        if ((!cluster && !pool && view.value === "runtime") || history || io) timer = setTimeout(load, history ? 60000 : 5000);
+        if (runtime || history || io) timer = setTimeout(load, history ? 60000 : 5000);
       } catch {
         if (!controller.signal.aborted) update({ url, error: true });
       } finally {
@@ -648,7 +669,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
     update(null);
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [open, url, version, selfUpdating, io, quorum, paused, item.Name, item.Host, item.Type]);
+  }, [open, url, version, selfUpdating, io, runtime, quorum, paused, item.Name, item.Host, item.Type]);
   const content = <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s">
         {!cluster && !snapshot && <Select ariaLabel="Resource view" options={views} selectedOption={view}
@@ -669,7 +690,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
           onChange={e => summarize(e.detail.selectedOption)} />}
         {history && <Select ariaLabel="Metric" options={[overview, ...choices]} selectedOption={metric}
           onChange={e => plot(e.detail.selectedOption)} />}
-        {(io || quorum) && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
+        {(io || quorum || runtime) && result?.url === url && !result.error && <Button onClick={() => pause(!paused)}>
           {paused ? "Resume updates" : "Pause updates"}
         </Button>}
         {!selfUpdating && !paused && <Button iconName="refresh" ariaLabel="Reload resource" onClick={() => refresh(v => v + 1)}>Refresh</Button>}
@@ -700,6 +721,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
+        runtime ? <GuestRuntime report={result.rows} paused={paused} metric={liveMetric} select={plotLive} /> :
         io ? <DeviceIO rows={result.rows} /> :
         cluster === "stores" ? <StoreReports stores={result.rows} nodes={nodes} pools={pools} /> :
         cluster === "roles" ? <Roles roles={result.rows} /> :
@@ -713,7 +735,6 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         tasks ? <TaskHistory backups={backups} result={result.rows} page={page} turn={turn} /> :
         history ? <Performance choices={choices} plot={plot} metric={metric} data={result.rows} period={period.value} /> : <Records key={url} rows={result.rows} inspect={devices ? inspect : null} onSet={sets && !setName ? chooseSet : null} />}
       {devices && !device && (view.value === "zfs" ? "Select a pool for scan results and member errors." : "Select a linked disk to inspect SMART measurements.")}
-      {guest && view.value === "runtime" && "Runtime refreshes every five seconds."}
       {snapshot && "Only selected settings and device options are compared. Pending changes and file contents are excluded."}
       {guest && view.value === "firewall" && "Only explicitly configured flags and policies are shown. Pending adapter settings have not taken effect. This view does not test traffic flow."}
       {sets && setName && "Entries with nomatch set to 1 exclude the listed address or range."}
