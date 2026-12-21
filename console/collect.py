@@ -587,6 +587,41 @@ def migration_check(cfg, row, target):
     return dict(spec=spec, result="Passed", mode=mode, notes=notes, capacity=capacity)
 
 
+def migration_network(adapter, interfaces, target):
+    name, device = adapter.get("bridge"), adapter["interface"]
+    if not name:
+        raise ValueError(f"{device} has no configured bridge. Review the adapter in Proxmox.")
+    bridges = [r for r in interfaces if r["iface"] == name]
+    if len(bridges) != 1 or bridges[0].get("type") != "bridge" or bridges[0].get("active") != 1:
+        raise ValueError(f"{device} needs one active Linux bridge named {name} on {target}.")
+    bridge = bridges[0]
+    tags = [adapter["tag"]] if "tag" in adapter else []
+    if "trunks" in adapter:
+        tags.extend(adapter["trunks"].split(";"))
+    if tags:
+        if bridge.get("bridge_vlan_aware") != 1:
+            raise ValueError(f"{device} needs a VLAN-aware {name} on {target}. Verify the bridge in Proxmox.")
+        ranges = []
+        for entry in re.split(r"[ ,]+", str(bridge.get("bridge_vids", "")).strip()):
+            match = re.fullmatch(r"([0-9]{1,4})(?:-([0-9]{1,4}))?", entry)
+            if not match or not 1 <= int(match[1]) <= int(match[2] or match[1]) <= 4094:
+                raise ValueError(f"Cannot verify the VLAN range of {name} on {target} for {device}.")
+            ranges.append((int(match[1]), int(match[2] or match[1])))
+        for tag in tags:
+            if not re.fullmatch(r"[0-9]{1,4}", tag) or not 1 <= int(tag) <= 4094:
+                raise ValueError(f"Check the VLAN tag and trunks on {device} in Proxmox.")
+            if not any(low <= int(tag) <= high for low, high in ranges):
+                raise ValueError(f"{device} needs VLAN {tag}, outside the configured range of {name} on {target}.")
+    details = [device, name, "VLAN " + adapter["tag"] if "tag" in adapter else "Untagged"]
+    if "trunks" in adapter:
+        details.append("Trunks " + adapter["trunks"])
+    if adapter.get("link_down") == "1":
+        details.append("Disconnected")
+    if bridge.get("bridge_ports") in (None, "", "none"):
+        details.append("No bridge port reported")
+    return " · ".join(details)
+
+
 def migration(cfg, guest, options, base, target, capacity=None):
     if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
         raise ValueError("Choose a different destination host.")
@@ -630,36 +665,48 @@ def migration(cfg, guest, options, base, target, capacity=None):
             capacity.append(dict(resource="RAM", required=required, free=free))
     devices = {"volumes": [], "networks": []}
     config(guest, devices, options)
-    bridges = {n["iface"] for n in api(cfg, f"/nodes/{target}/network") if n.get("active")}
-    if any(n.get("bridge") not in bridges for n in devices["networks"]):
-        raise ValueError("A guest bridge is missing or inactive on the destination.")
-    stores = {s["storage"]: s for s in api(cfg, f"/nodes/{target}/storage") if s.get("active")}
-    local, attachments = {}, {}
+    for entry in api(cfg, base + "/pending"):
+        if ("pending" in entry or entry.get("delete")) and re.fullmatch(
+                r"rootfs|(?:net|virtio|ide|sata|scsi|mp|efidisk|tpmstate|unused)\d+", entry["key"]):
+            raise ValueError(f"Resolve the pending {entry['key']} change in Proxmox before migration.")
+    interfaces = api(cfg, f"/nodes/{target}/network")
+    networks = sorted(migration_network(n, interfaces, target) for n in devices["networks"])
+    stores = api(cfg, f"/nodes/{target}/storage")
+    content = "images" if vm else "rootdir"
+    attachments = {}
+    local = False
     for disk in devices["volumes"]:
         name = disk["storage"]
         if name == "Bind mount":
             if disk["device"] == verified:
                 continue
             raise ValueError(f"Verify the host path for {disk['device']} on both nodes. Use Proxmox for bind mounts.")
-        if name not in stores:
-            raise ValueError(f"{name} is unavailable on the target. Review mounts and storage in Proxmox.")
-        attachments.setdefault(name, []).append(disk["device"])
-        if not stores[name].get("shared"):
-            size = re.fullmatch(r"(\d+(?:\.\d+)?)([KMGT]?)", disk["size"] or "")
-            if not size:
-                raise ValueError("Cannot verify local disk capacity.")
-            local[name] = local.get(name, 0) + float(size[1]) * 1024 ** " KMGT".index(size[2])
-    for name, ids in attachments.items():
-        size = local.get(name)
-        free = stores[name].get("avail")
-        if size is not None:
+        attachments.setdefault(name, []).append(disk)
+    for name, disks in attachments.items():
+        ids = sorted(d["device"] for d in disks)
+        matches = [s for s in stores if s["storage"] == name]
+        if len(matches) != 1 or matches[0].get("active") != 1 or matches[0].get("enabled") != 1:
+            raise ValueError(f"{name} is unavailable on {target} for {', '.join(ids)}. Check storage in Proxmox.")
+        store = matches[0]
+        if content not in store.get("content", "").split(","):
+            raise ValueError(f"{name} on {target} needs {content} support for {', '.join(ids)}.")
+        free = store.get("avail")
+        size = None
+        if not store.get("shared"):
+            local = True
+            size = 0
+            for disk in disks:
+                amount = re.fullmatch(r"(\d+(?:\.\d+)?)([KMGT]?)", disk["size"] or "")
+                if not amount or not float(amount[1]):
+                    raise ValueError(f"Cannot verify local disk capacity for {disk['device']}.")
+                size += float(amount[1]) * 1024 ** " KMGT".index(amount[2])
             if type(free) is not int or free < 0:
                 raise ValueError(f"Cannot verify free space on {name}.")
             if size > free:
                 raise ValueError(f"{name} needs {size / 2**30:.2f} GiB for {', '.join(ids)} "
                                  f"but only {free / 2**30:.2f} GiB is free.")
         if capacity is not None:
-            capacity.append(dict(resource=name, devices=sorted(ids), shared=size is None,
+            capacity.append(dict(resource=name, devices=ids, shared=size is None,
                                  required=size, free=free if type(free) is int and free >= 0 else None))
     if any(d.get("cdrom") for d in check.get("local_disks", [])):
         raise ValueError("Remove local installation media in Proxmox before migration.")
@@ -688,6 +735,7 @@ def migration(cfg, guest, options, base, target, capacity=None):
             args["with-local-disks"] = 1
     else:
         notes.append("Offline migration. The guest stays stopped.")
+    notes.extend(networks)
     if local:
         notes.append("Local disks use the same storage names on the target. Replicated disks may resync.")
     else:

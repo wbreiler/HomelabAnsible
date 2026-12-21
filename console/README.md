@@ -662,7 +662,9 @@ capacity. Running guests include RAM. Each local pool includes device IDs,
 provisioned size, available space and the difference. Shared volumes need
 no local allocation. These readings do not reserve space or predict bytes
 sent. Confirmation repeats the live checks. Search migration results by
-storage name or device ID.
+storage name, device ID, bridge or VLAN. Use **Compare bridges** on a
+route to check each adapter across hosts. Check upstream switch trunks
+separately even when the host VLAN ranges match.
 
 Open **Compute → Migration checks** or start from a host to check migration
 readiness. Choose a source host or all hosts and click **Check routes**.
@@ -734,7 +736,16 @@ snapshot metadata removal. Refresh after a backup releases its lock.
 If PVE reports no local snapshot support, use **Back up now** for PBS.
 
 Migration checks quorum, the native destination list, strict affinity,
-active bridges, RAM and local disk sizes. Review replication warnings, even
+RAM and local disk sizes. Each destination storage must be active and
+enabled. It must support `images` for VMs or `rootdir` for containers.
+Resolve pending network adapter and disk changes before moving a guest.
+
+The review checks each active destination Linux bridge by name. For tagged
+adapters it checks VLAN awareness and every configured tag and trunk ID
+against the reported VLAN ranges. Use native review for other bridge types
+or unknown ranges. An untagged adapter can use a different native VLAN on
+the destination. Check disconnected adapters and bridges without ports.
+Review replication warnings, even
 for disabled jobs. The checks cannot establish CPU compatibility, VLAN
 reachability or actual disk transfer time. The console uses the same storage
 names and does not remap devices or move dependent guests. HA may change

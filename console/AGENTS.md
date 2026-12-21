@@ -273,6 +273,11 @@ networking. Never add destructive recovery, fallback IDs or automatic retries.
 Preserve the generic HCP guard and the dedicated worker's separate state.
 Run test_guest_edit.py, test_guest_copy.py, test_guest.py and test_server.py.
 Use the same live capacity reads for migration checks and individual reviews.
+Read the destination network and storage again at confirmation. Require
+each adapter to match one active Linux bridge. Validate every tag and
+trunk ID against complete ranges. Flag upstream trunk checks separately.
+Reject pending disk or adapter changes and disabled, ambiguous or
+incompatible stores. Preserve the exact bind mount exception.
 Keep free-space samples outside the approval plan. Recheck every limit during
 confirmation. Never count shared volumes toward local disk requirements.
 Keep migration selections in memory per source scope. Reconcile each by

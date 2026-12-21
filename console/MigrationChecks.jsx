@@ -137,12 +137,13 @@ export default function MigrationChecks({ pairs, hosts, source, instances, saved
       ].map(r => r.key))])}
       header={<Header variant="h2">Migration readiness</Header>}
       filter={<TextFilter filteringAriaLabel="Filter migration checks" filteringText={filter}
-        filteringPlaceholder="Find a guest, host, disk, result or reason" onChange={e => setFilter(e.detail.filteringText)} />}
+        filteringPlaceholder="Find a guest, host, VLAN, disk, result or reason" onChange={e => setFilter(e.detail.filteringText)} />}
       empty={rows.length ? "No matching routes" : "No destinations found. Refresh host inventory."}
       items={visible}
       columnDefinitions={[
         { id: "guest", header: "Instance", cell: ({ guest }) => <><Link href={"#instances/" + guest.ID + back}>{guest.Name}</Link>
           <div>{guest.Type} {guest.ID} · {guest.State}</div>
+          <div><Link href={"#bridges/" + guest.ID}>Compare bridges</Link></div>
           {guest.Access && <StatusIndicator type="warning">Access service</StatusIndicator>}</> },
         { id: "source", header: "Source", cell: r => r.guest.Host },
         { id: "target", header: "Destination", cell: r => r.target },

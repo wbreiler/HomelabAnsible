@@ -570,6 +570,10 @@ for (const host of [{ iface: "vmbr1" }, { active: 0 }, { bridge_vlan_aware: 0 },
 for (const bad of [null, [], [null], [bridge, bridge]]) assert.equal(bridgeCheck(adapter, bad).type, "warning");
 for (const nic of [{ Trunks: "20;30" }, { Link: "Disconnected" }, { Bridge: undefined }])
   assert.equal(check({}, nic).type, "warning");
+assert.match(check({}, { Trunks: "20;52;60" }).text, /Configured VLANs match/);
+assert.match(check({}, { Trunks: "20;53;60" }).text, /outside.*53/);
+assert.match(check({}, { Trunks: "20;;60" }).text, /Invalid/);
+assert.match(check({}, { VLAN: "Untagged", Trunks: "41" }).text, /outside.*41/);
 const mapped = inventory({ ...source, networks: [{ vmid: 1, node: "a", interface: "net0", bridge: "vmbr0", tag: "40", link_down: "1", trunks: "20;30" }] });
 assert.equal(mapped.bridges[0].Link, "Disconnected");
 assert.equal(mapped.bridges[0].Trunks, "20;30");

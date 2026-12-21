@@ -1054,20 +1054,24 @@ export function bridgeCheck(adapter, interfaces) {
   const ports = bridge.bridge_ports;
   if (bridge.active !== 1) return warn(bridge.active === 0 ? "Inactive" : "Activity unknown");
   if (adapter.Link === "Disconnected") return warn("Adapter disconnected");
-  if (adapter.Trunks) return warn("Check trunk VLANs");
   const tag = adapter.VLAN;
-  if (tag !== "Untagged") {
+  const tags = tag === "Untagged" ? [] : [tag];
+  if (adapter.Trunks) tags.push(...adapter.Trunks.split(";"));
+  if (tags.length) {
     if (bridge.bridge_vlan_aware !== 1) return warn("Verify VLAN awareness");
     const entries = String(bridge.bridge_vids || "").trim().split(/[ ,]+/);
-    if (!/^\d+$/.test(tag) || entries.some(v => !/^\d+(-\d+)?$/.test(v))) return warn("VLAN range unknown");
+    if (entries.some(v => !/^\d{1,4}(-\d{1,4})?$/.test(v))) return warn("VLAN range unknown");
     const ranges = entries.map(v => v.split("-").map(Number));
     const valid = n => Number.isInteger(n) && n >= 1 && n <= 4094;
-    if (!valid(Number(tag)) || ranges.some(r => r.length > 2 || !r.every(valid) || r[0] > r.at(-1)))
-      return warn("VLAN range unknown");
-    if (!ranges.some(r => r[0] <= Number(tag) && Number(tag) <= r.at(-1)))
-      return warn("VLAN outside " + bridge.bridge_vids);
+    if (ranges.some(r => !r.every(valid) || r[0] > r.at(-1))) return warn("VLAN range unknown");
+    for (const id of tags) {
+      if (!/^\d{1,4}$/.test(id) || !valid(Number(id))) return warn("Invalid VLAN");
+      if (!ranges.some(r => r[0] <= Number(id) && Number(id) <= r.at(-1)))
+        return warn("VLAN outside " + bridge.bridge_vids + " · " + id);
+    }
   }
   if (!ports || ports === "none") return warn("No bridge port reported");
+  if (adapter.Trunks) return warn("Configured VLANs match · Verify upstream trunk");
   return { type: "success", text: "Active · " + ports + (tag === "Untagged" ? " · Untagged" : " · VLANs " + bridge.bridge_vids) };
 }
 

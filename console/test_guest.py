@@ -19,8 +19,8 @@ class GuestTest(unittest.TestCase):
             "/cluster/status": [dict(type="cluster", quorate=1), dict(type="node", name="a", online=1),
                                 dict(type="node", name="b", online=1)],
             "/cluster/resources?type=node": [dict(node="b", maxmem=4096, mem=1024)],
-            "/nodes/b/network": [dict(iface="vmbr0", active=1)],
-            "/nodes/b/storage": [dict(storage="local", active=1, avail=8 << 30)],
+            "/nodes/b/network": [dict(iface="vmbr0", type="bridge", active=1, bridge_ports="eth0")],
+            "/nodes/b/storage": [dict(storage="local", active=1, enabled=1, content="images,rootdir", avail=8 << 30)],
             "/nodes/a/storage": [dict(storage="mnemosyne", type="pbs", active=1)],
             "/cluster/ha/resources": [dict(sid="ct:104", state="started")],
             "/cluster/backup": [],
@@ -30,6 +30,7 @@ class GuestTest(unittest.TestCase):
             "/nodes/a/lxc/104/snapshot": [{"name": "old"}],
         }
         for kind in ("qemu", "lxc"):
+            self.routes[f"/nodes/a/{kind}/104/pending"] = []
             self.routes[f"/nodes/a/{kind}/104/config"] = self.conf
             self.routes[f"/nodes/a/{kind}/104/migrate?target=b"] = self.check
         self.enterContext(patch("collect.api", side_effect=lambda cfg, path: self.routes[path]))
@@ -98,9 +99,47 @@ class GuestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             recovery(cfg, dict(spec, target="offline"))
 
+    def test_migration_adapters(self):
+        bridge = self.routes["/nodes/b/network"][0]
+        bridge.update(bridge_vlan_aware=1, bridge_vids="2-40 52,60-90")
+        self.conf.update(net0="name=eth0,bridge=vmbr0,tag=40,trunks=2;52;90", net1="bridge=vmbr0,link_down=1")
+        notes = self.plan()[3]
+        self.assertIn("net0 · vmbr0 · VLAN 40 · Trunks 2;52;90", notes)
+        self.assertIn("net1 · vmbr0 · Untagged · Disconnected", notes)
+        for change in [dict(type="eth"), dict(active=0), dict(bridge_vlan_aware=0), dict(bridge_vids="2-40"),
+                       dict(bridge_vids="2-90,99-95"), dict(bridge_vids="2-4095"), dict(bridge_vids="2-90 bad")]:
+            with patch.dict(bridge, change), self.assertRaisesRegex(ValueError, "net0"):
+                self.plan()
+        for extra in ["tag=41", "tag=0", "trunks=52;0", "trunks=2;52;53", "tag=4e1", "trunks=20;"]:
+            with patch.dict(self.conf, net0="bridge=vmbr0," + extra), self.assertRaisesRegex(ValueError, "VLAN"):
+                self.plan()
+        self.routes["/nodes/b/network"].append(bridge)
+        with self.assertRaisesRegex(ValueError, "one active"):
+            self.plan()
+
+    def test_migration_pending_and_storage(self):
+        pending = self.routes["/nodes/a/lxc/104/pending"]
+        pending.append(dict(key="tags", pending="a"))
+        self.plan()
+        for change in [dict(key="rootfs", pending="secret"), dict(key="net1", delete=1)]:
+            pending.append(change)
+            with self.assertRaisesRegex(ValueError, "pending " + change["key"]):
+                self.plan()
+            pending.pop()
+        pool = self.routes["/nodes/b/storage"][0]
+        for change in [dict(content="images"), dict(content=""), dict(enabled=0), dict(active=0)]:
+            with patch.dict(pool, change), self.assertRaisesRegex(ValueError, "rootfs"):
+                self.plan()
+        self.live.update(type="qemu")
+        with patch.dict(pool, content="rootdir", shared=1), self.assertRaisesRegex(ValueError, "images"):
+            self.plan(kind="qemu")
+        self.routes["/nodes/b/storage"].append(pool)
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            self.plan(kind="qemu")
+
     def test_destination_capacity(self):
         self.conf.update(mp0="local:second,size=512M", mp1="shared:third,size=8G")
-        self.routes["/nodes/b/storage"].append(dict(storage="shared", active=1, shared=1))
+        self.routes["/nodes/b/storage"].append(dict(storage="shared", active=1, enabled=1, content="rootdir", shared=1))
         metrics = []
         plan = review({"PROTECTED": []}, self.spec, capacity=metrics)
         self.assertEqual(metrics, [
