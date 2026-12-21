@@ -1,10 +1,23 @@
 import unittest
 from unittest.mock import patch
 
-from collect import config, power
+from collect import backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_backup_selection(self):
+        disk = {"id": "1:mp0", "included": 0, "reason": "/private"}
+        guest = {"id": 1, "type": "lxc", "name": "/private", "children": [
+            {"id": "1:rootfs", "included": 1, "reason": "rootfs"}, disk]}
+        tree = {"children": [guest]}
+        self.assertEqual(backup_members(tree), [{"vmid": 1, "type": "lxc", "disks": [
+            {"device": "rootfs", "included": True, "reason": "rootfs"},
+            {"device": "mp0", "included": False, "reason": None}]}])
+        for invalid in [{"id": "2:mp0"}, {"id": "1:/private"}, {"included": "0"}]:
+            guest["children"] = [disk | invalid]
+            with self.assertRaises(ValueError):
+                backup_members(tree)
+
     def test_inventory_redacts(self):
         data = {"networks": [], "volumes": []}
         config({"node": "test", "vmid": 1}, data, {

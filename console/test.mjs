@@ -127,3 +127,26 @@ assert.deepEqual(poolContents({ Pool: "local", Host: "a" }, pools).map(i => i.hr
 assert.deepEqual(poolContents({ Pool: "shared", Host: "Shared" }, pools).map(i => i.Name), ["machine", "sample", "a.iso"]);
 assert.equal(performanceValue({ used: 3, total: 10 }, "utilization"), 30);
 assert.equal(performanceValue({ used: 0, total: 0 }, "utilization"), null);
+
+const members = [{ vmid: 1, type: "lxc", disks: [
+  { device: "rootfs", included: true }, { device: "mp0", included: false },
+] }];
+const scheduled = { ...source, jobs: [
+  { enabled: 1, schedule: "hourly", members },
+  { enabled: 0, members: [{ vmid: 4, type: "qemu", disks: [] }] },
+], backups: [
+  { vmid: 1, format: "pbs-ct", ctime: 100, verification: "ok" },
+  { vmid: 1, format: "pbs-ct", ctime: 200, verification: "failed" },
+  { vmid: 1, format: "pbs-vm", ctime: 300, verification: "ok" },
+] };
+const coverage = inventory(scheduled).coverage;
+assert.equal(coverage[0].Schedule, "hourly");
+assert.equal(coverage[0].Included, "rootfs");
+assert.equal(coverage[0].Excluded, "mp0");
+assert.equal(coverage[0].Verification, "Failed");
+assert.equal(coverage[0]["Latest verified backup"], new Date(100000).toLocaleString());
+assert.equal(coverage[1].Schedule, "No enabled job");
+const partial = inventory({ ...scheduled, errors: ["/cluster/backup", "PBS backup inventory"] }).coverage;
+assert.equal(partial[0].Schedule, "Unknown");
+assert.equal(partial[0].Verification, "Unavailable");
+assert.equal(inventory({ ...source, jobs: [{ enabled: 1 }] }).coverage[0].Included, "Unknown");

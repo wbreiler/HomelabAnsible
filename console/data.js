@@ -23,6 +23,7 @@ export const sections = {
     snapshots: "Snapshots",
     backups: "Backups",
     jobs: "Backup jobs",
+    coverage: "Backup coverage",
   },
   Networking: {
     networks: "Networks",
@@ -48,6 +49,10 @@ export const gib = (n) =>
       " GiB";
 export const pct = (n) => (n == null ? "—" : (100 * n).toFixed(1) + "%");
 export const date = (t) => (t ? new Date(t * 1000).toLocaleString() : "—");
+export function backupMember(job, guest) {
+  return job.members?.find(m => m.vmid === guest.ID && m.type === guestKinds[guest.Type]);
+}
+
 export function matchesBackup(guest, backup) {
   return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
 }
@@ -143,6 +148,23 @@ export function inventory(d) {
   const instances = guests
     .filter((x) => Object.values(guestKinds).includes(x.type))
     .map(compute);
+  const backups = d.backups
+    .toSorted((a, b) => b.ctime - a.ctime)
+    .map((x) => ({
+      Guest: instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }))?.Name || "Guest " + x.vmid,
+      ID: x.vmid,
+      Created: date(x.ctime),
+      Storage: x.storage,
+      Size: gib(x.size),
+      Format: x.format,
+      Verification: x.verification === "ok" ? "Verified" : x.verification === "failed" ? "Failed" :
+        x.verification || "No result",
+      Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
+      Volume: x.volid,
+    }));
+  const enabled = d.jobs.filter(j => j.enabled);
+  const missing = d.errors?.includes("/cluster/backup") || enabled.some(j => !j.members);
+  const unavailable = d.errors?.includes("PBS backup inventory");
   return {
     instances,
     nodes: d.nodes.map((x) => ({
@@ -194,22 +216,25 @@ export function inventory(d) {
       ID: x.vmid,
       Host: x.node,
     })),
-    backups: d.backups
-      .toSorted((a, b) => b.ctime - a.ctime)
-      .map((x) => ({
-        Guest: instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }))?.Name || "Guest " + x.vmid,
-        ID: x.vmid,
-        Created: date(x.ctime),
-        Storage: x.storage,
-        Size: gib(x.size),
-        Format: x.format,
-        Verification: x.verification === "ok" ? "Verified" : x.verification === "failed" ? "Failed" :
-          x.verification || "No result",
-        Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
-        Volume: x.volid,
-      })),
+    backups,
+    coverage: instances.map(guest => {
+      const points = backups.filter(b => matchesBackup(guest, b));
+      const scheduled = enabled.filter(j => backupMember(j, guest));
+      const disks = scheduled.flatMap(j => backupMember(j, guest).disks);
+      const verified = points.find(b => b.Verification === "Verified");
+      return {
+        Guest: guest.Name, ID: guest.ID, Type: guest.Type, Host: guest.Host,
+        Schedule: missing ? "Unknown" : scheduled.length ? scheduled.map(j => j.schedule || j.id).join(", ") : "No enabled job",
+        Included: missing ? "Unknown" : [...new Set(disks.filter(d => d.included).map(d => d.device))].join(", ") || "None",
+        Excluded: missing ? "Unknown" : [...new Set(disks.filter(d => !d.included).map(d => d.device))].join(", ") || "None",
+        "Latest backup": unavailable ? "Unavailable" : points[0]?.Created || "None found",
+        Verification: unavailable ? "Unavailable" : points[0]?.Verification || "—",
+        "Latest verified backup": unavailable ? "Unavailable" : verified?.Created || "None found",
+      };
+    }),
     jobs: d.jobs.map((x) => ({
       Job: x.id,
+      Guests: x.members?.length ?? "Unknown",
       State: x.enabled ? "Enabled" : "Disabled",
       Schedule: x.schedule,
       "Next run": date(x["next-run"]),

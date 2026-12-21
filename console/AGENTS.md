@@ -26,6 +26,8 @@ Use a single-use review and typed guest name for VM hard reset.
 Match backups to current guests by VMID and guest type. Keep unmatched records
 in the global list. History shortcuts must use existing review and approval flows.
 Expose only PBS verification state and protection flags for recovery status.
+Use native included_volumes for schedule coverage. Show device IDs and allowlisted
+reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
 Keep memory snapshots opt-in for running VMs. Recheck runtime, storage
 and available capacity before submitting. Never create a snapshot for testing.

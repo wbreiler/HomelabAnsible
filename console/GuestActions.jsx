@@ -147,7 +147,7 @@ function GuestActions({ item, nodes, inventory, errors = [], management, protect
 
   const canEdit = !gated && !protectedIds.includes(item.ID) && managed === true && !item.Lock && !action && !task;
   const history = {
-    local, backups,
+    id: item.ID, local, backups,
     snapshotError: errors.includes(`/nodes/${item.Host}/${guestKinds[item.Type]}/${item.ID}/snapshot`),
     backupError: errors.includes("PBS backup inventory"),
   };
@@ -304,13 +304,14 @@ export function NativeLinks({ management, item }) {
   );
 }
 
-function RecoveryHistory({ local, backups, snapshotError, backupError, restore, remove }) {
+function RecoveryHistory({ id, local, backups, snapshotError, backupError, restore, remove }) {
   const [page, turn] = useState(1);
   const pages = Math.ceil(backups.length / 5);
   const current = Math.min(page, pages || 1);
   const columns = names => names.map(key => ({ id: key, header: key, cell: row => row[key] }));
   return <ExpandableSection headerText="Recovery history">
     <SpaceBetween size="m">
+      <Link href={"#coverage/" + id}>View backup schedules and disk exclusions</Link>
       {snapshotError ? <Alert type="warning">Snapshot inventory unavailable. Refresh the inventory.</Alert> :
         <Table variant="embedded" header={<strong>Local snapshots ({local.length})</strong>}
           empty="No local snapshots" items={local} wrapLines columnDefinitions={[

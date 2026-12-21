@@ -105,6 +105,27 @@ def config(guest, data, options):
                                         storage=volume.split(":")[0] if ":" in volume else "Bind mount"))
 
 
+def backup_members(tree):
+    members = []
+    for guest in tree["children"]:
+        vmid, kind = guest["id"], guest["type"]
+        if type(vmid) is not int or kind not in ("lxc", "qemu", "unknown"):
+            raise ValueError("Invalid backup member")
+        disks = []
+        for disk in guest.get("children", []):
+            prefix, _, device = disk["id"].partition(":")
+            if prefix != str(vmid) or not re.fullmatch(r"rootfs|(?:mp|virtio|scsi|sata|ide|efidisk|tpmstate)\d+", device):
+                raise ValueError("Invalid backup device")
+            if disk["included"] not in (0, 1):
+                raise ValueError("Invalid backup flag")
+            reason = disk.get("reason")
+            if reason not in ("rootfs", "not a volume", "enabled", "disabled", "efidisk but no OVMF BIOS"):
+                reason = None
+            disks.append(dict(device=device, included=bool(disk["included"]), reason=reason))
+        members.append(dict(vmid=vmid, type=kind, disks=disks))
+    return members
+
+
 def collect(cfg):
     errors = []
 
@@ -184,6 +205,13 @@ def collect(cfg):
         ("replication", "replication", "id target guest schedule disable"),
     ]:
         data[page] = [pick(row, fields) for row in query("/cluster/" + path) or []]
+    for job in data["jobs"]:
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", job["id"]):
+                raise ValueError("Invalid job ID")
+            job["members"] = backup_members(api(cfg, "/cluster/backup/" + job["id"] + "/included_volumes"))
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+            errors.append("Backup membership for " + job.get("id", "unknown job"))
     try:
         store = cfg["PBS_STORE"]
         response = requests.get(

@@ -64,6 +64,12 @@ Backup sizes are logical. Backup guest names use current VMID assignments.
 Backups and restore choices show PBS verification and protection status.
 **No result** means PBS supplied no verification result. Verification does
 not test a guest restore. Protection prevents ordinary pruning on PBS.
+**Storage → Backup coverage** lists each instance’s enabled schedules, included
+and excluded devices, latest PBS result and most recent verified backup by creation date.
+Open a guest or job to filter disks and see exclusions. Disabled jobs appear in
+details only. Unknown membership and unavailable PBS inventory are separate.
+A verified archive can still omit mounts and does not prove a successful restore.
+
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
 ## Inspect guest changes

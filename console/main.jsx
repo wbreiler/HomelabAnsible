@@ -29,7 +29,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -43,6 +43,7 @@ const notes = {
     "Shared pools appear once. Choose a pool to inspect each reporting host, attached disks and installation media.",
   backups:
     "Names reflect current guests matched by ID and type. IDs may be reused. No result means verification is unknown. Sizes are logical.",
+  coverage: "Enabled schedules and selected disks from Proxmox. PBS dates show when matching backups were created. Reused guest IDs can include older backups of the same type.",
   jobs: "Configured schedules. Check the activity log for recent task results.",
   networks:
     "Guest interfaces grouped by bridge and VLAN when sorted. Firewall indicates the interface flag.",
@@ -310,6 +311,7 @@ function token(id, x) {
     snapshots: ["ID", "Snapshot"],
     backups: ["Volume"],
     jobs: ["Job"],
+    coverage: ["ID"],
     networks: ["ID", "Interface"],
     addresses: ["ID", "Interface"],
     groups: ["Group"],
@@ -355,7 +357,36 @@ function PoolDetails({ item, reports, all }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function BackupSelection({ jobs, item, all, byGuest }) {
+  const [query, filter] = useState("");
+  const selected = byGuest ? jobs : jobs.filter(j => j.id === item.Job);
+  const rows = selected.flatMap(job => (job.members || []).flatMap(member => {
+    if (byGuest && (member.vmid !== item.ID || member.type !== guestKinds[item.Type])) return [];
+    const guest = all.instances.find(g => g.ID === member.vmid && member.type === guestKinds[g.Type]);
+    return (member.disks.length ? member.disks : [null]).map(d => ({
+      Job: job.id, Schedule: job.enabled ? job.schedule || "Enabled" : "Disabled",
+      Guest: guest?.Name || "Unresolved guest", ID: member.vmid, Device: d?.device || "—",
+      Selection: !d ? "No disks reported" : d.included ? "Included" : "Excluded", Reason: d?.reason || "—",
+      href: guest ? "#instances/" + guest.ID : null,
+    }));
+  }));
+  return <SpaceBetween size="s">
+    {byGuest && <Link href={"#instances/" + item.ID}>Open instance and recovery history</Link>}
+    {selected.some(j => !j.members) && <Alert type="warning">Some job membership information is unavailable.</Alert>}
+    <Table variant="embedded" wrapLines header={<Header variant="h3">Scheduled disk selection</Header>}
+      filter={<TextFilter filteringText={query} filteringAriaLabel="Filter backup disks" filteringPlaceholder="Find a guest or disk"
+        onChange={e => filter(e.detail.filteringText)} />}
+      items={rows.filter(row => Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()))}
+      empty={query ? "No matches" : "No matching job members reported."}
+      columnDefinitions={[
+        ...(byGuest ? [{ id: "Job", header: "Job", cell: r => <Link href={"#jobs/" + encodeURIComponent(r.Job)}>{r.Job}</Link> }] :
+          [{ id: "Guest", header: "Guest", cell: r => r.href ? <Link href={r.href}>{r.Guest}</Link> : r.Guest }]),
+        ...["ID", "Schedule", "Device", "Selection", "Reason"].map(key => ({ id: key, header: key, cell: r => r[key] })),
+      ]} />
+  </SpaceBetween>;
+}
+
+function Listing({ id, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -397,7 +428,7 @@ function Listing({ id, reports, errors, rows: configured, detail, all, refresh, 
     const collator = new Intl.Collator("en-US", { numeric: true });
     function compare(a, b) {
       if (a == null || b == null) return Number(a == null) - Number(b == null);
-      if (["Created", "Started", "Ended"].includes(key))
+      if (["Created", "Started", "Ended", "Latest backup", "Latest verified backup"].includes(key))
         return Date.parse(a) - Date.parse(b);
       if (
         [
@@ -531,6 +562,7 @@ function Listing({ id, reports, errors, rows: configured, detail, all, refresh, 
                 />
               )}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
+              {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
@@ -808,6 +840,7 @@ function App() {
                   rows={rows[id]}
                   errors={d.errors}
                   reports={d.storage}
+                  jobs={d.jobs}
                   detail={detail}
                   all={rows}
                   refresh={load}
