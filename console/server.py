@@ -873,7 +873,9 @@ def inspect_resource(kind, resource, view):
     else:
         fields.update({
             "runtime": ("status", "uptime pveversion kversion loadavg wait"),
-            "network": ("network", "iface type active autostart method cidr gateway cidr6 gateway6 bridge_ports bridge_vlan_aware bridge_vids"),
+            "network": ("network", "iface type active autostart method method6 cidr gateway cidr6 gateway6 mtu "
+                        "bridge_ports bridge_vlan_aware bridge_vids bridge_stp bridge_fd vlan-id vlan-raw-device "
+                        "slaves bond_mode bond-primary bond_miimon bond_xmit_hash_policy ovs_ports ovs_bonds ovs_bridge tag"),
             "dns": ("dns", "search dns1 dns2 dns3"),
             "clock": ("time", "timezone time"),
             "drives": ("disks/list", DRIVE_FIELDS),

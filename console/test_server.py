@@ -71,6 +71,11 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get(url + "templates?node=src", **opts).json["stored"] is None
         api.side_effect = None
     api.reset_mock()
+    api.return_value = [{"iface": "br0.20", "vlan-id": "20", "vlan-raw-device": "br0",
+                         "mtu": 1500, "comments": "private", "options": ["hidden"]}]
+    assert client.get("/inspect/host/src/network", **opts).json == [
+        {"iface": "br0.20", "vlan-id": "20", "vlan-raw-device": "br0", "mtu": 1500}]
+    api.assert_called_with(server.cfg, "/nodes/src/network")
     disk = dict(devpath="/dev/sda", serial="hidden", by_id_link="/private/ata-hidden", used="ZFS")
     api.return_value = [disk]
     drives = "/inspect/host/src/drives"

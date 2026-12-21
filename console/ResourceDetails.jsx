@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -155,6 +155,18 @@ function DiskHealth({ report, zfs }) {
     {report.notice && <Alert type="warning">{report.notice}</Alert>}
     {zfs && <span>Read, write and checksum columns show error counts. Position shows the hierarchy of pool members.</span>}
     {report.rows.length ? <Records rows={report.rows} /> : "No supported measurements returned."}
+  </SpaceBetween>;
+}
+
+function HostNetwork({ rows }) {
+  const [name, select] = useState("");
+  const current = rows.find(r => r.iface === name);
+  return <SpaceBetween size="s">
+    <div>Follow configured paths from VLANs through bridges and bonds. Active reflects the host interface flag. It does not verify connectivity.</div>
+    {current && <><strong>Interface settings · {name}</strong>
+      <Button onClick={() => select("")}>All interfaces</Button>
+      <Records key={name} rows={Object.entries(current).map(([Field, Value]) => ({ Field, Value }))} /></>}
+    <Records rows={hostNetwork(rows)} onSet={select} />
   </SpaceBetween>;
 }
 
@@ -334,6 +346,7 @@ export default function ResourceDetails({ item = {}, cluster, managed, pool, bac
         <Alert type="error">{result.message || (snapshot ? "Snapshot comparison unavailable. Refresh inventory and reselect both settings." : "Cannot read this view. Check placement and permissions. Refresh the inventory if the resource moved.")}</Alert> :
         devices && device ? <DiskHealth report={result.rows} zfs={view.value === "zfs"} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
+        !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} /> :
         io ? <DeviceIO rows={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :
         view.value === "rules" || cluster === "groups" || cluster === "firewall" ?

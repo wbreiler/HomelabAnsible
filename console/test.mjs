@@ -1,6 +1,16 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const paths = hostNetwork([
+  { iface: "v20", "vlan-id": 20, "vlan-raw-device": "br", active: 1 },
+  { iface: "br", bridge_ports: "bond" }, { iface: "bond", slaves: "eth0 eth1" },
+  { iface: "eth0", active: "0" }, { iface: "loop", bridge_ports: "loop" },
+]);
+assert.equal(paths[0].Path, "v20 → br → bond → (eth0, eth1 (unlisted))");
+assert.equal(paths[0].Active, "Yes");
+assert.equal(paths[3].Active, "No");
+assert.equal(paths[4].Path, "loop → loop (cycle)");
 
 const source = {
   guests: [

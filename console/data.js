@@ -626,6 +626,23 @@ export function replicationOverview(inventory, reports) {
   });
 }
 
+export function hostNetwork(rows) {
+  const byName = new Map(rows.map(r => [r.iface, r]));
+  function path(name, seen) {
+    if (seen.includes(name)) return name + " (cycle)";
+    const r = byName.get(name);
+    if (!r) return name + " (unlisted)";
+    const links = r["vlan-raw-device"] || r.bridge_ports || r.slaves || r.ovs_ports || r.ovs_bonds;
+    if (!links || links === "none") return name;
+    const children = String(links).split(/[,;\s]+/).filter(Boolean).map(n => path(n, [...seen, name]));
+    return name + " → " + (children.length > 1 ? "(" + children.join(", ") + ")" : children[0]);
+  }
+  const yes = value => Number(value) === 1 ? "Yes" : "No";
+  return rows.map(r => ({ name: r.iface, Type: r.type, Active: yes(r.active), Autostart: yes(r.autostart),
+    Path: path(r.iface, []), VLAN: r["vlan-id"] ?? r.tag ?? r.bridge_vids, MTU: r.mtu,
+    Addresses: [r.cidr, r.cidr6].filter(Boolean).join(", ") || "—" }));
+}
+
 export function bridgeCheck(adapter, interfaces) {
   const warn = text => ({ type: "warning", text });
   if (!Array.isArray(interfaces) || !interfaces.length || interfaces.some(x => !x?.iface))

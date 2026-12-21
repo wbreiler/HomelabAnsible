@@ -55,6 +55,14 @@ Datacenter pages fetch current data on selection. They show selected fields only
 An empty response can reflect the service identity's visibility. No page grants new PVE rights.
 Native shortcuts require a separate login and do not count as Cloudscape coverage.
 
+## Host network
+
+Open **Hosts → Monitoring and configuration → Network**. Select an interface
+name to see the reported settings, including gateways and bridge options.
+Paths follow configured VLAN parents, bridge ports and bond members on this
+host. An unlisted member has no matching interface in the response.
+An active interface does not prove that a guest can reach its gateway.
+
 ## Host disk health
 
 Open **Hosts → Monitoring and configuration → Disks**. Select a linked
