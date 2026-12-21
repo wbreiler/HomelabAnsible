@@ -377,6 +377,12 @@ sync sizes and times, suspension and resume events and directory upload.
 Resuming the guest does not release the backup lock. For recognized VM
 transfer lines the table shows
 the latest percentage, processed size, elapsed time and read/write rates.
+**VM backup events** shows the latest reported phase, including server
+validation and cleanup. Filter by disk ID or bitmap status to see which
+drives tracked changed blocks. Proxmox may report the amount changed,
+reused and transferred separately. A newly created bitmap alone does
+not tell you how much data PBS reused. Freeze and thaw entries record
+commands issued to the guest agent. Check warnings for command failures.
 Even 100% transferred requires a separate finish event. A VM in prelaunch
 during a backup stays locked until Proxmox releases it.
 

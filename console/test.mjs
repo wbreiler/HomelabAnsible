@@ -723,6 +723,26 @@ assert.equal(backupResults(fullRun, false, [])[0].result, "In progress");
 assert.equal(backupResults(fullRun, true, [])[0].result, "Incomplete");
 assert.equal(backupChunk(started, runLines([progressLine])).entries[0].transfer, undefined);
 
+const validating = backupChunk(fullRun, runLines([
+  "INFO: scsi0: dirty-bitmap status: OK (1.0 GiB of 256.0 GiB dirty)",
+  "INFO: using fast incremental mode (dirty-bitmap), 1.0 GiB dirty of 256.0 GiB total",
+  "INFO: Waiting for server to finish backup validation...",
+  "INFO: backup was done incrementally, reused 255.0 GiB (99%)",
+  "INFO: backup was done incrementally, reused 256.0 GiB (101%)",
+  "INFO: scsi1: dirty-bitmap status: /private/path",
+]));
+assert.deepEqual(validating.entries[0].vm, {
+  Phase: "Waiting for server validation", "scsi0 bitmap": "OK (1.0 GiB of 256.0 GiB dirty)",
+  "Changed blocks": "1.0 GiB of 256.0 GiB", Reused: "255.0 GiB (99%)",
+});
+assert.equal(backupResults(validating, false, [])[0].result, "In progress");
+const finishing = backupChunk(validating, runLines(["INFO: transferred 1.0 GiB in 10 seconds (102.4 MiB/s)",
+  "INFO: stopping kvm after backup task", "INFO: Finished Backup of VM 111 (00:01:44)",
+  "INFO: aborting backup job", "INFO: Starting Backup of VM 111 (lxc)", "INFO: starting kvm to execute backup task"]));
+assert.equal(finishing.entries[0].vm.Transferred, "1.0 GiB in 10s · 102.4 MiB/s");
+assert.equal(finishing.entries[0].vm.Phase, "Stopping backup process");
+assert.equal(finishing.entries[1].vm, undefined);
+
 const withFiles = { ...restorePoint, files: [{ part: "Container filesystem" }] };
 assert.match(inventory({ ...source, backups: [withFiles] }).backups[0]["Recovery checks"], /configuration is not listed/);
 assert.equal(inventory({ ...source, backups: [withFiles, withFiles] }).backups[0]["Recovery checks"], "Unavailable");

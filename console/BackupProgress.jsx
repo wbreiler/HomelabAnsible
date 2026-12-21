@@ -15,7 +15,7 @@ export default function BackupProgress({ run, done, backups = [] }) {
         filteringText={query} onChange={e => filter(e.detail.filteringText)} />
         <Checkbox checked={exclusions} onChange={e => limit(e.detail.checked)}>Reported exclusions only</Checkbox>
       </SpaceBetween>}
-      items={rows.filter(r => (!exclusions || r.excluded) && [r.id, r.type, r.type === "qemu" ? "VM" : "", r.mode, r.phase, r.result, r.included, r.excluded, r.point?.Payload, r.point?.Verification].join(" ").toLowerCase().includes(query.toLowerCase()))}
+      items={rows.filter(r => (!exclusions || r.excluded) && [r.id, r.type, r.type === "qemu" ? "VM" : "", r.mode, r.phase, Object.entries(r.vm || {}).flat(), r.result, r.included, r.excluded, r.point?.Payload, r.point?.Verification].join(" ").toLowerCase().includes(query.toLowerCase()))}
       empty={query || exclusions ? "No matches" : done ? "No recognized guest results. Check the task output." : "Waiting for guest events…"}
       columnDefinitions={[
         { id: "guest", header: "Guest", cell: r => (r.type === "lxc" ? "LXC " : r.type === "qemu" ? "VM " : "ID ") + r.id },
@@ -26,6 +26,8 @@ export default function BackupProgress({ run, done, backups = [] }) {
           {r.included && <div>Included · {r.included.join(", ")}</div>}
           {r.excluded && <StatusIndicator type="warning">Excluded · {r.excluded.join(", ")}</StatusIndicator>}
         </> : "Not reported" },
+        ...(rows.some(r => r.vm) ? [{ id: "vm", header: "VM backup events", cell: r => r.vm ?
+          Object.entries(r.vm).map(([key, value]) => <div key={key}>{key === "Phase" ? <strong>{value}</strong> : key + " · " + value}</div>) : "—" }] : []),
         ...(rows.some(r => r.transfer || r.phase) ? [{ id: "transfer", header: "Last reported transfer", cell: r => r.phase ?
           <><strong>{r.phase}</strong>
             {r.firstSync && <div>Initial sync · {r.firstSync}</div>}

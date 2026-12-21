@@ -1,3 +1,25 @@
+const vmPhases = new Map([
+  ["INFO: starting kvm to execute backup task", "Starting backup process"],
+  ["INFO: issuing guest-agent 'fs-freeze' command", "Filesystem freeze requested"],
+  ["INFO: issuing guest-agent 'fs-thaw' command", "Filesystem thaw requested"],
+  ["INFO: Waiting for server to finish backup validation...", "Waiting for server validation"],
+  ["INFO: stopping kvm after backup task", "Stopping backup process"],
+  ["INFO: aborting backup job", "Aborting backup"],
+]);
+
+function vmEvent(text) {
+  const phase = vmPhases.get(text);
+  if (phase) return { Phase: phase };
+  const bitmap = /^INFO: ((?:scsi|sata|virtio|ide|efidisk|tpmstate)\d{1,3}(?:-backup)?): dirty-bitmap status: (created new|disabled \((?:no support|old bitmap cleared)\)|OK \((?:drive clean|\d+(?:\.\d+)? (?:[KMGTPE]i)?B of \d+(?:\.\d+)? (?:[KMGTPE]i)?B dirty)\)|existing bitmap was invalid and has been cleared|expected bitmap was missing and has been recreated)$/.exec(text);
+  if (bitmap) return { [bitmap[1] + " bitmap"]: bitmap[2] };
+  const delta = /^INFO: using fast incremental mode \(dirty-bitmap\), (\d+(?:\.\d+)? (?:[KMGTPE]i)?B) dirty of (\d+(?:\.\d+)? (?:[KMGTPE]i)?B) total$/.exec(text);
+  if (delta) return { "Changed blocks": delta[1] + " of " + delta[2] };
+  const reused = /^INFO: backup was done incrementally, reused (\d+(?:\.\d+)? (?:[KMGTPE]i)?B) \((\d{1,3})%\)$/.exec(text);
+  if (reused && Number(reused[2]) <= 100) return { Reused: reused[1] + " (" + reused[2] + "%)" };
+  const sent = /^INFO: transferred (\d+(?:\.\d+)? (?:[KMGTPE]i)?B) in (\d+|<1) seconds(?: \((\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s)\))?$/.exec(text);
+  if (sent) return { Phase: "Transfer reported", Transferred: sent[1] + " in " + sent[2] + "s" + (sent[3] ? " · " + sent[3] : "") };
+}
+
 // Keep compact per-attempt results even when the console drops older output.
 export function backupChunk(previous, lines) {
   const entries = previous.entries.slice();
@@ -43,6 +65,13 @@ export function backupChunk(previous, lines) {
         continue;
       }
     }
+    if (last.type === "qemu") {
+      const event = vmEvent(text);
+      if (event) {
+        entries[entries.length - 1] = { ...last, vm: { ...last.vm, ...event } };
+        continue;
+      }
+    }
     const device = last.type === "qemu" ?
       /^INFO: (include|exclude) disk '((?:scsi|sata|virtio|ide|efidisk|tpmstate)\d{1,3})' '[^']+'(?: .*)?$/.exec(text) :
       /^INFO: (including|excluding (?:bind|device|volume)) mount point (rootfs|mp\d{1,3}) \('[^']+'\) (in backup|from backup \(.+\))$/.exec(text);
@@ -56,7 +85,8 @@ export function backupChunk(previous, lines) {
     const progress = /^INFO: +(\d{1,3})% \((\d+(?:\.\d+)? (?:[KMGTPE]i)?B of \d+(?:\.\d+)? (?:[KMGTPE]i)?B)\) in ([0-9dhms ]+), read: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s), write: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s)$/.exec(text);
     if (progress && last.type === "qemu" && Number(progress[1]) <= 100) {
       const [, percent, size, elapsed, read, write] = progress;
-      entries[entries.length - 1] = { ...last, transfer: { percent: Number(percent), size, elapsed, read, write } };
+      entries[entries.length - 1] = { ...last, vm: { ...last.vm, Phase: Number(percent) === 100 ? "Transfer at 100%" : "Transferring" },
+        transfer: { percent: Number(percent), size, elapsed, read, write } };
       continue;
     }
     const mode = /^INFO: backup mode: (snapshot|suspend|stop)$/.exec(text);
