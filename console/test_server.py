@@ -446,7 +446,7 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
 
 with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
         "guests": [dict(type="lxc", name="example", node="src", vmid=104, status="running")]}), patch.dict(
-        server.cfg, MANAGED_GUESTS={"104": ["lxc", "example"]}, PROTECTED=[]), patch.object(server, "review") as review:
+        server.cfg, MANAGED_GUESTS={"104": ["lxc", "example"]}, PROTECTED=[]), patch("collect.review") as review:
     url = "/inspect/guest/104/migration?target="
     for invalid in ("src", "other", "dst%26force", ""):
         assert client.get(url + invalid, **opts).status_code == 400

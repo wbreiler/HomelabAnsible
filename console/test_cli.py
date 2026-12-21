@@ -10,6 +10,34 @@ job = dict(id="a" * 32, spec={}, actor="SSH administrator", events=[], status="r
 
 
 class Client(unittest.TestCase):
+    @patch("collect.review")
+    @patch("guest_edit.dashboard_config", return_value={"MANAGED_GUESTS": {"101": ["lxc", "demo"], "102": ["qemu", "vm"]},
+                                                        "PROTECTED": [], "ACCESS_SERVICES": [101]})
+    def test_migration_checks(self, config, review):
+        def sample(cfg, spec, *, capacity):
+            capacity.extend([dict(resource="RAM", required=3, free=10 if spec["id"] == 101 else 5),
+                             dict(resource="pool", shared=True, devices=["rootfs"])])
+            return "private", {"restart" if spec["id"] == 101 else "online": 1}, "secret", []
+        review.side_effect = sample
+        route = "--route 101 lxc one demo running two".split()
+        argv = ["nash", "--json", "migration-check", *route, *"--route 102 qemu one vm running two".split()]
+        with patch("sys.argv", argv), patch("builtins.print") as output:
+            self.assertEqual(client["main"](), 1)
+            result = json.loads(output.call_args.args[0])
+            self.assertEqual(result["totals"], [dict(target="two", resource="RAM", required=6, free=5, guests=[101,102])])
+            self.assertEqual([r["mode"] for r in result["routes"]], ["Restart", "Live"])
+            self.assertIn("access service", result["routes"][0]["notes"][0])
+            self.assertNotIn("secret", str(result))
+            review.side_effect = [ValueError("Locked"), KeyError("private")]
+            self.assertEqual(client["main"](), 1)
+            result = json.loads(output.call_args.args[0])
+            self.assertIsNone(result["totals"])
+            self.assertEqual([r["result"] for r in result["routes"]], ["Blocked", "Unavailable"])
+            self.assertNotIn("private", str(result))
+        with patch("sys.argv", argv + route), patch("sys.stderr"), self.assertRaises(SystemExit):
+            client["main"]()
+        self.assertEqual(review.call_count, 4)
+
     @patch("collect.disk_check")
     @patch("guest_edit.dashboard_config", return_value={})
     def test_disk_check(self, config, check):

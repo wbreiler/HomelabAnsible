@@ -785,6 +785,17 @@ export function reconcileMoves(saved, instances, pairs) {
   return { selection, changed };
 }
 
+export function migrationCommand(routes) {
+  const parts = ["console/nash migration-check"];
+  for (const { guest: g, target } of routes) {
+    if (!/^[1-9][0-9]{2,8}$/.test(g.ID) || !Object.hasOwn(guestKinds, g.Type) ||
+        !["running", "stopped"].includes(g.State) || target === g.Host ||
+        ![g.Name, g.Host, target].every(v => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(v))) return null;
+    parts.push("--route", g.ID, guestKinds[g.Type], g.Host, g.Name, g.State, target);
+  }
+  return parts.join(" ");
+}
+
 export function migrationTotals(routes) {
   if (!routes.length || routes.some(r => r.result !== "Passed" || !r.capacity?.length)) return null;
   const totals = new Map();

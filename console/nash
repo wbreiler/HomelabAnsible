@@ -56,6 +56,72 @@ def find(data, prefix):
     return matches[0]
 
 
+def migration_totals(routes):
+    totals = {}
+    for route in routes:
+        capacity = route.get("capacity")
+        spec = route["spec"]
+        if route["result"] != "Passed" or not capacity:
+            return None
+        if spec["state"] == "running" and not any("devices" not in c and c["resource"] == "RAM" for c in capacity):
+            return None
+        for c in capacity:
+            if c.get("shared"):
+                continue
+            if any(type(c.get(k)) not in (int, float) or not 0 <= c[k] < float("inf") for k in ("required", "free")):
+                return None
+            resource = "Storage · " + c["resource"] if "devices" in c else "RAM"
+            key = spec["target"], resource
+            row = totals.setdefault(key, dict(target=key[0], resource=resource, required=0, free=c["free"], guests=[]))
+            row["required"] += c["required"]
+            row["free"] = min(row["free"], c["free"])
+            row["guests"].append(spec["id"])
+    return [totals[k] for k in sorted(totals)]
+
+
+def check_routes(args, parser):
+    import requests
+    from collect import migration_check
+    from guest_edit import dashboard_config
+    selected = {}
+    for vmid, kind, node, name, status, target in args.route:
+        if (not re.fullmatch("[1-9][0-9]{2,8}", vmid) or kind not in ("qemu", "lxc")
+                or status not in ("running", "stopped") or node == target or vmid in selected
+                or not all(re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9._-]*", v) for v in (node, name, target))):
+            parser.error("Use one valid route per guest with a different destination.")
+        selected[vmid] = (dict(vmid=int(vmid), type=kind, node=node, name=name, status=status), target)
+    cfg = dashboard_config()
+    routes = []
+    for guest, target in selected.values():
+        try:
+            route = migration_check(cfg, guest, target)
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            route = dict(result="Unavailable", notes=["Cannot read the current migration status."],
+                         spec=dict(id=guest["vmid"], target=target))
+        routes.append(route)
+        if not args.json:
+            print(guest["vmid"], guest["name"], guest["node"], "→", target, route["result"], route.get("mode", ""))
+            for resource in route.get("capacity", []):
+                label = resource["resource"] + " " + ", ".join(resource.get("devices", []))
+                if resource.get("shared"):
+                    print("  ", label, "· shared")
+                else:
+                    print("  ", label, f"· {resource['required'] / 2**30:.2f} GiB required")
+            for note in route["notes"]:
+                print("  ", note)
+    totals = migration_totals(routes)
+    if args.json:
+        print(json.dumps(dict(routes=routes, totals=totals)))
+    elif totals is None:
+        print("Combined capacity unavailable. Review every route.")
+    else:
+        for row in totals:
+            delta = row["free"] - row["required"]
+            print(row["target"], row["resource"], f"{abs(delta) / 2**30:.2f} GiB", "short" if delta < 0 else "remaining")
+        print("Read-only estimate. No space reserved or guests moved.")
+    return int(totals is None or any(r["required"] > r["free"] for r in totals))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="Print machine-readable results")
@@ -104,6 +170,9 @@ def main():
     copy.add_argument("target")
     copy.add_argument("storage")
     copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
+    moves = commands.add_parser("migration-check", help="Check selected migrations and combined capacity without moving guests")
+    moves.add_argument("--route", action="append", nargs=6, required=True,
+                       metavar=("VMID", "KIND", "SOURCE", "NAME", "STATE", "TARGET"))
     disk = commands.add_parser("disk-check", help="Check a same-host storage move without submitting it")
     disk.add_argument("id", type=int)
     disk.add_argument("kind", choices=["lxc", "qemu"])
@@ -112,6 +181,8 @@ def main():
     disk.add_argument("device")
     disk.add_argument("target")
     args = parser.parse_args()
+    if args.command == "migration-check":
+        return check_routes(args, parser)
     if args.command == "disk-check":
         import requests
         from collect import disk_check

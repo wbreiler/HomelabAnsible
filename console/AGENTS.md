@@ -233,6 +233,10 @@ replace a stale selection with all eligible routes.
 Keep selected routes visible in the counts after filtering. Require all
 selected routes to pass before summing capacity. Use minimum free space
 per destination and resource. Never submit a batch from the check page.
+Bind copied migration commands to the selected VMID, type, host, name,
+state and target. Use only shell-safe values. Reject duplicate guests.
+Share migration_check with the CLI. Keep aggregate limits consistent with
+the browser and return a nonzero exit code for incomplete or short capacity.
 Keep migration checks read-only. Use the same live review for each managed
 guest and known peer without issuing approval tokens or queuing tasks.
 Treat stale inventory and unavailable checks separately from refusals.

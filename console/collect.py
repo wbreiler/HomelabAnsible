@@ -475,6 +475,24 @@ def pinned_lxc(cfg, guest, options, target):
     return f"Preserve CPU pinning ({cpus}) and NUMA memory nodes ({mems}) on {target}."
 
 
+def migration_check(cfg, row, target):
+    spec = dict(id=row["vmid"], name=row["name"], kind=row["type"], host=row["node"],
+                state=row["status"], action="migrate", target=target)
+    if not managed(cfg, row):
+        return dict(spec=spec, result="Blocked", notes=["This guest is outside the managed guest list."])
+    capacity = []
+    try:
+        _, args, _, notes = review(cfg, spec, capacity=capacity)
+    except ValueError as exc:
+        if type(exc) is not ValueError:
+            raise
+        return dict(spec=spec, result="Blocked", notes=[str(exc)])
+    mode = "Live" if args.get("online") else "Restart" if args.get("restart") else "Offline"
+    if row["vmid"] in cfg.get("ACCESS_SERVICES", []):
+        notes = ["Moving this access service can interrupt dashboard access.", *notes]
+    return dict(spec=spec, result="Passed", mode=mode, notes=notes, capacity=capacity)
+
+
 def migration(cfg, guest, options, base, target, capacity=None):
     if not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", target) or target == guest["node"]:
         raise ValueError("Choose a different destination host.")

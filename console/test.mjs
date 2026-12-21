@@ -602,7 +602,11 @@ assert.equal(diskMove.phase, "Updating disk configuration");
 assert.deepEqual(diskMove.disks, {});
 assert.equal(migrationChunk(diskMove, transferLines("transferred 2.0 MiB of 4.0 MiB (50.00%)")).disks.efidisk0.percent, 50);
 
-import { migrationTotals, reconcileMoves } from "./data.js";
+import { migrationCommand, migrationTotals, reconcileMoves } from "./data.js";
+const cliRoute = { guest: { ID: 101, Name: "guest-1", Host: "one", State: "running", Type: "LXC" }, target: "two" };
+assert.equal(migrationCommand([cliRoute]), "console/nash migration-check --route 101 lxc one guest-1 running two");
+assert.equal(migrationCommand([{ ...cliRoute, target: "two;reboot" }]), null);
+assert.equal(migrationCommand([{ ...cliRoute, guest: { ...cliRoute.guest, Name: "$(echo bad)" } }]), null);
 const savedRoute = { ID: 42, Type: "LXC", Name: "example", Host: "a", State: "running", target: "b" };
 const matchMove = (instances, eligible = true) => reconcileMoves([savedRoute], instances,
   [{ guest: savedRoute, target: "b", eligible }]);

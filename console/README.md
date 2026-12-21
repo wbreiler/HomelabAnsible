@@ -548,6 +548,14 @@ After an inventory refresh, review guests at their destination, missing
 identities and changed power states separately. Dismiss those entries
 before selecting new routes for the same guests. Placement alone cannot
 confirm that a migration succeeded.
+Expand **Recheck selected routes with CLI or Codex** and copy the command.
+Run it from the repository root on the controller. Use one
+`--route VMID KIND SOURCE NAME STATE TARGET` per guest after
+`console/nash migration-check`. Add `--json` before the subcommand for scripts.
+The command checks the live identities with the local dashboard configuration.
+It exits with status 1 for a refusal, missing data or combined capacity
+shortfall. It never submits a move or uses a previous approval.
+
 After every selected route passes, the table sums RAM and local storage
 by destination. It uses the lowest free reading for each resource and does
 not credit outgoing guests. A shortfall can appear even when each guest

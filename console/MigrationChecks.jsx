@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
+  Alert, Button, CopyToClipboard, ExpandableSection, Header, Link, Select, SpaceBetween, StatusIndicator, Table, TextFilter,
 } from "@cloudscape-design/components";
-import { gib, guestKinds, migrationTotals, reconcileMoves } from "./data";
+import { gib, guestKinds, migrationCommand, migrationTotals, reconcileMoves } from "./data";
 
 export function DestinationCapacity({ rows }) {
   if (!rows?.length) return null;
@@ -20,6 +20,7 @@ export function DestinationCapacity({ rows }) {
 function SelectedMoves({ routes, hidden, clear, running }) {
   const totals = migrationTotals(routes);
   const conflict = new Set(routes.map(r => r.guest.ID)).size !== routes.length;
+  const command = !conflict && migrationCommand(routes);
   const short = totals?.some(r => r.required > r.free);
   return <SpaceBetween size="s">
     <Header variant="h3" actions={<Button disabled={running} onClick={clear}>Clear selection</Button>}>
@@ -27,6 +28,10 @@ function SelectedMoves({ routes, hidden, clear, running }) {
     </Header>
     <div>{routes.filter(r => r.guest.Type === "LXC" && r.guest.State === "running").length} running containers would restart · {" "}
       {routes.filter(r => r.guest.Access).length} access services · {hidden} hidden by filter</div>
+    {command && <ExpandableSection headerText="Recheck selected routes with CLI or Codex">
+      <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy migration check"
+        copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+    </ExpandableSection>}
     {conflict ? <Alert type="warning">Select only one destination per guest.</Alert> :
       !totals ? <Alert>Combined capacity requires a passing check for every selected route.</Alert> :
       <>

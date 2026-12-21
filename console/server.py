@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -1102,17 +1102,7 @@ def inspect_resource(kind, resource, view):
                 abort(400)
             if not managed(cfg, row) or row.get("template"):
                 abort(404)
-            spec = dict(id=row["vmid"], name=row["name"], kind=row["type"], host=row["node"],
-                        state=row["status"], action="migrate", target=target)
-            try:
-                capacity = []
-                _, args, _, notes = review(cfg, spec, capacity=capacity)
-            except ValueError as exc:
-                if type(exc) is not ValueError:
-                    raise
-                return jsonify(spec=spec, result="Blocked", notes=[str(exc)])
-            mode = "Live" if args.get("online") else "Restart" if args.get("restart") else "Offline"
-            return jsonify(spec=spec, result="Passed", mode=mode, notes=notes, capacity=capacity)
+            return jsonify(migration_check(cfg, row, target))
         if kind == "storage" and view == "runtime":
             data = api(cfg, base + "/status")
             return jsonify([pick(data, "type active enabled shared content used avail total")])
