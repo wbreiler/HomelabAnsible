@@ -373,6 +373,12 @@ a fresh check. The controller command is
 
 ## Backup runs
 
+After **Back up now**, Nash Cloud checks the completed task against the
+exact Mnemosyne archive. **Open restore point** appears when refreshed
+inventory contains that record. PBS verification is a separate check.
+If the task log is incomplete, exceeds 3,999 lines or the archive cannot
+be confirmed, inspect task output and Backups before submitting another job.
+
 Open **Storage → Backup runs** for recent Proxmox backup tasks.
 Select a run to follow its output and guest results. **Archived backup runs**
 searches retained tasks on both hosts. Leave VMID blank for multi-guest

@@ -7,14 +7,14 @@ import ssl
 import threading
 import time
 from urllib.parse import quote, urlencode
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import verify_placement, OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
+from collect import restore_record, verify_placement, OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -348,6 +348,51 @@ def guest_action(phase):
         operations.release()
 
 
+def backup_result(spec, task, status):
+    vmid, host, kind = spec["id"], spec["host"], spec["kind"]
+    prefix = "vm" if kind == "qemu" else "ct"
+    if (status.get("upid") != task or status.get("node") != host or
+            status.get("type") != "vzdump" or str(status.get("id")) != str(vmid)):
+        return jsonify(status="unverified", reason="Backup task identity could not be confirmed.")
+
+    path = f"/nodes/{host}/tasks/{quote(task, safe='')}/log"
+    markers = []
+    for offset in range(0, 4000, 200):
+        page = api(cfg, f"{path}?start={offset}&limit=200")
+        for number, line in enumerate(page, offset + 1):
+            if line["n"] != number:
+                return jsonify(status="unverified", reason="Backup output is incomplete.")
+            text = line["t"]
+            if text.startswith(("INFO: starting new backup job:", "INFO: Starting Backup of VM",
+                                "INFO: creating Proxmox Backup Server archive", "INFO: Finished Backup of VM",
+                                "ERROR: Backup of VM")):
+                markers.append("" if private_line.search(text) else text)
+        if len(page) < 200:
+            break
+    else:
+        return jsonify(status="unverified", reason="Backup output exceeds the review limit.")
+
+    if (len(markers) != 4 or not markers[0].startswith("INFO: starting new backup job: vzdump ") or
+            re.findall(r" --storage (\S+)", markers[0]) != ["mnemosyne"] or
+            markers[1] != f"INFO: Starting Backup of VM {vmid} ({kind})" or
+            not re.fullmatch(rf"INFO: Finished Backup of VM {vmid} \(\d+:\d+:\d+\)", markers[3])):
+        return jsonify(status="unverified", reason="Cannot confirm a single completed backup to Mnemosyne.")
+    archive = re.fullmatch(rf"INFO: creating Proxmox Backup Server archive '{prefix}/{vmid}/([0-9TZ:-]{{20}})'", markers[2])
+    if not archive:
+        return jsonify(status="unverified", reason="Cannot identify the created archive.")
+    date = archive[1]
+    try:
+        stamp = int(datetime.strptime(date, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return jsonify(status="unverified", reason="Invalid archive timestamp.")
+    backups = api(cfg, f"/nodes/{host}/storage/mnemosyne/content?content=backup&vmid={vmid}")
+    try:
+        verified = restore_record(backups, f"mnemosyne:backup/{prefix}/{vmid}/{date}", stamp, kind)
+    except ValueError as exc:
+        return jsonify(status="unverified", reason=str(exc))
+    return jsonify(status="completed", backup=f"{cfg['PBS_STORE']}/{prefix}/{vmid}/{stamp}", verified=verified == "ok")
+
+
 def snapshot_result(spec, task, status):
     def unknown(reason):
         return jsonify(status="unverified", reason=reason)
@@ -442,6 +487,8 @@ def task_status(ref):
             return jsonify(status="completed", observed=observed)
         if spec["action"] in ("snapshot", "delete-snapshot"):
             return snapshot_result(spec, task, status)
+        if spec["action"] == "backup":
+            return backup_result(spec, task, status)
         return jsonify(status="completed")
     except (requests.RequestException, ValueError, KeyError):
         return jsonify(error="Could not read task status. Check Activity log."), 502

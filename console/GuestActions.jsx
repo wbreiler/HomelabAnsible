@@ -152,6 +152,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const snapshots = local.filter(s => s.State === "available" && s.Host === item.Host &&
     Number.isSafeInteger(s.epoch) && s.epoch > 0 && local.filter(p => p.Snapshot === s.Snapshot).length === 1)
     .map(s => ({ label: s.Snapshot, value: deletionLink(item, s.Snapshot, s.epoch), description: s.Created, created: s.epoch }));
+  const points = result?.backup && !errors.includes("PBS backup inventory") ? backups.filter(b => b.Volume === result.backup) : [];
   const verified = result?.snapshot && snapshots.find(s => s.label === result.snapshot && s.created === result.created);
   const linked = snapshots.find(s => s.value === reviewPath);
   const [input, setSnapshot] = useState(linked?.value || "");
@@ -201,11 +202,12 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         const { status, observed, target, desired } = data;
         const position = observed?.node ? " Observed " + observed.status + " on " + observed.node + "." : "";
         if (status === "completed") {
-          const message = data.snapshot ? `Confirmed snapshot ${data.snapshot} · ${data.memory ? "Disk and memory" : "Disk only"}.` :
+          const message = data.backup ? "Restore point found on Mnemosyne. " + (data.verified ? "PBS verification passed." : "PBS verification pending or unavailable.") :
+            data.snapshot ? `Confirmed snapshot ${data.snapshot} · ${data.memory ? "Disk and memory" : "Disk only"}.` :
             data.removed ? "Confirmed removal of snapshot " + data.removed + "." : "Task completed." + position;
-          report({ type: "success", text: message + " Refreshing inventory.", snapshot: data.snapshot, created: data.created });
+          report({ type: "success", text: message + " Refreshing inventory.", backup: data.backup, snapshot: data.snapshot, created: data.created });
         } else if (status === "unverified") {
-          report({ type: "warning", text: "Proxmox reported success. " + data.reason + " Inspect the snapshot list before retrying." });
+          report({ type: "warning", text: "Proxmox reported success. " + data.reason + " Check task output and inventory before retrying." });
         } else if (status === "warning") {
           report({ type: "warning", text: "Proxmox ended the task with warnings. Inspect the output and verify guest state." });
         } else if (status === "failed") {
@@ -275,6 +277,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
     <SpaceBetween size="s">
       {result && <Alert type={result.type} dismissible={!task} onDismiss={() => report(null)}>
         {result.text} {verified && <Link href={"#snapshots/" + encodeURIComponent(item.ID + "|" + verified.label)}>Open snapshot</Link>}{" "}
+        {points.length === 1 && <Link href={"#backups/" + encodeURIComponent(result.backup)}>Open restore point</Link>}{" "}
         {!result.reviewOnly && (log ?
           <Link href={"#activity/" + log}>View task output</Link> : <Link href="#activity">Activity log</Link>)}
       </Alert>}

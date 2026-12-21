@@ -822,6 +822,37 @@ with patch.object(server, "api") as api:
     assert client.get(url, **opts).json == dict(status="completed", snapshot="before", memory=True, created=100)
     assert all(len(call.args) == 2 for call in api.call_args_list)
 
+with patch.object(server, "api") as api, patch.dict(server.cfg, PBS_STORE="store"):
+    with server.app.test_request_context("/"):
+        url = "/guest/task/" + server.track_task(dict(spec, kind="qemu", action="backup"), task)[0].json["task"]
+    stopped = dict(done, upid=task, node="src", type="vzdump", id="104", starttime=90)
+    archive = "vm/104/1970-01-01T00:01:40Z"
+    lines = ["INFO: starting new backup job: vzdump 104 --storage mnemosyne",
+             "INFO: Starting Backup of VM 104 (qemu)",
+             f"INFO: creating Proxmox Backup Server archive '{archive}'",
+             "INFO: Finished Backup of VM 104 (00:00:20)"]
+    point = dict(volid="mnemosyne:backup/" + archive, ctime=100, subtype="qemu",
+                 content="backup", verification=dict(state="ok"), notes="private")
+
+    def page(texts):
+        return [dict(n=i, t=text) for i, text in enumerate(texts, 1)]
+
+    for status, output, records in [
+            (dict(stopped, id=""), lines, [point]), (stopped, lines[:-1], [point]),
+            (stopped, lines + lines, [point]), (stopped, lines[::-1], [point]),
+            (stopped, [lines[0] + " --storage other", *lines[1:]], [point]),
+            (stopped, [t.replace("vm/104", "ct/104") for t in lines], [point]),
+            (stopped, lines, [point, point]), (stopped, lines, [dict(point, ctime=99)]),
+            (stopped, lines, [dict(point, verification=dict(state="failed"))])]:
+        api.side_effect = [status, page(output), records]
+        result = client.get(url, **opts)
+        assert result.json["status"] == "unverified" and "private" not in result.text
+    output = page(lines[:2] + ["private"] * 198 + lines[2:])
+    api.side_effect = [stopped, output[:200], output[200:], [point]]
+    assert client.get(url, **opts).json == dict(status="completed", backup="store/vm/104/100", verified=True)
+    assert api.call_args_list[-2].args[1].endswith("/log?start=200&limit=200")
+    assert all(len(call.args) == 2 for call in api.call_args_list)
+
 assert client.post("/logout", headers={"Origin": origin}, **opts).status_code == 200
 assert client.get("/api", **opts).status_code == 401
 print("PASS: proxy, session, callback, owner, origin, power request and sign-out")

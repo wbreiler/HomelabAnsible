@@ -93,7 +93,10 @@ infer guest membership from a host backup task or success from a transfer
 percentage. Read backup events through existing task handles. Require an explicit
 per-guest finish marker for completion. Link only a unique Mnemosyne
 archive match by type, ID and exact timestamp. Never infer schedule
-membership or restore success from a task result.
+membership or restore success from a task result. For manual backup
+completion require the tracked single-guest task, ordered log markers
+and a unique matching storage record. Report PBS verification separately.
+Never retry a write when confirmation fails.
 Match live guest task suggestions by source host, VMID and compatible
 task type. Label batch backups separately and never infer lock ownership.
 Keep only recognized LXC sync amounts, durations and phase labels. Guest
