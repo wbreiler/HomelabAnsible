@@ -1280,6 +1280,11 @@ PBS records before recovery. Never retry automatically or delete evidence.
 
 ### Launch checks
 
+In **Create VM** or **Create LXC**, check **Estimated capacity** as you
+change RAM and disk size. The table subtracts the request from the latest
+host and storage inventory. VM estimates include 4 MiB for EFI. Unknown
+capacity or an unconfirmed installer leaves the live check to the runner.
+
 For new guests, the CLI and dashboard show live checks in the job log before
 Terraform plans and again before it applies. The runner checks quorum, guest
 ID and name, the online host’s free RAM, storage type and available space

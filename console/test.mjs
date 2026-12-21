@@ -757,7 +757,7 @@ assert.deepEqual(refs.map(r => r.lookups.map(l => l.url)), [
 ]);
 assert.equal(ruleReferences("+guest/guestSet", { label: "Host" }).length, 0);
 
-import { launchReview, launchSlots, launchStatus } from "./launch.js";
+import { launchReview, launchSlots, launchStatus, launchCapacity } from "./launch.js";
 const worker = { slots: { 101: "192.0.2.1/24", 102: "192.0.2.2/24", 103: "192.0.2.3/24", 104: "192.0.2.4/24" }, occupied: ["101"] };
 const guests = { guests: [{ vmid: 102, name: "nc-used" }], networks: [{ ip: "192.0.2.3/32" }] };
 const choices = launchSlots(worker, guests);
@@ -765,6 +765,24 @@ assert.deepEqual(choices.map(o => o.disabled), [true, true, true, false]);
 assert(launchSlots({ slots: worker.slots }, guests).every(o => o.disabled));
 assert(launchSlots(worker, null).every(o => o.disabled));
 const form = { tool: "terraform", kind: "vm", slot: "104", name: "nc-demo", cores: "2", memory: "2048", disk: "24", key: "ignored" };
+const launchTarget = { node: "a", placement: { storage: "local", vm: "s:iso/os.iso", lxc: "s:vztmpl/os.tar" } };
+const launchInventory = {
+  nodes: [{ node: "a", status: "online", maxmem: 8 * 2 ** 30, mem: 3 * 2 ** 30 }],
+  storage: [{ node: "b", storage: "local", status: "available", maxdisk: 2 ** 40, disk: 0, content: "images" },
+    { node: "a", storage: "local", status: "available", maxdisk: 32 * 2 ** 30, disk: 8 * 2 ** 30, content: "images,rootdir" }],
+  images: [{ node: "Shared", volid: launchTarget.placement.vm, content: "iso", size: 100 },
+    { node: "b", volid: launchTarget.placement.lxc, content: "vztmpl", size: 100 }],
+};
+const estimate = launchCapacity(form, launchTarget, launchInventory);
+assert.equal(estimate.media, true);
+assert.deepEqual(estimate.rows.map(r => r.remaining), [3 * 2 ** 30, -4 * 2 ** 20]);
+const ctEstimate = launchCapacity({ ...form, kind: "lxc", disk: "8" }, launchTarget, launchInventory);
+assert.equal(ctEstimate.media, false);
+assert.equal(ctEstimate.rows[1].remaining, 16 * 2 ** 30);
+assert.equal(launchCapacity({ ...form, disk: "" }, launchTarget, launchInventory).rows[1].remaining, null);
+assert(launchCapacity(form, launchTarget, null).rows.every(r => r.remaining === null));
+assert(launchCapacity(form, launchTarget, { ...launchInventory, nodes: [], storage: launchInventory.storage.slice(0, 1) })
+  .rows.every(r => r.free === null));
 const launch = changes => launchReview({ ...form, ...changes }, choices, guests);
 assert.equal(launch({}).command, "console/nash plan vm 104 nc-demo --cores 2 --memory 2048 --disk 24");
 assert.equal(launch({}).spec.key, "");

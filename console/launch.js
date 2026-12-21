@@ -10,6 +10,31 @@ export function launchSlots(data, inventory) {
   });
 }
 
+function validDisk(form) {
+  return /^\d+$/.test(form.disk) && Number(form.disk) >= (form.kind === "vm" ? 24 : 8) && Number(form.disk) <= 64;
+}
+
+export function launchCapacity(form, { node, placement }, inventory) {
+  const vm = form.kind === "vm";
+  const hosts = inventory?.nodes?.filter(h => h.node === node) || [];
+  const stores = inventory?.storage?.filter(s => s.node === node && s.storage === placement.storage) || [];
+  const host = hosts.length === 1 && hosts[0].status === "online" && hosts[0];
+  const pool = stores.length === 1 && stores[0].status === "available" &&
+    stores[0].content?.split(",").includes(vm ? "images" : "rootdir") && stores[0];
+  const media = inventory?.images?.some(i => i.volid === placement[form.kind] &&
+    (i.node === node || i.node === "Shared") && i.content === (vm ? "iso" : "vztmpl") && i.size > 0);
+  function row(resource, total, used, requested) {
+    const free = Number.isFinite(total) && Number.isFinite(used) && total > 0 && used >= 0 && used <= total
+      ? total - used : null;
+    return { resource, free, requested, remaining: free == null || requested == null ? null : free - requested };
+  }
+  return { media, rows: [
+    row("RAM · " + node, host?.maxmem, host?.mem, Number(form.memory) * 2 ** 20),
+    row("Disk · " + placement.storage, pool?.maxdisk, pool?.disk,
+      validDisk(form) ? Number(form.disk) * 2 ** 30 + (vm ? 4 * 2 ** 20 : 0) : null),
+  ] };
+}
+
 export function launchReview(form, options, inventory) {
   const slot = options.find(o => o.value === form.slot);
   if (!slot || slot.disabled) return { error: slot?.description || "Choose an unclaimed VMID and address." };
@@ -18,7 +43,7 @@ export function launchReview(form, options, inventory) {
   if (inventory.guests.some(g => g.name === form.name)) return { error: "This guest name is already in use." };
   const vm = form.kind === "vm";
   const min = vm ? 24 : 8;
-  if (!/^\d+$/.test(form.disk) || Number(form.disk) < min || Number(form.disk) > 64)
+  if (!validDisk(form))
     return { error: "Choose a whole disk size from " + min + " to 64 GiB." };
   const key = vm ? "" : form.key.trim().split(/\s+/).slice(0, 2).join(" ");
   if (!vm && !/^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-P][A-Za-z0-9+/]{42}$/.test(key))

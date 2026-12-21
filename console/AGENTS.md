@@ -315,6 +315,8 @@ Run check_guest_actions.py after guest control changes. Inspect all refusals.
 Reuse the runner's create-only workflow for both Instances launch forms.
 Expose only slot occupancy and approved placement fields. Keep claimed
 or state-bearing slots unavailable at preview and apply. Never clear a claim.
+Keep launch estimates advisory. Match local storage and images to the
+selected host and count shared images once. Show unknowns for missing data.
 Check live quorum, identity, host RAM, disk space, installer and VLAN
 before plan and saved apply. Compare launch inputs before claiming a slot.
 Strip SSH key comments and omit public keys from history and CLI examples.

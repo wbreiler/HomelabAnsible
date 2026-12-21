@@ -1,5 +1,6 @@
 import LaunchStatus from "./LaunchStatus";
-import { launchSlots, launchReview } from "./launch";
+import { gib } from "./data";
+import { launchSlots, launchReview, launchCapacity } from "./launch";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Alert,
@@ -15,6 +16,30 @@ import {
   SpaceBetween,
   StatusIndicator,
 } from "@cloudscape-design/components";
+
+function LaunchCapacity({ form, data, inventory }) {
+  const { media, rows } = launchCapacity(form, data, inventory);
+  const { bridge, vlan } = data.placement;
+  return <SpaceBetween size="xs">
+    <Table variant="embedded" items={rows} trackBy="resource"
+      header={<Header variant="h3" description="Based on the latest inventory. The runner checks again before planning and applying.">
+        Estimated capacity
+      </Header>}
+      columnDefinitions={[
+        { header: "Resource", cell: r => r.resource },
+        { header: "Available", cell: r => r.free == null ? "Unknown" : gib(r.free) },
+        { header: "Requested", cell: r => gib(r.requested) },
+        { header: "After launch", cell: r => r.remaining == null ? "—" : r.remaining < 0
+          ? <StatusIndicator type="warning">Short by {Math.ceil(-r.remaining / 2 ** 20).toLocaleString()} MiB</StatusIndicator>
+          : gib(r.remaining) },
+      ]} />
+    {form.kind === "vm" && <Box>Disk calculation includes 4 MiB for EFI.</Box>}
+    <Box>{data.node} · {bridge} · VLAN {vlan}</Box>
+    <StatusIndicator type={media ? "success" : "warning"}>
+      {media ? "Listed in inventory" : "Installer unconfirmed"} · {data.placement[form.kind]}
+    </StatusIndicator>
+  </SpaceBetween>;
+}
 
 function summary(s, data) {
   if (s.workflow === "guest-copy")
@@ -288,10 +313,7 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
                     })}
                     {field("disk", "Disk size in GiB", null, form.kind === "vm" ? "24–64" : "8–64")}
                   </ColumnLayout>
-                  {data.placement && <Box>
-                    {data.node} · {data.placement.storage} · {data.placement.bridge} · VLAN {data.placement.vlan}
-                    {" · "}{data.placement[form.kind]}
-                  </Box>}
+                  {data.placement && <LaunchCapacity form={form} data={data} inventory={inventory} />}
                   {!slots.some(s => !s.disabled) && <Alert type="warning">No unclaimed slots are available. Check the runner and inventory before requesting a new reservation.</Alert>}
                   {form.kind === "lxc" ? (
                     field("key", "Root SSH public key", null, "ssh-ed25519 …")
