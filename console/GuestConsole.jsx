@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, ButtonDropdown, Checkbox, Header, SpaceBetween, StatusIndicator, Toggle } from "@cloudscape-design/components";
-import { keyMenu, sendConsoleKey } from "./consoleKeys";
+import { keyboardRows, keyMenu, modifierNames, sendConsoleKey } from "./consoleKeys";
 import { consoleLink, guestKinds } from "./data";
 
 export function AccessWarning({ item, acknowledged, acknowledge, busy }) {
@@ -26,10 +26,30 @@ export function ConsoleTab({ item }) {
   </main>;
 }
 
+function ConsoleKeyboard({ active }) {
+  const [selected, select] = useState([]);
+  function send(id) {
+    select([]);
+    sendConsoleKey(active.current?.rfb, id, selected);
+  }
+  return <SpaceBetween size="xs">
+    <div>Choose modifiers for the next on-screen key. Super is the Windows key. Letters and digits use a US layout.</div>
+    <SpaceBetween direction="horizontal" size="s" alignItems="center">
+      {modifierNames.map(name => <Checkbox key={name} checked={selected.includes(name)}
+        onChange={e => select(e.detail.checked ? [...selected, name] : selected.filter(k => k !== name))}>{name}</Checkbox>)}
+      <Button disabled={!selected.length} onClick={() => select([])}>Clear modifiers</Button>
+    </SpaceBetween>
+    {keyboardRows.map(row => <div key={row[0]} className="console-key-row">
+      {row.map(id => <Button key={id} onClick={() => send(id)}>{id}</Button>)}
+    </div>)}
+  </SpaceBetween>;
+}
+
 export default function GuestConsole({ item, accessConfirmation, standalone = false }) {
   const [state, change] = useState(standalone ? "review" : "closed");
   const [viewOnly, setViewOnly] = useState(false);
   const [fit, setFit] = useState(true);
+  const [keyboard, showKeyboard] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [displayError, setDisplayError] = useState(false);
   const viewer = useRef(null);
@@ -43,6 +63,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
     connection?.rfb?.disconnect();
     connection?.socket?.close();
     setDisplayError(false);
+    showKeyboard(false);
     setFullscreen(false);
     change(next);
   }
@@ -103,6 +124,7 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
   const inputToggle = <Toggle checked={viewOnly} disabled={state === "connecting"} onChange={({ detail }) => {
     const rfb = active.current?.rfb;
     if (rfb) rfb.viewOnly = detail.checked;
+    showKeyboard(false);
     setViewOnly(detail.checked);
   }}>View only</Toggle>;
 
@@ -138,12 +160,18 @@ export default function GuestConsole({ item, accessConfirmation, standalone = fa
       }}>Fit to window</Toggle>
       <ButtonDropdown items={keyMenu} disabled={!connected || viewOnly}
         onItemClick={({ detail }) => sendConsoleKey(active.current?.rfb, detail.id)}>Send key</ButtonDropdown>
+      <Button disabled={!connected || viewOnly} onClick={() => showKeyboard(!keyboard)}>
+        {keyboard ? "Hide keyboard" : "Show keyboard"}
+      </Button>
       {document.fullscreenEnabled && <Button disabled={!connected} onClick={toggleFullscreen}>
         {fullscreen ? "Exit full screen" : "Full screen"}
       </Button>}
       <Button onClick={() => close()}>Disconnect</Button>
     </SpaceBetween>
     {displayError && <Alert type="warning">Full screen is unavailable. Use the embedded viewer.</Alert>}
+    {keyboard && connected && !viewOnly && <div role="group" aria-label="On-screen keyboard" className="console-keyboard">
+      <ConsoleKeyboard active={active} />
+    </div>}
     <div ref={screen} role="region" aria-label="Guest console" className="guest-screen" />
   </div>;
 }

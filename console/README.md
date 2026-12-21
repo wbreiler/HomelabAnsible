@@ -406,6 +406,11 @@ Select **View only** before connecting or during a session to block keyboard
 and pointer input in this viewer. This is a local control and leaves guest
 permissions unchanged. Turn off **Fit to window** for native pixels and
 scrollbars. **Full screen** keeps the controls and disconnect button visible.
+Choose **Show keyboard** to send combinations the browser might intercept.
+Select Ctrl, Alt, Shift or Super before an on-screen key. Modifiers apply
+once. The physical keyboard is independent. Hiding the keyboard, turning
+on View only or disconnecting clears the selection. The guest keyboard
+layout can affect which character appears.
 Use **Send key** for Escape, Tab, F1–F12 or Ctrl+Alt+F1–F12. The latter can
 switch Linux virtual terminals. Reconnect explicitly after a dropped session.
 

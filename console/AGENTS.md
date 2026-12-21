@@ -14,6 +14,9 @@ Never expose PVE tickets or API tokens. Mock all console connections to PVE.
 Test keyboard and pointer blocking in View only, full-screen exit, shortcut
 modifier release and reconnect with a simulated RFB endpoint. Never capture
 console contents or forward shortcuts while input is disabled.
+Keep on-screen modifiers local until a supported key is selected. Release
+them in reverse order even on errors. Clear selections on hide, View only
+and disconnect. Do not buffer text or copy from the clipboard.
 Run test_console.py on Debian. Keep the single-process limit for session revocation.
 Keep approved access services in ACCESS_SERVICES and MANAGED_GUESTS.
 Require the additional lockout acknowledgment on power, reviewed writes,

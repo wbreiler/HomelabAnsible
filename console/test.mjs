@@ -1,4 +1,4 @@
-import { sendConsoleKey } from "./consoleKeys.js";
+import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
 import { archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
@@ -572,3 +572,25 @@ assert.deepEqual(migrationTotals(moves).map(r => [r.target, r.resource, r.requir
 assert.equal(migrationTotals([...moves, { result: "Blocked" }]), null);
 assert.equal(migrationTotals([routeSample(4, "a", null)]), null);
 assert.equal(migrationTotals([{ ...moves[0], capacity: [] }]), null);
+
+const events = [];
+const keyboard = { sendKey: (...args) => events.push(args) };
+sendConsoleKey(keyboard, "Delete", ["Ctrl", "Alt"]);
+sendConsoleKey(keyboard, "F1", ["Unknown"]);
+sendConsoleKey({ ...keyboard, viewOnly: true }, "A", ["Super"]);
+assert.deepEqual(events, []);
+sendConsoleKey(keyboard, "C", ["Ctrl", "Shift"]);
+assert.deepEqual(events, [[0xffe3, "ControlLeft", true], [0xffe1, "ShiftLeft", true], [67, "KeyC"],
+  [0xffe1, "ShiftLeft", false], [0xffe3, "ControlLeft", false]]);
+events.length = 0;
+assert.throws(() => sendConsoleKey({ sendKey: (...args) => {
+  if (args[1] === "AltLeft") throw Error("disconnected");
+  events.push(args);
+} }, "Tab", ["Ctrl", "Alt"]));
+assert.deepEqual(events.at(-1), [0xffe3, "ControlLeft", false]);
+for (const id of keyboardRows.flat()) {
+  events.length = 0;
+  sendConsoleKey(keyboard, id);
+  assert.equal(events.length, 1, id);
+  assert.ok(Number.isInteger(events[0][0]));
+}

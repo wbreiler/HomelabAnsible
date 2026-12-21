@@ -319,6 +319,28 @@ meter::-webkit-meter-optimum-value {
   height: min(58vh, 640px);
   min-height: 0;
 }
+.console-keyboard {
+  max-height: 40dvh;
+  overflow: auto;
+  padding: 4px;
+  border-block: 1px solid var(--line);
+}
+.console-tab .console-keyboard,
+.guest-viewer:fullscreen .console-keyboard {
+  max-height: 40%;
+  box-sizing: border-box;
+}
+.console-key-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.console-key-row button {
+  min-width: 40px;
+  padding-inline: 9px;
+  border-radius: 6px;
+}
 .guest-viewer:fullscreen {
   background: var(--paper);
   box-sizing: border-box;

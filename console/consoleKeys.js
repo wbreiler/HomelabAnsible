@@ -1,28 +1,48 @@
 // X11 keysyms and DOM codes for standard RFB and QEMU extended keyboard events.
 const functionKeys = Array.from({ length: 12 }, (_, i) => "F" + (i + 1));
-const keys = new Map([["Escape", 0xff1b], ["Tab", 0xff09],
-  ...functionKeys.map((code, i) => [code, 0xffbe + i])]);
-
 export const keyMenu = [
-  ...[...keys.keys()].map(id => ({ id, text: id })),
+  ...["Escape", "Tab", ...functionKeys].map(id => ({ id, text: id })),
   { text: "Virtual terminals", items: functionKeys.map(code => ({ id: "vt-" + code, text: "Ctrl+Alt+" + code })) },
 ];
 
-export function sendConsoleKey(rfb, id) {
+const modifiers = new Map([["Ctrl", [0xffe3, "ControlLeft"]], ["Alt", [0xffe9, "AltLeft"]],
+  ["Shift", [0xffe1, "ShiftLeft"]], ["Super", [0xffeb, "MetaLeft"]]]);
+export const modifierNames = [...modifiers.keys()];
+export const keyboardRows = [
+  ["Escape", ...functionKeys],
+  [..."1234567890", "Tab", "Enter", "Space"],
+  [..."QWERTYUIOP"], [..."ASDFGHJKL"], [..."ZXCVBNM"],
+  ["Insert", "Home", "End", "PageUp", "PageDown", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight"],
+];
+const keys = new Map([["Escape", 0xff1b], ["Tab", 0xff09], ["Enter", 0xff0d], ["Space", 0x20],
+  ["Insert", 0xff63], ["Home", 0xff50], ["End", 0xff57], ["PageUp", 0xff55], ["PageDown", 0xff56],
+  ["ArrowLeft", 0xff51], ["ArrowUp", 0xff52], ["ArrowRight", 0xff53], ["ArrowDown", 0xff54],
+  ...functionKeys.map((code, i) => [code, 0xffbe + i])]);
+
+export function sendConsoleKey(rfb, id, selected = []) {
   if (!rfb || rfb.viewOnly) return;
-  const terminal = id.startsWith("vt-");
-  const code = terminal ? id.slice(3) : id;
-  if (!keys.has(code) || (terminal && !functionKeys.includes(code))) return;
-  if (terminal) {
-    rfb.sendKey(0xffe3, "ControlLeft", true);
-    rfb.sendKey(0xffe9, "AltLeft", true);
+  if (id.startsWith("vt-")) {
+    id = id.slice(3);
+    if (!functionKeys.includes(id)) return;
+    selected = ["Ctrl", "Alt"];
   }
-  try {
-    rfb.sendKey(keys.get(code), code);
-  } finally {
-    if (terminal) {
-      rfb.sendKey(0xffe9, "AltLeft", false);
-      rfb.sendKey(0xffe3, "ControlLeft", false);
-    }
+  if (selected.some(name => !modifiers.has(name))) return;
+  const shift = selected.includes("Shift");
+  let symbol = keys.get(id), code = id;
+  if (/^[A-Z]$/.test(id)) {
+    code = "Key" + id;
+    symbol = (shift ? id : id.toLowerCase()).charCodeAt(0);
+  } else if (/^[0-9]$/.test(id)) {
+    code = "Digit" + id;
+    symbol = (shift ? ")!@#$%^&*("[Number(id)] : id).charCodeAt(0);
   }
+  if (!symbol) return;
+  function send(index) {
+    if (index === selected.length) return rfb.sendKey(symbol, code);
+    const key = modifiers.get(selected[index]);
+    rfb.sendKey(...key, true);
+    try { send(index + 1); }
+    finally { rfb.sendKey(...key, false); }
+  }
+  send(0);
 }
