@@ -1,0 +1,26 @@
+[Unit]
+Description=Nash Cloud reviewed resize controller
+After=network-online.target
+
+[Service]
+User=nash-controller
+WorkingDirectory=/opt/nash-resize/console
+EnvironmentFile=/etc/nash-resize/service.env
+Environment=CHECKPOINT_DISABLE=1 PYTHONDONTWRITEBYTECODE=1 NASH_GUEST_APPLY=0
+LoadCredential=pve:/etc/nash-resize/pve
+LoadCredential=queue:/etc/nash-resize/queue
+ExecStart=/usr/bin/python3 resize_service.py
+Restart=always
+RestartSec=5
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nash-controller
+PrivateTmp=yes
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

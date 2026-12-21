@@ -41,6 +41,40 @@ class Policy(unittest.TestCase):
         self.assertEqual(json.loads(r.dispatch({}))["watchers"], [])
         self.assertFalse(r.HISTORY.exists())
 
+    def test_resize_scope_and_retries(self):
+        self.enterContext(patch.object(r, "catalog", {"guest-edit": "terraform"}))
+        flag = r.STATE / "active"
+        self.enterContext(patch.object(r, "RESIZE_ENABLED", flag))
+        self.enterContext(patch.object(r, "watchers", {}))
+        spec = dict(tool="terraform", workflow="guest-edit", id=120, host="node", name="app",
+                    kind="lxc", field="disk", value=16)
+        preview = dict(action="preview", spec=spec)
+        job = json.loads(r.dispatch(preview))["jobs"][0]
+        poll = dict(action="poll", scope="resize")
+        self.assertFalse(json.loads(r.dispatch(poll, "resize"))["jobs"])
+        flag.touch()
+        self.assertEqual(json.loads(r.dispatch(poll, "resize"))["jobs"], [job])
+        claim = dict(action="claim", id=job["id"], phase="queued")
+        for body in ({}, preview, dict(action="apply", id=job["id"]), dict(action="publish", workflows={})):
+            with self.assertRaises(r.Refused):
+                r.dispatch(body, "resize")
+        with self.assertRaises(r.Refused):
+            r.dispatch(claim, "SSH administrator")
+        r.dispatch(claim, "resize")
+        r.dispatch(dict(action="progress", id=job["id"], phase="checking", step="Generating Terraform plan"), "resize")
+        for phase in r.ACTIVE:
+            r.jobs[0]["status"] = phase
+            before = json.dumps(r.jobs)
+            self.assertEqual(json.loads(r.dispatch(preview, "SSH administrator"))["jobs"][0]["id"], job["id"])
+            self.assertEqual(json.dumps(r.jobs), before)
+            for value in (True, 17):
+                with self.assertRaises(r.Refused):
+                    r.dispatch(dict(preview, spec=dict(spec, value=value)))
+        r.jobs[0]["spec"]["field"] = "onboot"
+        self.assertFalse(json.loads(r.dispatch(poll, "resize"))["jobs"])
+        with self.assertRaises(r.Refused):
+            r.dispatch(claim, "resize")
+
     def test_slot_inventory(self):
         r.cfg.update(storage="local", vlan=40, endpoint="secret", provision="secret")
         data = json.loads(r.dispatch({}))

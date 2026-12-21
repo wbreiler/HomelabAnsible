@@ -568,7 +568,7 @@ function RecoveryHistory({ id, local, backups, snapshotError, backupError, resto
   </ExpandableSection>;
 }
 
-function GuestControllerStatus() {
+function GuestControllerStatus({ resize }) {
   const [data, update] = useState();
   useEffect(() => {
     const controller = new AbortController();
@@ -586,6 +586,10 @@ function GuestControllerStatus() {
     read();
     return () => { controller.abort(); clearTimeout(timer); };
   }, []);
+  const current = data?.jobs?.[0];
+  if (current && ["queued", "checking", "review", "approved", "applying"].includes(current.status))
+    return <Link href={"#" + current.spec.tool + "/job/" + current.id}>Open current job · {current.spec.name || current.spec.tool} · {current.status}</Link>;
+  if (resize) return data?.resizeEnabled ? null : <span>Automatic resizing is awaiting activation.</span>;
   return data === undefined ? <StatusIndicator type="loading">Checking Mac watcher</StatusIndicator> :
     <ControllerStatus data={data} guest />;
 }
@@ -704,10 +708,10 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
         const change = edit ? { workflow: "guest-edit", field: field.value, value: mode === "tags" || mode === "order" ? value : Number(value) } :
           { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
             time: mode === "restore" ? point.time : 0 };
-        await request("/automation", { action: "preview", accessConfirmation, spec: {
+        const result = await request("/automation", { action: "preview", accessConfirmation, spec: {
           ...guest, tool: "terraform", ...change,
         } });
-        location.hash = "terraform";
+        location.hash = "terraform/job/" + result.jobs[0].id;
       } else {
         setStorage(null);
         show(await request("/guest/recovery", {
@@ -784,7 +788,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
                     field.value === "memory" ? "Use a multiple of 128 MiB up to 524288 MiB." : "Choose 1 to 64 cores."}>
                 <Input type="number" value={value ?? String(change.current)} disabled={busy} onChange={({ detail }) => setValue(detail.value)} />
               </FormField>}
-              <span>The Mac controller checks one Terraform change. The job waits in Terraform while the controller is offline.</span>
+              <span>Review the Terraform plan before approving. Repeating a resize opens the same active job.</span>
             </>
           ) : (
             <>
@@ -820,9 +824,9 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
               </SpaceBetween>}
             </>
           )}
-          <GuestControllerStatus />
+          <GuestControllerStatus resize={hardware} />
           {command && <FormField label="Queue this preview with CLI or Codex"
-            description="Use the command or the preview button once. Review the plan before approval.">
+            description="Use either interface to review the same resize.">
             <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy Terraform preview"
               copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
           </FormField>}

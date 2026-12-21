@@ -1,0 +1,11 @@
+[Unit]
+Description=Restore-check encrypted Nash Cloud state archives
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nash-resize-relay.env
+ExecStart=/usr/local/sbin/nash-resize-relay
+PrivateTmp=yes
+UMask=0077
+TimeoutStartSec=150
+LimitFSIZE=64M

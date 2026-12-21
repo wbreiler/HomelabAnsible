@@ -1095,6 +1095,68 @@ Drift, changes to another resource or a stale guest digest block approval.
 Editing tags can change automation targeting. Confirm the intended guest
 and tag before approving. The same Mac controller and approval steps below apply.
 
+### Resize a guest
+
+Choose **Edit hardware** or **Grow disk** under Instances. The CLI accepts
+`console/nash edit VMID lxc HOST NAME memory 4096`. Substitute the inventory
+values and use `qemu` for a VM. An identical active request opens the same
+review without extending its deadline. A different request waits until you
+finish or discard the current job.
+
+Review the guest, before and after values and risks in the linked job or
+run `console/nash approve` in a terminal. The prompt binds the approval
+to the reviewed job. Use `console/nash follow` to reconnect to the current
+job. Set `NASH_ORIGIN` to your HTTPS dashboard origin with `NASH_SSH` for
+clickable links on another workstation. Submission and approval follow progress automatically when the resize
+controller is active. Use `console/nash status` for a single read.
+A verified disk change confirms the Proxmox disk size only.
+
+**Activation boundary.** While the dashboard reports awaiting activation,
+HCP still owns state and the dedicated service only checks connectivity.
+The existing controller must process queued phases in that mode. After
+cutover the service handles cores, memory and disk without a workstation.
+The shared queue refuses legacy claims for those fields. Workflows that
+still depend on the old HCP root must stay paused during the transition.
+
+### Controller installation and recovery
+
+1. Stage the reviewed portable Terraform package under a private root with
+   `config/`, `sha256.json`, `management.json`, `ca.pem` and `terraform.tfstate`.
+   On a disposable copy use Terraform state mv with separate local state
+   and state-out files for `proxmox_storage_pbs.existing`. Keep that binding,
+   its declaration, provider configuration, password variable and lockfile
+   in `pbs/`. Exclude its declaration from the config manifest. Initialize
+   both roots with locked providers. The absolute local backend in config
+   must point at the parent state even from a per-job staging directory.
+   Verify a clean refresh, both lineages and the union of all records.
+2. Install the console Python modules under `/opt/nash-resize/console` and
+   the matching deploy_guest module under the sibling terraform/proxmox/scripts.
+   Install nash-resize.service. Its root-only /etc/nash-resize/service.env
+   supplies NASH_RESIZE_ROOT, NASH_HOST and NASH_QUEUE. Pin queue known_hosts
+   and the public recovery certificate recovery.pem there. Use LoadCredential
+   files pve and queue for a privilege-separated API token and dedicated key.
+   Configure the queue account nash-resize in nash-rpc with root-owned
+   authorized_keys restricted by source, restrict and the forced command
+   `/usr/bin/python3 -I /opt/nash-runner/resize_bridge.py`.
+3. Install resize-relay as /usr/local/sbin/nash-resize-relay on the controller
+   host with its matching service and timer. In /etc/nash-resize-relay.env
+   supply CONTROLLER (CT ID), ROOT (matching private root), STORAGE and
+   NAMESPACE. The timer checks pending.cms every 30 seconds. Atlas sends it
+   to host/nash-terraform, restores terraform.pxar and compares bytes before
+   returning a SHA-256 receipt. An unresolved archive blocks further work.
+   Investigate the guest, state and backup history before clearing a hold.
+4. Restore the chosen snapshot into an empty private directory. Compare
+   terraform.cms with the receipt and decrypt the DER CMS archive using the
+   separately escrowed key on a trusted recovery machine. Compare all files
+   and both states before initializing in isolation. Rebuild the absolute
+   backend path for the recovery location. Keep credentials, the CA and
+   management policy separate. Never run two authoritative copies.
+5. Require separate approval before retirement of direct HCP writes. With
+   writers stopped, check source hashes, current serial, backups and an idle
+   queue. Lock HCP before enabling NASH_GUEST_APPLY=1 in the service environment
+   and the root-owned /opt/nash-runner/resize-enabled marker. After any apply,
+   reconcile state and configuration before considering a rollback.
+
 ### Hardware, startup and HA policy
 
 Choose **Edit boot order** on a managed VM with two or more explicit boot
@@ -1144,10 +1206,10 @@ The Terraform page shows the
 job, the resource address and the proposed values. A completed preview alone
 does not change the guest.
 
-1. Use `console/nash publish` from the repository root after installing the
+1. For the legacy controller, use `console/nash publish` after installing the
    worker. Run `console/nash watch --guests-only` on the Mac for edits and copies, or use
    `console/nash work JOB_ID` for a single queued phase. The CLI can submit
-   and process a preview directly with
+   a preview with
    `console/nash edit VMID lxc HOST NAME memory 4096`. Use `qemu` for a VM.
 2. Supported fields are `cores`, `memory` in MiB, `disk` as a larger final
    size in GiB, and `max_restart` or `max_relocate` for existing HA resources.

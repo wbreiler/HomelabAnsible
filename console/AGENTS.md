@@ -460,7 +460,17 @@ Gunicorn worker process for in-memory reviews until they have a shared store.
 Run the offline tests and production build after changes. Keep guest configuration
 allowlisted. Never commit credentials, inventory snapshots or generated builds.
 
-Only the SSH administrator can announce watcher scope through poll.
+Only the SSH administrator can announce all or guests through poll.
+The nash-resize peer UID can poll resize and can only claim, report and
+publish fixed progress for the current hardware job after explicit cutover.
+Keep the dedicated SSH key on the controller and restrict its forced command
+to the queue bridge. Never grant approval via this account.
+Until separately approved, HCP remains authoritative and the service stays
+in standby. Do not activate one side of the handoff in isolation. Require
+both locked roots in recovery archives, verified pre/post PBS receipts and
+a current Proxmox reread. Never use the ignored PBS placeholder for applies.
+Repeating an active resize returns the same job without extending its review.
+Run test_runner, test_controller, test_guest_edit and test_cli with mocked writes.
 Use worker monotonic time and expire check-ins after 30 seconds. Polling
 must never claim work, renew reviews or persist client details. Distinguish
 a claimed job from a recent poll. Keep manual processing available.

@@ -15,6 +15,15 @@ LOCAL = TF / "artifacts/nash"
 sys.path.insert(0, str(TF / "scripts"))
 import deploy_guest as guests
 
+if os.getenv("NASH_RESIZE_ROOT"):
+    TF = Path(os.environ["NASH_RESIZE_ROOT"]) / "config"
+    LOCAL = TF / "artifacts/nash"
+    guests.ROOT = TF
+    token = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "pve"
+    os.environ.update(PROXMOX_VE_API_TOKEN=token.read_text().strip(),
+                      PROXMOX_VE_ENDPOINT="https://" + os.environ["NASH_HOST"] + ":8006/",
+                      SSL_CERT_FILE=str(TF.parent / "ca.pem"), TF_BIN="/usr/local/bin/terraform")
+
 
 def workflows():
     result = {"hcp-proxmox": ("terraform", None), "guest-edit": ("terraform", None),
@@ -173,9 +182,14 @@ def work(request, data):
             status, events = copy_job(j["spec"], directory, apply)
         elif name == "guest-edit":
             from guest_edit import edit
-            status, events = edit(j["spec"], directory, apply)
+            if os.getenv("NASH_RESIZE_ROOT"):
+                def progress(step):
+                    request(action="progress", id=j["id"], phase="applying" if apply else "checking", step=step)
+                status, events = edit(j["spec"], directory, apply, progress)
+            else:
+                status, events = edit(j["spec"], directory, apply)
         else:
             status, events = hcp(directory, apply) if path is None else profile_job(path, directory, apply)
     except Exception as exc:
-        status, events = "failed", ["Controller stopped · " + type(exc).__name__, "Inspect protected Mac logs for job " + j["id"]]
+        status, events = "failed", ["Controller stopped · " + type(exc).__name__, "Check controller logs and live state before retrying."]
     request(action="report", id=j["id"], status=status, events=events)

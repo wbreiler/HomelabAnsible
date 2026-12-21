@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+ct() { pct exec "$CONTROLLER" -- runuser -u nash-controller -- "$@"; }
+ct test -f "$ROOT/pending.cms" || exit 0
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/input"
+file="$work/input/terraform.cms"
+ct cat "$ROOT/pending.cms" >"$file"
+openssl cms -cmsout -inform DER -in "$file" -out /dev/null
+digest=$(sha256sum "$file" | cut -d' ' -f1)
+if ct cat "$ROOT/receipt" 2>/dev/null | grep -q "^$digest "; then exit 0; fi
+storage=$(pvesh get "/storage/$STORAGE" --output-format json)
+PBS_REPOSITORY=$(python3 -c 'import json,sys;r=json.load(sys.stdin);print(r["username"]+"@"+r["server"]+":"+r["datastore"])' <<<"$storage")
+PBS_FINGERPRINT=$(python3 -c 'import json,sys;print(json.load(sys.stdin).get("fingerprint",""))' <<<"$storage")
+export PBS_FINGERPRINT PBS_REPOSITORY PBS_PASSWORD_FILE="/etc/pve/priv/storage/$STORAGE.pw"
+now=$(date +%s)
+stamp=$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)
+proxmox-backup-client backup terraform.pxar:"$work/input" --ns "$NAMESPACE" --backup-type host --backup-id nash-terraform --backup-time "$now"
+proxmox-backup-client restore "host/nash-terraform/$stamp" terraform.pxar "$work/restore" --ns "$NAMESPACE"
+cmp "$file" "$work/restore/terraform.cms"
+echo "$digest $stamp" | ct tee "$ROOT/receipt.tmp" >/dev/null
+ct mv -T "$ROOT/receipt.tmp" "$ROOT/receipt"

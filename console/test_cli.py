@@ -200,6 +200,26 @@ class Client(unittest.TestCase):
             id=115, kind="lxc", host="node", name="example", field="onboot", value=1,
             tool="terraform", workflow="guest-edit")))
 
+    @patch("controller.work")
+    @patch("time.sleep")
+    @patch("subprocess.run")
+    def test_resize_follow_and_approve(self, run, sleep, work):
+        spec = dict(tool="terraform", workflow="guest-edit", id=115, name="example",
+                    kind="lxc", host="node", field="disk", value=16)
+        def result(status):
+            return Mock(stdout=json.dumps(dict(resizeEnabled=True, jobs=[dict(job, status=status, spec=spec)])))
+        with patch.dict("os.environ", NASH_SSH="runner"), patch("builtins.print"):
+            with patch("sys.argv", "nash edit 115 lxc node example disk 16".split()):
+                run.side_effect = [result("queued"), result("checking"), result("review")]
+                client["main"]()
+                self.assertEqual(json.loads(run.call_args_list[0].kwargs["input"])["spec"], spec)
+            with patch("sys.argv", ["nash", "approve"]), patch("sys.stdin.isatty", return_value=True), \
+                    patch("builtins.input", return_value="approve 115 disk 16"):
+                run.side_effect = [result("review"), result("approved"), result("applying"), result("completed")]
+                client["main"]()
+                self.assertEqual(json.loads(run.call_args_list[-3].kwargs["input"]), dict(action="apply", id=job["id"]))
+            work.assert_not_called()
+
     @patch("subprocess.run")
     def test_missing_key(self, run):
         with patch("sys.argv", ["nash", "plan", "lxc", "100", "nc-demo"]), patch.dict(

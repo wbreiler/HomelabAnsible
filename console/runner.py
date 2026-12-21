@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -26,6 +27,7 @@ lock = threading.RLock()
 jobs = []
 catalog = {}
 watchers = {}
+RESIZE_ENABLED = ROOT / "resize-enabled"
 PENDING = ("queued", "approved")
 ACTIVE = ("review", "checking", "applying", *PENDING)
 
@@ -57,7 +59,7 @@ def event(job, line, status=None):
 
 
 def controller(action, body, last):
-    """Only the SSH administrator can register fixed workflows and claim work."""
+    """Dispatch already authorized controller actions."""
     global catalog
     if action == "publish":
         entries = body["workflows"]
@@ -76,6 +78,15 @@ def controller(action, body, last):
         phase = "checking" if last["status"] == "queued" else "applying"
         event(last, "Controller started " + phase, phase)
         return json.dumps({"job": last}).encode()
+    if action == "progress":
+        require(resize(last["spec"]) and last["status"] in ("checking", "applying"))
+        require(body["phase"] == last["status"] and body["step"] in (
+            "Checking guest and pending settings", "Generating Terraform plan", "Checking saved plan",
+            "Verifying pre-change PBS backup", "Applying reviewed change",
+            "Verifying post-change PBS backup", "Verifying guest configuration"))
+        if body["step"] not in last["events"]:
+            event(last, body["step"])
+        return b'{"ok":true}'
     status = body["status"]
     valid = {"checking": ("review", "failed", "completed"), "applying": ("completed", "failed")}
     require(status in valid.get(last["status"], ()), "Invalid controller transition")
@@ -85,6 +96,13 @@ def controller(action, body, last):
         event(last, line)
     event(last, "Review expires in 15 minutes" if status == "review" else "Controller " + status, status)
     return b'{"ok":true}'
+
+
+RESIZE_FIELDS = ("cores", "memory", "disk")
+
+
+def resize(spec):
+    return spec.get("workflow") == "guest-edit" and spec.get("field") in RESIZE_FIELDS
 
 
 TAG_FIELDS = ("tag-add", "tag-remove")
@@ -371,6 +389,15 @@ def dispatch(body, actor="Pocket ID owner"):
         if (last and "workflow" in last["spec"] and last["status"] in ("checking", "applying")
                 and time.time() - last["updated"] > 4200):
             event(last, "Controller timed out. Check local evidence before retrying.", "interrupted")
+        enabled = RESIZE_ENABLED.is_file()
+        routed = bool(enabled and last and resize(last["spec"]))
+        if actor == "resize":
+            require(isinstance(body, dict))
+            if body == {"action": "poll", "scope": "resize"}:
+                watchers["resize"] = time.monotonic()
+                return json.dumps(dict(enabled=enabled, jobs=[last] if routed and last["status"] in PENDING else [])).encode()
+            require(routed and body.get("action") in ("claim", "progress", "report"), "Resize controller only")
+            return controller(body["action"], body, last)
         if isinstance(body, dict) and body.get("action") == "poll":
             require(actor == "SSH administrator", "Controller access required")
             require(set(body) == {"action", "scope"} and body["scope"] in ("all", "guests"))
@@ -378,14 +405,25 @@ def dispatch(body, actor="Pocket ID owner"):
         elif body:
             require(isinstance(body, dict))
             action = body.get("action")
-            if action in ("publish", "claim", "report"):
+            if action in ("publish", "claim", "report", "progress"):
                 require(actor == "SSH administrator", "Controller access required")
+                require(not routed or action == "publish", "The resize controller handles this job automatically")
                 return controller(action, body, last)
             if action == "preview":
                 require(set(body) == {"action", "spec"})
-                require(not last or last["status"] not in ACTIVE,
-                        "Finish the current job first")
                 validate(body.get("spec"), cfg)
+                spec = body["spec"]
+                if enabled and spec.get("workflow") and spec["tool"] == "terraform":
+                    require(resize(spec) or spec["workflow"] == "guest-copy",
+                            "This workflow is paused while Terraform moves to the controller.")
+                if last and last["status"] in ACTIVE:
+                    if resize(last["spec"]) and last["spec"] == body["spec"]:
+                        # A retry is a read. Do not restart work or extend the approval window.
+                        return dispatch({})
+                    current = last["spec"]
+                    label = (f'{current["name"]} ({current["id"]}) · {current["field"]} → {current["value"]}'
+                             if resize(current) else current.get("workflow", current["tool"]))
+                    raise Refused(f'{label} is in {last["status"]}. Open the current job before starting a different request.')
                 if "slot" in body["spec"]:
                     require(not occupied(body["spec"]["slot"]), "Slot occupied or awaiting manual reconciliation")
                 last = dict(id=uuid.uuid4().hex, spec=body["spec"], events=[], actor=actor,
@@ -410,7 +448,7 @@ def dispatch(body, actor="Pocket ID owner"):
         public = [dict(j, spec={k: v for k, v in j["spec"].items() if k != "key"}) for j in jobs]
         now = time.monotonic()
         recent = [scope for scope, stamp in watchers.items() if now - stamp < 30]
-        return json.dumps(dict(jobs=public, watchers=recent, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
+        return json.dumps(dict(jobs=public, resizeEnabled=enabled, watchers=recent, workflows=catalog, slots=cfg["slots"], targets=cfg["targets"],
                                occupied=[slot for slot in cfg["slots"] if occupied(slot)],
                                placement={k: cfg[k] for k in ("storage", "bridge", "vlan", "vm", "lxc") if k in cfg},
                                node=cfg["node"], gateway=cfg["gateway"])).encode()
@@ -424,7 +462,8 @@ class Handler(socketserver.StreamRequestHandler):
             peer = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
             _, uid, _ = struct.unpack("iII", peer)
             result = dispatch(json.loads(self.rfile.readline(4096)),
-                              "SSH administrator" if uid == 0 else "Pocket ID owner")
+                              "SSH administrator" if uid == 0 else
+                              "resize" if pwd.getpwuid(uid).pw_name == "nash-resize" else "Pocket ID owner")
         except Refused as exc:
             result = json.dumps({"error": str(exc)}).encode()
         except (TypeError, ValueError, KeyError):

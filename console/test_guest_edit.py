@@ -311,8 +311,21 @@ class GuestEdit(unittest.TestCase):
                 with patch.object(module, "api", side_effect=[conf, []]), self.assertRaises(Blocked):
                     module.verify_live(spec | dict(value=int(conf[field])))
 
+    @patch.object(module, "dashboard_config")
+    @patch.object(module, "live_guest")
+    @patch.object(module, "api")
+    def test_current_hardware(self, api, guest, cfg):
+        api.return_value = {"rootfs": "pool:vol,size=33G"}
+        module.verify_result(self.spec)
+        self.assertTrue(api.call_args.args[1].endswith("/config?current=1"))
+        for conf in ({"rootfs": "pool:vol,size=32G"}, {"rootfs": "pool:vol,size=33G", "lock": "backup"}):
+            api.return_value = conf
+            with self.assertRaises(Blocked):
+                module.verify_result(self.spec)
+
     def test_review_seal_and_single_apply(self):
         source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n'
+        self.enterContext(patch.object(module, "verify_result"))
         self.check_seal(source, source.replace("32", "33"), ["ok", "running", 32])
 
     def test_boot_order_approved_plan_only(self):
@@ -325,9 +338,15 @@ class GuestEdit(unittest.TestCase):
 
     def check_seal(self, original, expected, live):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp) / "config"
+            root.mkdir()
             (root / "artifacts").mkdir()
             path = root / "guests.local.tf"
+            if self.spec["field"] == "disk":
+                self.enterContext(patch.dict(os.environ, NASH_RESIZE_ROOT=str(root.parent)))
+                (root.parent / "sha256.json").write_text(json.dumps({path.name: ""}))
+                (root / "backend.tf").write_text("")
+                backup = self.enterContext(patch("resize_backup.archive"))
             path.write_text(original)
             def execute(args, cwd, directory, label, env):
                 if label == "plan":
@@ -359,7 +378,13 @@ class GuestEdit(unittest.TestCase):
                 self.assertEqual(module.edit(self.spec, job, True)[0], "failed")
                 self.assertEqual(path.read_text(), original)
                 (job / "review.tfplan").write_bytes(b"plan")
+                if self.spec["field"] == "disk":
+                    backup.side_effect = [TimeoutError(), "confirmed", "confirmed"]
+                    self.assertEqual(module.edit(self.spec, job, True)[0], "failed")
+                    self.assertEqual(path.read_text(), original)
                 self.assertEqual(module.edit(self.spec, job, True)[0], "completed")
+                if self.spec["field"] == "disk":
+                    self.assertEqual(backup.call_count, 3)
                 self.assertEqual(path.read_text(), expected)
                 self.assertEqual((job / "original.tf.bak").read_text(), original)
                 self.assertFalse((job / "digest").exists())

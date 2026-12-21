@@ -143,6 +143,7 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
   }
   const head = data?.jobs[0];
   const latest = jobId ? data?.jobs.find(j => j.id === jobId && j.spec.tool === tool) : head;
+  const resize = latest?.spec.workflow === "guest-edit" && ["disk", "cores", "memory"].includes(latest.spec.field);
   const current = latest && latest === head;
   const active = ["checking", "applying"].includes(latest?.status);
   const queued = current && ["queued", "approved"].includes(latest?.status);
@@ -197,7 +198,7 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
       <SpaceBetween size="xs">
         <Box variant="small">
           {new Date(j.created * 1000).toLocaleString()} · {j.actor} ·{" "}
-          {jobId ? j.id : <Link href={jobLink(j)}>Follow job {j.id.slice(0, 8)}</Link>}
+          {jobId ? j.status : <Link href={jobLink(j)}>Follow job {j.id.slice(0, 8)}</Link>}
         </Box>
         <strong>{summary(j.spec, data)}</strong>
         <div aria-live="polite" className="job-output">
@@ -221,7 +222,7 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
         </Alert>
       )}
       {!data && !error && <Spinner />}
-      {data && (tool === "automation" || workflow || latest?.spec?.workflow) &&
+      {data && !resize && (tool === "automation" || workflow || latest?.spec?.workflow) &&
         <ControllerStatus data={error ? null : data} guest={tool !== "automation" && !workflow && ["guest-edit", "guest-copy"].includes(latest?.spec?.workflow)} />}
       {data && tool === "automation" && <Table wrapLines trackBy="id"
         header={<Header variant="h2">Job history</Header>}
@@ -391,9 +392,12 @@ export default function Automation({ tool, inventory, initialKind, jobId }) {
                 {output(latest)}
                 {jobId && latest.spec.slot && ["applying", "completed", "failed", "interrupted"].includes(latest.status) &&
                   <LaunchStatus job={latest} host={data.node} inventory={inventory} />}
-                {jobId && <code>console/nash status {latest.id}</code>}
+                {jobId && !resize && <code>console/nash status {latest.id}</code>}
                 {review && <Box>Review expires at {new Date((latest.updated + 900) * 1000).toLocaleString()}.</Box>}
-                {queued && (
+                {queued && resize && <Alert type="info">{!data.resizeEnabled ? "Automatic resizing is awaiting activation." :
+                  data.watchers?.includes("resize") ? "Waiting for the resize controller. This page updates automatically." :
+                  "The resize controller is offline. Your request is saved."}</Alert>}
+                {queued && !resize && (
                   <Alert type="info">
                     Waiting for the Mac controller. To process this phase
                     manually, run{" "}

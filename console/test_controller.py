@@ -24,6 +24,40 @@ class Handoff(unittest.TestCase):
     def rpc(self, **body):
         return json.loads(r.dispatch(body, "SSH administrator"))
 
+    def test_resize_between_clients(self):
+        import resize_service
+        r.catalog = {"guest-edit": "terraform"}
+        spec = dict(tool="terraform", workflow="guest-edit", kind="lxc", host="node",
+                    id=115, name="demo", field="disk", value=40)
+        preview = dict(action="preview", spec=spec)
+        job = json.loads(r.dispatch(preview))["jobs"][0]
+        self.assertEqual(self.rpc(**preview)["jobs"][0]["id"], job["id"])
+        flag = r.STATE / "enabled"
+        flag.touch()
+        self.enterContext(patch.object(r, "RESIZE_ENABLED", flag))
+        self.enterContext(patch.object(r, "watchers", {}))
+        self.enterContext(patch.object(c, "LOCAL", r.STATE))
+        self.enterContext(patch.object(c, "TF", r.STATE / "config"))
+        self.enterContext(patch.object(resize_service, "rpc", lambda **body: json.loads(r.dispatch(body, "resize"))))
+        env = self.enterContext(patch.dict("os.environ", NASH_GUEST_APPLY="0", NASH_RESIZE_ROOT=str(r.STATE)))
+        def edit(request, directory, apply, progress):
+            self.assertEqual(request, spec)
+            progress("Verifying guest configuration" if apply else "Generating Terraform plan")
+            return ("completed", ["verified"]) if apply else ("review", ["10 → 40"])
+        with patch("guest_edit.edit", side_effect=edit) as call:
+            self.assertEqual(resize_service.tick(), "standby")
+            call.assert_not_called()
+            env["NASH_GUEST_APPLY"] = "1"
+            resize_service.tick()
+            self.assertEqual(self.rpc()["jobs"][0]["status"], "review")
+            self.rpc(action="apply", id=job["id"])
+            resize_service.tick()
+            resize_service.tick()
+            self.assertEqual(call.call_count, 2)
+            status = json.loads(r.dispatch({}))["jobs"][0]
+            self.assertEqual(status["status"], "completed")
+            self.assertIn("Verifying guest configuration", status["events"])
+
     def test_web_cannot_control_executor(self):
         self.assertRaises(r.Refused, r.dispatch, self.publish)
         self.rpc(**self.publish)

@@ -259,6 +259,10 @@ def inspect_plan(plan, spec, address):
 
 
 def dashboard_config():
+    if os.environ.get("NASH_RESIZE_ROOT"):
+        cfg = json.loads((TF.parent / "management.json").read_text())
+        return dict(cfg, PVE_HOSTS=[os.environ["NASH_HOST"]], CA=os.environ["SSL_CERT_FILE"],
+                    PVE_TOKEN=os.environ["PROXMOX_VE_API_TOKEN"])
     private = TF / "artifacts/deploy/nash-cloud/private"
     cfg = json.loads((private / "cloud.json").read_text())
     cfg["CA"] = str(private / "ca.pem")
@@ -335,21 +339,41 @@ def enabled():
     return os.environ.get("NASH_GUEST_APPLY", "1" if flag.is_file() else "0") == "1"
 
 
-def edit(spec, directory, apply):
+def verify_result(spec):
+    cfg = dashboard_config()
+    live_guest(cfg, spec)
+    base = f"/nodes/{spec['host']}/{spec['kind']}/{spec['id']}"
+    conf = api(cfg, base + "/config?current=1")
+    field = spec["field"]
+    if field == "disk":
+        pattern = r"rootfs" if spec["kind"] == "lxc" else r"(?:scsi|virtio|sata|ide)\d+"
+        disks = [v for k, v in conf.items() if re.fullmatch(pattern, k) and "media=cdrom" not in v]
+        matched = len(disks) == 1 and re.search(rf"(?:^|,)size={spec['value']}G(?:,|$)", disks[0])
+    else:
+        matched = str(conf.get(field)) == str(spec["value"])
+    check(matched and not conf.get("lock"), "Applied but current hardware differs. Check pending changes before retrying.")
+
+
+def edit(spec, directory, apply, progress=lambda step: None):
     validate_edit(spec)
     if apply and not enabled():
         return "failed", ["Controller is in preview-only mode"]
     try:
         with (TF / "artifacts/deploy.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return locked_edit(spec, directory, apply)
+            return locked_edit(spec, directory, apply, progress)
     except Blocked as exc:
         return "failed", [str(exc)]
 
 
-def locked_edit(spec, directory, apply):
+def locked_edit(spec, directory, apply, progress):
+    progress("Checking guest and pending settings")
     live = verify_live(spec)
     inputs = [p for p in TF.iterdir() if p.name.endswith((".tf", ".tf.json", ".tfvars", ".tfvars.json", ".lock.hcl"))]
+    if os.environ.get("NASH_RESIZE_ROOT"):
+        manifest = json.loads((TF.parent / "sha256.json").read_text())
+        inputs += [TF / name for name in manifest if TF / name not in inputs]
+        check({str(p.relative_to(TF)) for p in inputs} == set(manifest) | {"backend.tf"}, "Unexpected controller inputs")
     check(all(p.is_file() and not p.is_symlink() for p in inputs), "Unexpected Terraform inputs")
     path, address, replacement = config_change(TF, spec, live_order=live[2] if spec["field"] == "boot_order" else None)
     # iptag retains ownership in the durable declaration. Only the reviewed plan
@@ -369,14 +393,18 @@ def locked_edit(spec, directory, apply):
     if not apply:
         stage.mkdir(mode=0o700)
         for src in inputs:
-            shutil.copyfile(src, stage / src.name)
+            dest = stage / src.relative_to(TF)
+            dest.parent.mkdir(exist_ok=True)
+            shutil.copyfile(src, dest)
         (stage / path.name).write_text(planned)
         if spec["field"] in TAG_FIELDS:
             stage_tag_rules(stage, address)
+        progress("Generating Terraform plan")
         try:
             run([tf, "plan", "-input=false", "-no-color", "-out=" + str(plan)], stage, directory, "plan", env)
         except subprocess.CalledProcessError:
             return "failed", plan_failure((directory / "plan.log").read_text())
+    progress("Checking saved plan")
     data = json.loads(subprocess.check_output([tf, "show", "-json", str(plan)], cwd=stage,
                                              stderr=subprocess.DEVNULL, timeout=180, env=env))
     old = inspect_plan(data, spec, address)
@@ -384,7 +412,7 @@ def locked_edit(spec, directory, apply):
         check(old == live[2], "Live and planned hardware values differ. Review again.")
     check(signature == digest(inputs) and (stage / path.name).read_text() == planned,
           "Configuration changed. Review again")
-    stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.iterdir()]), spec, live], sort_keys=True).encode()).hexdigest()
+    stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.rglob("*")]), spec, live], sort_keys=True).encode()).hexdigest()
     events = [address, f"{spec['field']} · {old if old is not None else 'provider default'} → {spec['value']}"]
     if spec["field"] in TAG_FIELDS:
         check(old == live[2], "Live and planned tags differ. Review again.")
@@ -410,7 +438,17 @@ def locked_edit(spec, directory, apply):
         return "review", events
     check(seal.is_file() and seal.read_text() == stamp and 0 <= time.time() - seal.stat().st_mtime < 900,
           "Review expired or inputs, plan or guest changed")
+    remote = bool(os.environ.get("NASH_RESIZE_ROOT"))
+    if remote:
+        from resize_backup import archive
+        progress("Verifying pre-change PBS backup")
+        try:
+            archive(TF.parent)
+        except Exception:
+            return "failed", ["PBS backup unconfirmed. No change attempted."]
+        check(0 <= time.time() - seal.stat().st_mtime < 900, "Review expired during backup. Request a new plan.")
     check(verify_live(spec) == live, "Guest changed. Review again")
+    progress("Applying reviewed change")
     seal.unlink()
     shutil.copyfile(path, directory / "original.tf.bak")
     with tempfile.NamedTemporaryFile(dir=TF, delete=False, mode="w") as tmp:
@@ -422,9 +460,25 @@ def locked_edit(spec, directory, apply):
         if os.path.exists(tmp.name):
             os.unlink(tmp.name)
     # Preserve the approved declaration on uncertain or partial applies.
+    uncertain = False
     try:
         run([tf, "apply", "-input=false", "-parallelism=1", str(plan)], stage, directory, "apply", env)
     except (subprocess.SubprocessError, OSError):
-        return "failed", ["Apply uncertain. Check the live guest and HCP before retrying.",
+        uncertain = True
+    if remote:
+        try:
+            progress("Verifying post-change PBS backup")
+        except Exception:
+            pass  # Queue failures must never prevent a post-apply backup.
+        try:
+            archive(TF.parent)
+        except Exception:
+            return "failed", ["Post-apply PBS backup unconfirmed. Check state and the guest before retrying."]
+    if uncertain:
+        return "failed", ["Apply uncertain. Check the live guest and Terraform state before retrying.",
                           "Approved configuration retained. Original file saved with the job."]
+    if spec["field"] in FIELDS:
+        progress("Verifying guest configuration")
+        verify_result(spec)
+        return "completed", ["Verified the requested value in the current Proxmox configuration"]
     return "completed", events + ["Applied the reviewed in-place update"]

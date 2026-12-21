@@ -47,6 +47,18 @@ def request(ssh, **body):
     return data
 
 
+def review_link(job):
+    origin = os.environ.get("NASH_ORIGIN", "")
+    if not origin and not os.getenv("NASH_SSH"):
+        try:
+            origin = json.loads((INVENTORY.parent / "private/cloud.json").read_text())["ORIGIN"]
+        except (OSError, KeyError, ValueError):
+            pass
+    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?", origin):
+        return "console/nash follow"
+    return origin + "/#terraform/job/" + job["id"]
+
+
 def find(data, prefix):
     if not re.fullmatch("[a-f0-9]{8,32}", prefix):
         raise SystemExit("Use at least eight characters from the job ID")
@@ -195,6 +207,8 @@ def main():
     commands.add_parser("publish", help="Publish controller workflow names only")
     commands.add_parser("work", help="Process one queued or approved controller phase").add_argument("id")
     commands.add_parser("run", help="Queue a controller preview").add_argument("workflow")
+    commands.add_parser("approve", help="Review and confirm the current resize").set_defaults(id=None)
+    commands.add_parser("follow", help="Follow the current job through its next phase").add_argument("id", nargs="?")
     commands.add_parser("status").add_argument("id", nargs="?")
     for action in ("apply", "discard"):
         commands.add_parser(action).add_argument("id")
@@ -345,6 +359,7 @@ def main():
             for note in report["notes"]:
                 print(note)
         return
+    from runner import resize
     ssh = connection()
     cmd = args.command
     rpc = lambda **body: request(ssh, **body)
@@ -386,6 +401,9 @@ def main():
             state = rpc(action="poll", scope="guests" if args.guests_only else "all")
             if state["jobs"] and state["jobs"][0]["status"] in ("queued", "approved"):
                 job = state["jobs"][0]
+                if state.get("resizeEnabled") and resize(job["spec"]):
+                    time.sleep(5)
+                    continue
                 if not args.guests_only or job["spec"].get("workflow") in ("guest-edit", "guest-copy"):
                     controller.work(rpc, state)
             time.sleep(5)
@@ -415,6 +433,10 @@ def main():
             for field, value in data.get("placement", {}).items():
                 print(field, value)
             scopes = data.get("watchers")
+            if scopes is not None:
+                print("Resize controller", ("online" if "resize" in scopes else "offline")
+                      if data.get("resizeEnabled") else "awaiting activation")
+                scopes = [s for s in scopes if s != "resize"]
             print("Mac watcher check-ins (last 30s)", "unknown" if scopes is None else ", ".join(scopes) or "none")
             print("Controller workflows:", ", ".join(data.get("workflows", {})))
             for j in data["jobs"]:
@@ -436,8 +458,9 @@ def main():
             validate_edit(spec)
         except (ValueError, Refused) as exc:
             parser.error(str(exc))
-        job = rpc(action="preview", spec=spec)["jobs"][0]
-        local = True
+        data = rpc(action="preview", spec=spec)
+        job = data["jobs"][0]
+        local = not resize(spec)
     elif cmd == "run":
         data = rpc()
         tool = data["workflows"].get(args.workflow)
@@ -470,6 +493,15 @@ def main():
         if not data["jobs"]:
             raise SystemExit("No jobs")
         job = find(data, args.id) if args.id else data["jobs"][0]
+        if cmd == "approve":
+            spec = job["spec"]
+            if args.json or not sys.stdin.isatty() or job["status"] != "review" or not resize(spec):
+                parser.error("Open a terminal with a resize ready for review")
+            print(spec["host"], spec["name"], spec["id"], *job["events"], sep="\n")
+            phrase = f'approve {spec["id"]} {spec["field"]} {spec["value"]}'
+            if input(f'Type "{phrase}" to approve this plan: ') != phrase:
+                parser.error("Approval cancelled")
+            cmd = "apply"
         if cmd in ("apply", "discard"):
             job = find(request(ssh, action=cmd, id=job["id"]), job["id"])
     if local and job["status"] in ("queued", "approved"):
@@ -479,7 +511,10 @@ def main():
             controller.work(rpc, state)
         job = find(rpc(), job["id"])
     if not args.json:
-        print(job["id"], job["actor"], job["spec"], flush=True)
+        if resize(job["spec"]):
+            print(job["spec"]["name"], "·", job["status"], "·", review_link(job), flush=True)
+        else:
+            print(job["id"], job["actor"], job["spec"], flush=True)
     previous = []
     while True:
         if not args.json:
@@ -490,10 +525,20 @@ def main():
             for line in events[overlap:]:
                 print(line, flush=True)
             previous = events
-        if cmd == "status" or job["status"] not in ("checking", "applying"):
+        if cmd != "status" and (cmd == "follow" or resize(job["spec"])) and job["status"] in ("queued", "approved"):
+            if cmd != "follow" and not data.get("resizeEnabled"):
+                if not args.json:
+                    print("Automatic resizing is awaiting activation. Resume with console/nash follow.")
+                break
+            if args.json and cmd != "follow":
+                break
+        elif cmd == "status" or job["status"] not in ("checking", "applying"):
             break
         time.sleep(2)
-        job = find(request(ssh), job["id"])
+        data = request(ssh)
+        job = find(data, job["id"])
+    if not args.json and resize(job["spec"]) and job["status"] == "review":
+        print("Review and confirm with console/nash approve or use the dashboard.")
     print(json.dumps(job) if args.json else job["status"] + " · " + job["id"][:8])
     return int(job["status"] in ("failed", "interrupted"))
 
