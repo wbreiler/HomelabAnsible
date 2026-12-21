@@ -39,6 +39,14 @@ class Client(unittest.TestCase):
         self.assertNotIn(job["id"], " ".join(run.call_args.args[0]))
 
     @patch("subprocess.run")
+    def test_tags_preview(self, run):
+        run.return_value.stdout = json.dumps({"jobs": [job]})
+        with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "tag-add", "demo"]), patch.dict(
+                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
+            client["main"]()
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["spec"]["value"], "demo")
+
+    @patch("subprocess.run")
     def test_boot_preview(self, run):
         run.return_value.stdout = json.dumps({"jobs": [job]})
         with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "onboot", "1"]), patch.dict(

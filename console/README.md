@@ -234,6 +234,23 @@ Verify a new restore point under **Backups**. Check offsite sync separately.
 Native links need a private route and a separate Proxmox login. They use the
 PVE 9 tab layout and never pass credentials.
 
+### Guest tags
+
+Open **Instances → Edit tags** to add or remove one user tag per Terraform
+review. From the repository root, use
+`console/nash edit VMID lxc HOST NAME tag-add web` or
+`console/nash edit VMID lxc HOST NAME tag-remove web`. Use `qemu` for a VM.
+Use up to 64 lowercase letters, digits, underscores, dots, pluses or hyphens.
+Start with a letter, digit or underscore. Numeric address tags belong to iptag.
+
+The controller compares declared and live user tags. In the private plan
+copy only, the selected guest's lifecycle stops ignoring tags and uses the
+live address tags. The durable declaration retains its ignore rule and all
+other settings. Review accepts only the exact requested addition or removal.
+Drift, changes to another resource or a stale guest digest block approval.
+Editing tags can change automation targeting. Confirm the intended guest
+and tag before approving. The same Mac controller and approval steps below apply.
+
 ### Hardware, startup and HA policy
 
 Select **Start at boot** on a managed guest outside HA. The CLI equivalent

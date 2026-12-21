@@ -359,6 +359,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
       { label: "CPU cores", value: "cores", description: "Current vCPUs · " + item.vCPUs },
       { label: "Dedicated memory (MiB)", value: "memory", description: "Current allocation · " + item.Memory },
     ],
+    tags: [{ label: "Add tag", value: "tag-add" }, { label: "Remove tag", value: "tag-remove" }],
     boot: [{ label: "Start at boot", value: "onboot" }],
     disk: [{ label: "New total size (GiB)", value: "disk",
       description: disk ? [disk.Device, disk.Storage, disk.Size].join(" · ") : item["Root disk"] }],
@@ -368,12 +369,18 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
     ],
   };
   const boot = item["Start at boot"];
-  const modes = { hardware: "Edit hardware", disk: "Grow disk",
+  const modes = { hardware: "Edit hardware", tags: "Edit tags", disk: "Grow disk",
     ...(!ha && !item["HA target"] && boot && { boot: "Start at boot" }), ha: "HA policy", clone: "Clone", restore: "Restore" };
   const points = history.backupError ? [] : history.backups.filter(b => b.Verification !== "Failed")
     .map(b => ({ label: b.Created, description: b.Size + " · " + b.Verification + " · Protected: " + b.Protected, value: b.Volume.split("/").at(-1) }));
   const point = points.find(p => p.value === selected) || null;
   const edit = settings[mode];
+  const tags = (item.Tags || "").split(";").filter(Boolean);
+  const editable = tags.filter(tag => !/^\d+(?:\.\d+)*$/.test(tag));
+  const adding = field?.value === "tag-add";
+  const invalid = mode === "tags" ? (adding ?
+    !/^[a-z0-9_][a-z0-9_.+-]{0,63}$/.test(value) || /^\d+(?:\.\d+)*$/.test(value) || tags.includes(value) :
+    !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && !ha);
   function reset(next) {
     choose(next); setValue(next === "boot" ? (boot === "Enabled" ? "0" : "1") : ""); setField(settings[next]?.[0] || null);
     setPoint(null); show(null); setStorage(null); fail("");
@@ -383,7 +390,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
     const guest = { id: item.ID, host: item.Host, kind, name: item.Name };
     try {
       if (edit || report) {
-        const change = edit ? { workflow: "guest-edit", field: field.value, value: Number(value) } :
+        const change = edit ? { workflow: "guest-edit", field: field.value, value: mode === "tags" ? value : Number(value) } :
           { workflow: "guest-copy", operation: mode, target: target.value, storage: storage.value,
             time: mode === "restore" ? Number(point.value) : 0 };
         await request("/automation", { action: "preview", accessConfirmation, spec: {
@@ -423,12 +430,22 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
                 <Select selectedOption={field} options={edit} disabled={busy}
                   onChange={({ detail }) => { setField(detail.selectedOption); setValue(""); fail(""); }} />
               </FormField>}
-              <FormField label={field.label} description={field.description}
+              {mode === "tags" ? <>
+                <FormField label={field.label} description={"Current tags · " + (tags.join(", ") || "None")}
+                  constraintText="Use one lowercase tag of up to 64 characters. Numeric address tags are maintained automatically.">
+                  {adding ? <Input value={value} disabled={busy} onChange={e => setValue(e.detail.value)} /> :
+                    <Select options={editable.map(tag => ({ label: tag, value: tag }))}
+                      selectedOption={value ? { label: value, value } : null} disabled={busy}
+                      placeholder="Choose a user tag" empty="No editable tags"
+                      onChange={e => setValue(e.detail.selectedOption.value)} />}
+                </FormField>
+                <Alert type="warning">Changing tags can affect which guests automation selects. All other tags will be preserved.</Alert>
+              </> : <FormField label={field.label} description={field.description}
                 constraintText={mode === "disk" ? "Growth is permanent. Enter the final size, not the amount to add." :
                   mode === "ha" ? "Choose a retry limit from 0 to 10. This does not move or stop the guest." :
                     field.value === "memory" ? "Use a multiple of 128 MiB." : "Cores per socket for VMs."}>
                 <Input type="number" value={value} disabled={busy} onChange={({ detail }) => setValue(detail.value)} />
-              </FormField>
+              </FormField>}
               <span>The Mac controller checks one Terraform change. The job waits in Terraform while the controller is offline.</span>
             </>
           ) : (
@@ -462,7 +479,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove })
           <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy} onClick={() => reset("")}>Close</Button>
             <Button variant="primary" loading={busy} onClick={preview}
-              disabled={edit ? !/^\d+$/.test(value) || (mode === "ha" && !ha) : (!!report && !storage) || (mode === "restore" && !point)}>
+              disabled={edit ? invalid : (!!report && !storage) || (mode === "restore" && !point)}>
               {edit ? "Queue Terraform preview" : report ? "Queue copy for review" : "Check destination"}
             </Button>
           </SpaceBetween>

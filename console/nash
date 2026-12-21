@@ -93,8 +93,8 @@ def main():
     edit.add_argument("kind", choices=["lxc", "qemu"])
     edit.add_argument("host")
     edit.add_argument("name")
-    edit.add_argument("field", choices=["onboot", "cores", "memory", "disk", "max_restart", "max_relocate"])
-    edit.add_argument("value", type=int, help="Use 1 to enable start at boot or 0 to disable it")
+    edit.add_argument("field", choices=["tag-add", "tag-remove", "onboot", "cores", "memory", "disk", "max_restart", "max_relocate"])
+    edit.add_argument("value", help="One user tag or a number. Use 1 or 0 for onboot.")
     copy = commands.add_parser("copy", help="Review a stopped, isolated clone or restore")
     copy.add_argument("operation", choices=["clone", "restore"])
     copy.add_argument("id", type=int)
@@ -177,10 +177,16 @@ def main():
         job = rpc(action="preview", spec=dict(spec, tool="terraform", workflow="guest-copy"))["jobs"][0]
         local = True
     elif cmd == "edit":
-        if args.field == "onboot" and args.value not in (0, 1):
-            parser.error("onboot requires 0 or 1")
-        spec = {k: getattr(args, k) for k in ("id", "kind", "name", "host", "field", "value")}
-        job = rpc(action="preview", spec=dict(spec, tool="terraform", workflow="guest-edit"))["jobs"][0]
+        from runner import TAG_FIELDS, Refused, validate_edit
+        spec = dict(tool="terraform", workflow="guest-edit", id=args.id, kind=args.kind,
+                    name=args.name, host=args.host, field=args.field, value=args.value)
+        try:
+            if args.field not in TAG_FIELDS:
+                spec["value"] = int(args.value)
+            validate_edit(spec)
+        except (ValueError, Refused) as exc:
+            parser.error(str(exc))
+        job = rpc(action="preview", spec=spec)["jobs"][0]
         local = True
     elif cmd == "run":
         data = rpc()

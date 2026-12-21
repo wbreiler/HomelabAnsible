@@ -22,6 +22,80 @@ class GuestEdit(unittest.TestCase):
         self.entry = dict(address=self.address, mode="managed", change=self.change)
         self.plan = dict(resource_changes=[self.entry], applyable=True)
 
+    def test_single_tag(self):
+        spec = self.spec | dict(field="tag-add", value="web-1")
+        validate_edit(spec)
+        for value in (None, 1, ["one"], "192.0.2.4", "12", "${var.secret}", "abc;more", "X", "a" * 65):
+            with self.assertRaises(Refused):
+                validate_edit(spec | dict(value=value))
+        self.before["tags"] = ["192.0.2.4", "existing"]
+        self.after = dict(self.before, tags=self.before["tags"] + ["web-1"])
+        self.change["after"] = self.after
+        self.assertEqual(inspect_plan(self.plan, spec, self.address), self.before["tags"])
+        for extra in (dict(tags=["existing", "web-1"]), dict(tags=["192.0.2.4", "web-1"]),
+                      dict(started=True), dict(tags=["existing", "other", "web-1"])):
+            self.change["after"] = self.after | extra
+            with self.assertRaises(Blocked):
+                inspect_plan(self.plan, spec, self.address)
+        self.change.update(before=self.after, after=self.before)
+        self.assertEqual(inspect_plan(self.plan, spec | dict(field="tag-remove"), self.address), self.after["tags"])
+
+    def test_tag_lifecycle(self):
+        spec = self.spec | dict(field="tag-add", value="web")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "guests.local.tf"
+            source = ('resource "proxmox_virtual_environment_container" "guest_115" {\n'
+                      '  tags = ["192.0.2.1", "demo"]\n  lifecycle {\n'
+                      '    ignore_changes = [tags, node_name, started]\n  }\n}\n')
+            path.write_text(source + source.replace("guest_115", "guest_116"))
+            live = ["192.0.2.2", "demo"]
+            durable = config_change(root, spec)[2]
+            staged = config_change(root, spec, live)[2]
+            self.assertEqual(durable, path.read_text().replace('"demo"]', '"demo", "web"]', 1))
+            self.assertEqual(staged, durable.replace("192.0.2.1", "192.0.2.2", 1).replace("[tags, ", "[", 1))
+            with self.assertRaises(Blocked):
+                config_change(root, spec, ["unrelated"])
+            path.write_text(source.replace('"demo"', "var.demo"))
+            with self.assertRaises(Blocked):
+                config_change(root, spec, live)
+            vm = "proxmox_virtual_environment_vm"
+            resource = dict(vm_id=115, tags=["demo"], lifecycle={"ignore_changes": ["tags"], "prevent_destroy": True})
+            file = root / "application-demo.local.tf.json"
+            file.write_text(json.dumps({"resource": {vm: {"app": resource}}}))
+            staged = config_change(root, spec | dict(kind="qemu"), live)[2]
+            updated = json.loads(staged)["resource"][vm]["app"]
+            self.assertEqual(updated["tags"], live + ["web"])
+            self.assertEqual(updated["lifecycle"], dict(ignore_changes=[], prevent_destroy=True))
+            self.assertEqual(json.loads(file.read_text())["resource"][vm]["app"], resource)
+
+    def test_tag_apply_restores_ignore(self):
+        spec = self.spec | dict(field="tag-add", value="web")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job = root / "artifacts/review"
+            job.mkdir(parents=True)
+            path = root / "guests.local.tf"
+            source = ('resource "proxmox_virtual_environment_container" "guest_115" {\n'
+                      '  tags = ["demo"]\n  lifecycle {\n    ignore_changes = [tags]\n  }\n}\n')
+            path.write_text(source)
+            live = ["192.0.2.2", "demo"]
+            self.change.update(before=dict(self.before, tags=live), after=dict(self.before, tags=live + ["web"]))
+            def execute(args, cwd, directory, label, env):
+                self.assertIn("ignore_changes = []", (cwd / path.name).read_text())
+                self.assertIn("192.0.2.2", (cwd / path.name).read_text())
+                if label == "plan":
+                    (directory / "review.tfplan").write_bytes(b"plan")
+            with patch.object(module, "TF", root), patch.object(module, "verify_live", return_value=["ok", "running", live]), \
+                    patch.object(module.guests, "load_environment"), patch.object(module, "run", side_effect=execute) as run, \
+                    patch.object(module.subprocess, "check_output", return_value=json.dumps(self.plan)), \
+                    patch.dict(os.environ, TF_BIN="mock", NASH_GUEST_APPLY="1"):
+                self.assertEqual(module.edit(spec, job, False)[0], "review")
+                self.assertEqual(path.read_text(), source)
+                self.assertEqual(module.edit(spec, job, True)[0], "completed")
+                self.assertEqual(path.read_text(), source.replace('["demo"]', '["demo", "web"]'))
+                self.assertEqual([c.args[3] for c in run.call_args_list], ["plan", "apply"])
+
     def test_boot(self):
         spec = self.spec | dict(field="onboot", value=1)
         validate_edit(spec)

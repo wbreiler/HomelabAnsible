@@ -86,6 +86,10 @@ def controller(action, body, last):
     return b'{"ok":true}'
 
 
+TAG_FIELDS = ("tag-add", "tag-remove")
+TAG = re.compile(r"[a-z0-9_][a-z0-9_.+-]{0,63}")
+IP_TAG = re.compile(r"\d+(?:\.\d+)*")
+
 FIELDS = {"onboot": (0, 1), "cores": (1, 64), "memory": (128, 524288), "disk": (1, 16384),
           "max_restart": (0, 10), "max_relocate": (0, 10)}
 
@@ -96,8 +100,13 @@ def validate_edit(spec):
             and type(spec["id"]) is int and 100 <= spec["id"] <= 999999999
             and spec["kind"] in ("lxc", "qemu")
             and all(isinstance(spec[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,126}", spec[k])
-                    for k in ("name", "host", "field"))
-            and spec["field"] in FIELDS and type(spec["value"]) is int, "Invalid guest change")
+                    for k in ("name", "host", "field")), "Invalid guest change")
+    if spec["field"] in TAG_FIELDS:
+        tag = spec["value"]
+        require(isinstance(tag, str) and TAG.fullmatch(tag) and not IP_TAG.fullmatch(tag),
+                "Choose one lowercase user tag. IP tags are maintained automatically.")
+        return
+    require(spec["field"] in FIELDS and type(spec["value"]) is int, "Invalid guest change")
     low, high = FIELDS[spec["field"]]
     require(low <= spec["value"] <= high, f"Choose a value from {low} to {high}")
 

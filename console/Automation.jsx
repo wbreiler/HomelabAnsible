@@ -19,7 +19,9 @@ function summary(s, data) {
     return [s.operation === "clone" ? "Full clone" : "Restore", s.name, "ID " + s.id, s.target, s.storage].join(" · ");
   if (s.workflow === "guest-edit")
     return [s.name, "ID " + s.id, s.host, s.field === "onboot" ?
-      "Start at boot → " + (s.value ? "Enabled" : "Disabled") : s.field + " → " + s.value, "Terraform controller"].join(" · ");
+      "Start at boot → " + (s.value ? "Enabled" : "Disabled") :
+      s.field === "tag-add" ? "Add tag " + s.value : s.field === "tag-remove" ? "Remove tag " + s.value :
+      s.field + " → " + s.value, "Terraform controller"].join(" · ");
   if (s.workflow) return s.workflow + " · Controller · " + s.tool;
   return s.tool === "terraform"
     ? [

@@ -10,7 +10,7 @@ import time
 import subprocess
 
 from controller import TF, changes, digest, guests, plan_failure, run
-from runner import validate_edit
+from runner import IP_TAG, TAG, TAG_FIELDS, validate_edit
 from collect import api, live_guest
 
 BOOT = {"lxc": "start_on_boot", "qemu": "on_boot"}
@@ -31,11 +31,25 @@ def identity(spec):
     return ("ct:" if spec["kind"] == "lxc" else "vm:") + str(spec["id"])
 
 
-def config_change(root, spec):
+def changed_tags(old, spec, live=None):
+    check(isinstance(old, list) and all(isinstance(t, str) and TAG.fullmatch(t) for t in old)
+          and len(set(old)) == len(old), "Expected a literal list of unique tags")
+    if live is not None:
+        check({t for t in old if not IP_TAG.fullmatch(t)} == {t for t in live if not IP_TAG.fullmatch(t)},
+              "Declared user tags differ from Proxmox. Reconcile them first.")
+        old = live
+    tag = spec["value"]
+    adding = spec["field"] == "tag-add"
+    check((tag in old) != adding, "That tag is already present or no longer exists")
+    return sorted(old + [tag] if adding else [t for t in old if t != tag])
+
+
+def config_change(root, spec, live_tags=None):
     field, value = spec["field"], spec["value"]
     sid = identity(spec)
     boot = field == "onboot"
-    ha = not boot and field not in FIELDS
+    tags = field in TAG_FIELDS
+    ha = not (boot or tags) and field not in FIELDS
     if boot:
         value = bool(value)
     kind = "proxmox_haresource" if ha else "proxmox_virtual_environment_" + (
@@ -43,15 +57,22 @@ def config_change(root, spec):
     label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
     matches = []
     if not ha:
-        block, key = (None, BOOT[spec["kind"]]) if boot else FIELDS[field]
+        block, key = (None, "tags") if tags else (None, BOOT[spec["kind"]]) if boot else FIELDS[field]
         for path in root.glob("application-*.local.tf.json"):
             raw = json.loads(path.read_text())
             for name, resource in raw["resource"].get(kind, {}).items():
                 if resource.get("vm_id") != spec["id"]:
                     continue
-                obj = resource if boot else resource.get(block)
-                check(isinstance(obj, dict) and type(obj.get(key)) is type(value), "No editable guest setting")
-                obj[key] = value
+                obj = resource if boot or tags else resource.get(block)
+                if tags:
+                    ignored = resource.get("lifecycle", {}).get("ignore_changes")
+                    check(isinstance(ignored, list) and ignored.count("tags") == 1, "Expected an iptag lifecycle rule")
+                    obj[key] = changed_tags(obj.get(key), spec, live_tags)
+                    if live_tags is not None:
+                        ignored.remove("tags")
+                else:
+                    check(isinstance(obj, dict) and type(obj.get(key)) is type(value), "No editable guest setting")
+                    obj[key] = value
                 matches.append((path, kind + "." + name, json.dumps(raw, indent=2) + "\n"))
     for path in root.glob("*.local.tf"):
         text = path.read_text()
@@ -65,7 +86,22 @@ def config_change(root, spec):
                 key = field
             elif match[2] != label and (match[2] != "offsite_observer" or not re.search(r"^  vm_id += +" + str(spec["id"]) + "$", body, re.M)):
                 continue
-            if ha or boot:
+            if tags:
+                literal = re.findall(r"^  tags += +(\[.*\])$", body, re.M)
+                ignores = re.findall(r"^    ignore_changes += \[([a-z_, ]+)\]$", body, re.M)
+                check(len(literal) == len(ignores) == 1, "Expected literal tags and an iptag lifecycle rule")
+                try:
+                    original = json.loads(literal[0])
+                except ValueError:
+                    raise Blocked("Tags must be a literal list")
+                ignored = [v.strip() for v in ignores[0].split(",")]
+                check(ignored.count("tags") == 1, "Expected an iptag lifecycle rule")
+                value = changed_tags(original, spec, live_tags)
+                part = body
+                if live_tags is not None:
+                    ignored.remove("tags")
+                    part = re.sub(r"^(    ignore_changes += )\[.*\]$", r"\g<1>[" + ", ".join(ignored) + "]", body, flags=re.M)
+            elif ha or boot:
                 part = body
             else:
                 blocks = re.findall(r"^  " + block + r" \{\n.*?^  \}", body, re.M | re.S)
@@ -73,9 +109,11 @@ def config_change(root, spec):
                 part = blocks[0] if blocks else ""
             if part or boot:
                 pattern = r"^(  " + key + r" += +)(?:true|false)$" if boot else r"^( +" + key + r" += +)(?:null|[0-9]+)$"
+                if tags:
+                    pattern = r"^(  tags += +)\[.*\]$"
                 new, count = re.subn(pattern, lambda m: m[1] + json.dumps(value), part, flags=re.M)
                 check(count == 1, "This field is not a single literal in Terraform")
-                updated = body.replace(part, new, 1)
+                updated = new if tags else body.replace(part, new, 1)
             else:
                 check(block != "disk", "No declared root disk")
                 updated = body + f"  {block} {{\n    {key} = {value}\n  }}\n"
@@ -94,9 +132,10 @@ def unknown(value):
 
 def inspect_plan(plan, spec, address):
     entries, _ = changes(plan)
-    check(plan.get("applyable") and not plan.get("resource_drift") and not plan.get("action_invocations")
+    check(not plan.get("resource_drift"), "Terraform detected drift. Reconcile state before reviewing this change.")
+    check(plan.get("applyable") and not plan.get("action_invocations")
           and not any(r.get("previous_address") or r["change"].get("importing")
-                      for r in plan["resource_changes"]), "Plan contains drift, imports, moves or no applicable change")
+                      for r in plan["resource_changes"]), "Plan contains imports, moves or no applicable change")
     check(len(entries) == 1 and entries[0]["address"] == address and
           entries[0]["change"]["actions"] == ["update"], "Expected one in-place update only")
     change = entries[0]["change"]
@@ -104,6 +143,13 @@ def inspect_plan(plan, spec, address):
     before, after = change["before"], change["after"]
     field = spec["field"]
     expected = json.loads(json.dumps(before))
+    if field in TAG_FIELDS:
+        check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
+              "The planned guest identity or placement differs")
+        old = before.get("tags") or []
+        expected["tags"] = changed_tags(old, spec)
+        check(expected == after, "The plan must change exactly one user tag")
+        return sorted(old)
     if field == "onboot":
         key = BOOT[spec["kind"]]
         check(before["id"] == str(spec["id"]) and before["node_name"] == spec["host"],
@@ -161,6 +207,10 @@ def verify_live(spec):
         check("backup=0" not in disks[0], "This disk is excluded from PBS")
     # HA policy has its own digest independent of the guest config.
     policy = None
+    if spec["field"] in TAG_FIELDS:
+        tags = sorted(t for t in (conf.get("tags") or "").split(";") if t)
+        changed_tags(tags, spec)
+        return [conf["digest"], guest["status"], tags]
     if spec["field"] not in FIELDS:
         policy = next((r for r in api(cfg, "/cluster/ha/resources") if r["sid"] == identity(spec)), None)
         if spec["field"] == "onboot":
@@ -194,6 +244,9 @@ def locked_edit(spec, directory, apply):
     inputs = [p for p in TF.iterdir() if p.name.endswith((".tf", ".tf.json", ".tfvars", ".tfvars.json", ".lock.hcl"))]
     check(all(p.is_file() and not p.is_symlink() for p in inputs), "Unexpected Terraform inputs")
     path, address, replacement = config_change(TF, spec)
+    # iptag retains ownership in the durable declaration. Only the reviewed plan
+    # manages the selected guest's tag list, including its exact live IP tags.
+    planned = config_change(TF, spec, live[2])[2] if spec["field"] in TAG_FIELDS else replacement
     stage = directory / "config"
     plan, seal = directory / "review.tfplan", directory / "digest"
     previous = dict(os.environ)
@@ -209,7 +262,7 @@ def locked_edit(spec, directory, apply):
         stage.mkdir(mode=0o700)
         for src in inputs:
             shutil.copyfile(src, stage / src.name)
-        (stage / path.name).write_text(replacement)
+        (stage / path.name).write_text(planned)
         try:
             run([tf, "plan", "-input=false", "-no-color", "-out=" + str(plan)], stage, directory, "plan", env)
         except subprocess.CalledProcessError:
@@ -217,11 +270,15 @@ def locked_edit(spec, directory, apply):
     data = json.loads(subprocess.check_output([tf, "show", "-json", str(plan)], cwd=stage,
                                              stderr=subprocess.DEVNULL, timeout=180, env=env))
     old = inspect_plan(data, spec, address)
-    check(signature == digest(inputs) and (stage / path.name).read_text() == replacement,
+    check(signature == digest(inputs) and (stage / path.name).read_text() == planned,
           "Configuration changed. Review again")
     stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.iterdir()]), spec, live], sort_keys=True).encode()).hexdigest()
     events = [address, f"{spec['field']} · {old if old is not None else 'provider default'} → {spec['value']}"]
-    if spec["field"] == "disk":
+    if spec["field"] in TAG_FIELDS:
+        check(old == live[2], "Live and planned tags differ. Review again.")
+        action = "Add" if spec["field"] == "tag-add" else "Remove"
+        events = [address, action + " tag " + spec["value"], "All other tags stay unchanged. Automation may select guests by tag."]
+    elif spec["field"] == "disk":
         events.append("Permanent disk growth in GiB. Guest partition and filesystem expansion may still be required.")
     elif spec["field"] == "onboot":
         events = [address, f"Start at boot · {old} → {bool(spec['value'])}",
