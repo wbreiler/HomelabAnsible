@@ -179,6 +179,13 @@ instance. A local ISO must match both the volume ID and the guest host.
 The configuration may include pending changes. Confirm current media in
 the guest before removing an ISO.
 
+**Other storage pools** on an attached volume compares a full copy with
+available space on the same host. It checks VM image pools for VMs and
+root directory pools for containers. Check snapshot references, locks,
+replication and backup coverage separately. The estimate excludes overhead
+and snapshot data. It cannot confirm move eligibility or reserve space.
+Use **Check again** to refresh capacity. No disk move occurs.
+
 Under **Storage → Volumes**, search for a standard Proxmox disk ID and
 open its details. **References** checks the guest’s current configuration,
 pending changes and named snapshots on the selected host. **Check again**

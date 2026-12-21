@@ -355,8 +355,8 @@ function StorageLinks({ id, item, all, errors }) {
       <Link href={"#instances/" + item.ID}>Open instance {item.ID}</Link>}
     {image && <Link href={"#images/" + token("images", image)}>View image {image.Name}</Link>}
     {id === "volumes" && item.ISO && !image && <Alert type="warning">Configured ISO missing from visible storage inventory.</Alert>}
-    {id === "volumes" && item.Volume && <VolumeReferences
-      key={[item.ID, item.Device, item.Volume, item.Host].join("|")} item={item} />}
+    {id === "volumes" && item.Volume && <VolumeReferences inventory={all}
+      key={[item.ID, item.Device, item.Volume, item.Host, item.Size, item.Role].join("|")} item={item} />}
     {item.Role === "Unused disk" && <Alert>This disk remains in the guest configuration. Check snapshots and backups before making changes in Proxmox.</Alert>}
     {optical && <>
       <Header variant="h3" counter={"(" + drives.length + ")"}

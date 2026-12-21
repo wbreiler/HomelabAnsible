@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const slots = scheduledStarts({ starts: { daily: [200], hourly: [100, 200] }, jobs: [
   {kind: "backup", schedule: "daily", guests: [1, 2]}, {kind: "backup", schedule: "daily", guests: null},
@@ -233,6 +233,22 @@ assert.equal(reportedAddresses(rows.instances[0], [{ inet: "192.0.2.1" }], [nic]
 
 assert.deepEqual(inventory({ ...source, networks: [{}, { firewall: "0" }, { firewall: "1" }] })
   .networks.map(n => n.Firewall), ["Not set", "Disabled", "Enabled"]);
+
+const attached = { Role: "Attached", Storage: "a", Volume: "a:vm-101-disk-0", Device: "scsi0", Size: "1.5G" };
+const currentDisk = { State: "Current", Device: attached.Device, Volume: attached.Volume, size: attached.Size };
+const bytes = attachmentBytes(attached, [currentDisk]);
+assert.equal(bytes, 1.5 * 2 ** 30);
+for (const extra of [{ Device: "scsi0", State: "Pending removal" }, { ...currentDisk, State: "Pending", Volume: "b:vm-101-disk-1" },
+  { ...currentDisk, Device: "unused0" }]) assert.equal(attachmentBytes(attached, [currentDisk, extra]), null);
+assert.equal(attachmentBytes({...attached, Role: "Unused disk"}, [currentDisk]), null);
+assert.equal(attachmentBytes(attached, [{...currentDisk, size: "2G"}]), null);
+const diskStore = {content: "images", enabled: 1, active: 1, avail: 2 ** 30};
+assert.equal(diskCapacity(diskStore, "images", bytes), "0.5 GiB short");
+assert.equal(diskCapacity({...diskStore, avail: bytes}, "images", bytes), "0 GiB remaining");
+assert.equal(diskCapacity(diskStore, "rootdir", bytes), "Wrong content type");
+assert.equal(diskCapacity({...diskStore, enabled: 0}, "images", bytes), "Disabled");
+assert.equal(diskCapacity({...diskStore, avail: null}, "images", bytes), "Unknown");
+assert.equal(diskCapacity(null, "images", bytes), "Unavailable");
 
 const pools = inventory({ ...source, volumes: [
   { vmid: 1, node: "a", storage: "local", device: "rootfs" },

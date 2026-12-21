@@ -171,6 +171,28 @@ export function bootSource(inventory, guest, device) {
   ).filter(Boolean).join(" · ");
 }
 
+export function attachmentBytes(item, devices) {
+  if (item.Role !== "Attached" || !item.Volume?.startsWith(item.Storage + ":")) return null;
+  const matches = devices.filter(r => r.Device === item.Device || r.Volume === item.Volume);
+  const [disk] = matches;
+  if (matches.length !== 1 || disk.State !== "Current" || disk.Device !== item.Device ||
+      disk.Volume !== item.Volume || disk.size !== item.Size) return null;
+  const size = /^(\d+(?:\.\d+)?)([KMGT]?)$/.exec(disk.size);
+  const bytes = size && Math.ceil(Number(size[1]) * 1024 ** " KMGT".indexOf(size[2]));
+  return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null;
+}
+
+export function diskCapacity(status, content, bytes) {
+  if (!status) return "Unavailable";
+  if (status.enabled === 0) return "Disabled";
+  if (status.active === 0) return "Inactive";
+  if (status.active !== 1 || status.enabled !== 1 || !status.content) return "Unknown";
+  if (!status.content.split(",").includes(content)) return "Wrong content type";
+  if (!Number.isSafeInteger(status.avail) || status.avail < 0 || !bytes) return "Unknown";
+  const difference = status.avail - bytes;
+  return gib(Math.abs(difference)) + (difference < 0 ? " short" : " remaining");
+}
+
 export function poolContents(pool, inventory) {
   const inPool = x => x.Storage === pool.Pool && (pool.Host === "Shared" || pool.Host === x.Host);
   return [
