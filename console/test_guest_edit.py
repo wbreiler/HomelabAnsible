@@ -168,6 +168,30 @@ class GuestEdit(unittest.TestCase):
                     with self.assertRaises(Blocked):
                         module.verify_live(spec)
 
+    def test_installed_vm_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "iso-install.auto.tfvars.json"
+            for method, media in [("pxe", "net0"), ("iso", "ide2")]:
+                old = ["scsi0", media]
+                spec = self.spec | dict(kind="qemu", field="boot_order", value=old[::-1])
+                vm = dict(vm_id=115, boot_method=method, node_name="original", runtime_node_name="node")
+                other = dict(vm_id=116, iso_filename="keep.iso")
+                original = {"iso_installations": dict(example=vm, retained=other)}
+                path.write_text(json.dumps(original))
+                _, address, candidate = config_change(root, spec, live_order=old)
+                self.assertEqual(address, 'proxmox_virtual_environment_vm.iso_installation["example"]')
+                self.assertEqual(json.loads(candidate)["iso_installations"],
+                                 dict(example=vm | dict(runtime_boot_order=old[::-1]), retained=other))
+                self.assertEqual(json.loads(path.read_text()), original)
+                with self.assertRaises(Blocked):
+                    config_change(root, spec | dict(name="renamed"))
+                with self.assertRaises(Blocked):
+                    config_change(root, spec, live_order=old[::-1])
+                path.write_text(candidate)
+                reverted = config_change(root, spec | dict(value=old), live_order=old[::-1])[2]
+                self.assertEqual(json.loads(reverted)["iso_installations"]["example"]["runtime_boot_order"], old)
+
     def test_validation(self):
         validate_edit(self.spec)
         for patch in [dict(value=False), dict(value=-1), dict(id=True), dict(path="/etc"),

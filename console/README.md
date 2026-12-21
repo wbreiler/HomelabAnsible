@@ -284,7 +284,10 @@ Choose **Edit boot order** on a managed VM with two or more explicit boot
 devices. Move devices up or down and queue a preview. The CLI equivalent is
 `console/nash edit VMID qemu HOST NAME boot_order scsi0,net0` with your exact
 device list in the desired order. The Mac controller checks eligibility during
-preview. It requires one literal Terraform list matching Proxmox and rejects
+preview. It accepts a literal Terraform list or an installed PXE or ISO VM
+with a matching name and ID. Installed VMs use the module’s disk-first default
+until an explicit `runtime_boot_order` is set. The controller requires the
+declared order to match Proxmox and rejects
 pending device changes, duplicates, additions, removals and unchanged orders.
 Review the old and new priorities before approving. Network boot may launch a
 PXE installer on the next restart. This workflow never requests a reboot.

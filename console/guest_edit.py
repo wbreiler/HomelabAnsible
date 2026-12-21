@@ -64,6 +64,19 @@ def config_change(root, spec, live_tags=None, live_order=None):
         "vm" if spec["kind"] == "qemu" else "container")
     label = sid.replace(":", "_") if ha else "guest_" + str(spec["id"])
     matches = []
+    installation = root / "iso-install.auto.tfvars.json"
+    if order and installation.is_file():
+        raw = json.loads(installation.read_text())
+        for name, vm in raw.get("iso_installations", {}).items():
+            if vm.get("vm_id") != spec["id"]:
+                continue
+            check(name == spec["name"], "Installer VM identity differs")
+            method = vm.get("boot_method", "iso")
+            check(method in ("iso", "pxe"), "Unknown installation method")
+            default = ["scsi0", "net0" if method == "pxe" else "ide2"]
+            check_order(vm.get("runtime_boot_order", default), spec, live_order)
+            vm["runtime_boot_order"] = value
+            matches.append((installation, guests.address(spec), json.dumps(raw, indent=2) + "\n"))
     if not ha:
         block, key = FIELDS.get(field, (None, field))
         if tags:

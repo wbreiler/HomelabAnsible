@@ -62,6 +62,9 @@ live tags, drift, identity and the review seal. Never persist the exception.
 Allow reviewed VM boot_order permutations only. Require matching live,
 declared and planned prior order, attached devices and no pending boot or
 device changes. Preserve every device and reject changes outside boot_order.
+For installed PXE and ISO guests, match both name and VMID. Use the module’s
+disk-first default when runtime_boot_order is absent. Never change the boot
+method, installation identity, retired entries or installer triggers.
 Test previews and mocked applies only. Discard live preview jobs.
 Allow onboot edits only for managed non-HA guests with one literal Terraform
 boot flag. Reject even ignored HA registrations and changes to running state.
