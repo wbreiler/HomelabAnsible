@@ -96,7 +96,7 @@ def network_fields(value):
     return fields
 
 
-def config(guest, data, options):
+def config(guest, data, options, *, inventory=False):
     node, vmid = guest["node"], guest["vmid"]
     for key, value in options.items():
         if not isinstance(value, str):
@@ -107,13 +107,32 @@ def config(guest, data, options):
             if isinstance(cloud, str):
                 network.update(pick(network_fields(cloud), "ip ip6 gw gw6"))
             data["networks"].append(dict(vmid=vmid, node=node, interface=key, **network))
-        if re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|mp|efidisk|tpmstate)\d+", key):
+        if re.fullmatch(r"rootfs|(?:virtio|ide|sata|scsi|mp|efidisk|tpmstate|unused)\d+", key):
             volume, *flags = value.split(",")
-            if "media=cdrom" in flags:
+            unused = key.startswith("unused")
+            optical = "media=cdrom" in flags
+            if (unused or optical) and not inventory:
                 continue
             size = next((x[5:] for x in flags if x.startswith("size=")), None)
-            data["volumes"].append(dict(vmid=vmid, node=node, device=key, size=size,
-                                        storage=volume.split(":")[0] if ":" in volume else "Bind mount"))
+            if not inventory:
+                data["volumes"].append(dict(vmid=vmid, node=node, device=key, size=size,
+                                            storage=volume.split(":")[0] if ":" in volume else "Bind mount"))
+                continue
+            source = volume.removeprefix("file=").removeprefix("volume=")
+            store, sep, file = source.partition(":")
+            managed_source = sep and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]*", store)
+            if not managed_source:
+                store = "Empty" if source == "none" else "Host device" if optical else "Bind mount"
+            row = dict(vmid=vmid, node=node, device=key, size=size, storage=store)
+            if unused:
+                row["role"] = "Unused disk"
+            elif optical:
+                row["role"] = "CD-ROM"
+                if re.fullmatch(r"iso/[^/\\,\x00-\x1f]+[.]iso", file, re.I) and managed_source:
+                    row["iso"] = source
+                elif "cloudinit" in file:
+                    row["role"] = "Cloud-Init"
+            data["volumes"].append(row)
 
 
 def backup_members(tree):
@@ -244,7 +263,7 @@ def collect(cfg):
             data["storage"].append(pick(row, "storage node status plugintype disk maxdisk shared content"))
     with ThreadPoolExecutor(max_workers=4) as pool:
         for guest, options, snapshots in pool.map(details, data["guests"]):
-            config(guest, data, options)
+            config(guest, data, options, inventory=True)
             for snap in snapshots:
                 if user_snapshot(snap["name"]):
                     data["snapshots"].append(dict(name=snap["name"], vmid=guest["vmid"], node=guest["node"],

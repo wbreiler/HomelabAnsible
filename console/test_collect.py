@@ -58,6 +58,24 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("secret", str(data))
         self.assertNotIn("/private/example", str(data))
 
+    def test_media_inventory_only(self):
+        guest = dict(node="a", vmid=7)
+        options = dict(ide0="file=shared:iso/Live.iso,media=cdrom,size=2G",
+                       ide1="none,media=cdrom", ide2="local:vm-7-cloudinit,media=cdrom",
+                       ide3="/private/path:iso/hidden.iso,media=cdrom",
+                       unused0="local:private-unused", scsi0="local:private-disk,size=8G")
+        data = dict(volumes=[])
+        config(guest, data, options, inventory=True)
+        self.assertEqual(data["volumes"][0]["iso"], "shared:iso/Live.iso")
+        self.assertEqual(data["volumes"][1]["storage"], "Empty")
+        self.assertEqual(data["volumes"][2]["role"], "Cloud-Init")
+        self.assertEqual(data["volumes"][4]["role"], "Unused disk")
+        self.assertNotIn("private", str(data))
+        self.assertNotIn("hidden", str(data))
+        devices = dict(volumes=[])
+        config(guest, devices, options)
+        self.assertEqual(devices["volumes"], [dict(**guest, storage="local", device="scsi0", size="8G")])
+
     def test_vm_network(self):
         data = {"networks": [], "volumes": []}
         config({"node": "test", "vmid": 2}, data, {

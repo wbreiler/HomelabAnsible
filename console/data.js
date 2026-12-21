@@ -60,15 +60,20 @@ export function matchesBackup(guest, backup) {
   return backup.ID === guest.ID && backup.Format === ({ LXC: "pbs-ct", VM: "pbs-vm" })[guest.Type];
 }
 
+export function usesImage(drive, image) {
+  return !!drive.ISO && drive.ISO === image.Volume && drive.Storage === image.Storage &&
+    (image.Host === "Shared" || image.Host === drive.Host);
+}
+
 export function poolContents(pool, inventory) {
   const inPool = x => x.Storage === pool.Pool && (pool.Host === "Shared" || pool.Host === x.Host);
   return [
     ...inventory.volumes.filter(inPool).map(x => ({
-      Name: x.Guest, ID: x.ID, Device: x.Device, Size: x.Size, Host: x.Host,
+      Name: x.Guest, ID: x.ID, Device: x.Device, Role: x.Role, ISO: x.ISO, Size: x.Size, Host: x.Host,
       href: "#volumes/" + encodeURIComponent(x.ID + "|" + x.Device),
     })),
     ...inventory.images.filter(inPool).map(x => ({
-      Name: x.Name, Device: x.Format, Size: x.Size, Host: x.Host,
+      Name: x.Name, Device: x.Format, Role: "Image", Size: x.Size, Host: x.Host,
       href: "#images/" + encodeURIComponent([x.Host, x.Volume, x.Name].join("|")),
     })),
   ];
@@ -130,6 +135,8 @@ export function inventory(d) {
     Guest: name(x.vmid),
     ID: x.vmid,
     Device: x.device,
+    Role: x.role || (x.storage === "Bind mount" ? "Bind mount" : "Attached"),
+    ...(x.iso && { ISO: x.iso }),
     Storage: x.storage,
     Size: x.size,
     Host: x.node,
@@ -162,6 +169,8 @@ export function inventory(d) {
     Created: date(x.ctime),
     Host: x.node,
     Volume: x.volid,
+    ...(x.content === "iso" && { "Configured drives": volumes.filter(v =>
+      usesImage(v, { Volume: x.volid, Host: x.node, Storage: x.storage })).length }),
   });
   const instances = guests
     .filter((x) => Object.values(guestKinds).includes(x.type))

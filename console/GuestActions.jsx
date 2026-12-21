@@ -357,7 +357,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   const [busy, wait] = useState(false);
   const kind = guestKinds[item.Type];
   const ha = inventory.ha.find(x => x.Resource === (kind === "lxc" ? "ct:" : "vm:") + item.ID);
-  const disk = inventory.volumes.find(x => x.ID === item.ID &&
+  const disk = inventory.volumes.find(x => x.ID === item.ID && x.Role === "Attached" &&
     (kind === "lxc" ? x.Device === "rootfs" : /^(scsi|sata|virtio|ide)\d+$/.test(x.Device)));
   const settings = {
     hardware: [

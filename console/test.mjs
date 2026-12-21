@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -297,3 +297,12 @@ assert.equal(recoveryStatus({}, { managed: [] }), "Outside management");
 assert.equal(recoveryStatus({}, { errors: ["PBS backup inventory"] }), "Inventory unavailable");
 assert.equal(recoveryStatus({}, { guests: [{ ...source.guests[0], lock: "backup" }] }), "Instance locked");
 assert.equal(recoveryStatus({}, { backups: [restorePoint, restorePoint] }), "Invalid backup identity");
+
+const iso = "local:iso/live.iso";
+const media = inventory({ ...source, volumes: [
+  { vmid: 4, node: "b", storage: "local", device: "ide2", role: "CD-ROM", iso },
+], images: ["a", "b"].map(node => ({ node, content: "iso", storage: "local", volid: iso })) });
+assert.deepEqual(media.images.slice(0, 2).map(i => i["Configured drives"]), [0, 1]);
+assert.equal(usesImage(media.volumes[0], { ...media.images[0], Host: "Shared" }), true);
+assert.equal(usesImage(media.volumes[0], { ...media.images[1], Volume: iso + ".old" }), false);
+assert.equal(poolContents({ Pool: "local", Host: "b" }, media)[0].ISO, iso);

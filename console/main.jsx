@@ -36,7 +36,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -45,7 +45,7 @@ const notes = {
   types:
     "CPU and memory combinations currently assigned to guests. These are observed configurations.",
   volumes:
-    "Configured disks and mount points. Bind mounts have no PVE volume size.",
+    "Configured disks, unused disks, optical drives and mount points. Host paths are hidden.",
   storage:
     "Shared pools appear once. Choose a pool to inspect each reporting host, attached disks and installation media.",
   backups:
@@ -333,6 +333,30 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
+function StorageLinks({ id, item, all, errors }) {
+  const pool = all.storage.find(p => p.Pool === item.Storage && (p.Host === "Shared" || p.Host === item.Host));
+  const optical = id === "images" && item.Volume && item.Volume.startsWith(item.Storage + ":iso/");
+  const drives = optical ? all.volumes.filter(v => usesImage(v, item)) : [];
+  const image = id === "volumes" && item.ISO && all.images.find(i => usesImage(item, i));
+  return <SpaceBetween size="s">
+    {pool && <Link href={"#storage/" + token("storage", pool)}>View storage pool {pool.Pool}</Link>}
+    {id === "volumes" && all.instances.some(g => g.ID === item.ID) &&
+      <Link href={"#instances/" + item.ID}>Open instance {item.ID}</Link>}
+    {image && <Link href={"#images/" + token("images", image)}>View image {image.Name}</Link>}
+    {id === "volumes" && item.ISO && !image && <Alert type="warning">Configured ISO missing from visible storage inventory.</Alert>}
+    {item.Role === "Unused disk" && <Alert>This disk remains in the guest configuration. Check snapshots and backups before making changes in Proxmox.</Alert>}
+    {optical && <>
+      <Header variant="h3" counter={"(" + drives.length + ")"}
+        description="Guest configuration can include pending changes. Check the running guest before removing media.">Configured drives</Header>
+      {errors?.length > 0 && <Alert type="warning">Inventory incomplete. Some drives may be missing.</Alert>}
+      {!drives.length && <span>No matching drives in this inventory.</span>}
+      {drives.map(v => <Link key={token("volumes", v)} href={"#volumes/" + token("volumes", v)}>
+        {v.Guest} ({v.ID}) · {v.Device} · {v.Host}
+      </Link>)}
+    </>}
+  </SpaceBetween>;
+}
+
 function PoolDetails({ item, reports, all }) {
   const [node, choose] = useState(null);
   const [query, filter] = useState("");
@@ -351,7 +375,7 @@ function PoolDetails({ item, reports, all }) {
     {item.Content?.split(",").includes("backup") && <Link href="#backups">Browse the PBS backup inventory</Link>}
     <Table variant="embedded" wrapLines items={rows.slice((current - 1) * 10, current * 10)}
       header={<Header variant="h3" counter={"(" + rows.length + ")"}
-        description="Guest configurations and visible installation media. Unattached disks are outside this inventory. Shared pools include guests from all hosts.">
+        description="Guest configurations and visible installation media. Unused disks appear only if recorded in guest configurations. Shared pools include guests from all hosts.">
         Attachments and media</Header>}
       filter={<TextFilter filteringText={query} filteringAriaLabel="Filter pool contents" filteringPlaceholder="Find a guest, disk or image"
         onChange={e => { filter(e.detail.filteringText); turn(1); }} />}
@@ -362,7 +386,7 @@ function PoolDetails({ item, reports, all }) {
       columnDefinitions={[
         { id: "name", header: "Guest or image", cell: r => <Link href={r.href}>{r.Name}</Link> },
         { id: "id", header: "Instance", cell: r => all.instances.some(g => g.ID === r.ID) ? <Link href={"#instances/" + r.ID}>{r.ID}</Link> : r.ID ?? "—" },
-        ...["Device", "Host", "Size"].map(key => ({ id: key, header: key, cell: r => r[key] })),
+        ...["Device", "Role", "ISO", "Host", "Size"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" })),
       ]} />
   </SpaceBetween>;
 }
@@ -392,7 +416,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
       columnDefinitions={[
         ...(byGuest ? [{ id: "Job", header: "Job", cell: r => <Link href={"#jobs/" + encodeURIComponent(r.Job)}>{r.Job}</Link> }] :
           [{ id: "Guest", header: "Guest", cell: r => r.href ? <Link href={r.href}>{r.Guest}</Link> : r.Guest }]),
-        ...["ID", "Schedule", "Device", "Selection", "Reason"].map(key => ({ id: key, header: key, cell: r => r[key] })),
+        ...["ID", "Schedule", "Device", "Selection", "Reason"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" })),
       ]} />
   </SpaceBetween>;
 }
@@ -646,6 +670,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
                 <Link href={"#ha/" + encodeURIComponent(haResource(item))}>Live HA status and rules</Link>}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
+              {["images", "volumes"].includes(id) && <StorageLinks id={id} item={item} all={all} errors={errors} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && !startup && <Link href={"#nodes/" + item.Host + "/startup"}>Startup and shutdown order</Link>}
@@ -681,7 +706,8 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
                             x.Name,
                             x.Type,
                             x.Device,
-                            x.Storage,
+                            x.Role,
+                            x.ISO || x.Storage,
                             x.Interface,
                             x.IPv4,
                             x.Created,

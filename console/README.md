@@ -43,8 +43,16 @@ has no utilization percentage.
 
 **Attachments and media** searches configured guest volumes, visible ISOs
 and container templates. Local pools use the selected host only. Shared
-pools include attachments from every host. This inventory excludes
-unattached disks, bind mounts and hidden content. Missing entries do not
+pools include attachments from every host. Open an ISO in **Images** to see
+configured drives. Follow a drive to **Volumes**, its storage pool or the
+instance. A local ISO must match both the volume ID and the guest host.
+The configuration may include pending changes. Confirm current media in
+the guest before removing an ISO.
+
+**Volumes** distinguishes CD-ROM drives, Cloud-Init, bind mounts and
+unused disks recorded in guest configurations. A missing image link can
+mean the storage inventory is incomplete. Pools exclude bind mounts,
+unreferenced disks and hidden content. Missing entries do not
 prove that a pool is empty. The PBS link opens the global backup list.
 
 ## Use the console

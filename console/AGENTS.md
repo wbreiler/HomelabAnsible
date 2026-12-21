@@ -64,6 +64,9 @@ storage IDs. Match complete tags and count distinct guests across groups.
 Filters must not change guest identity or authorize guest actions.
 Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
+Link ISO drives only by exact volume ID and matching host or shared storage.
+Never expose host paths or raw disk specifications. Keep unused disks and
+optical drives out of migration, memory snapshot and disk growth calculations.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
 samples are percentages. Leave missing samples and zero capacities blank.
 Match replication reports against the job ID, VMID, guest type and both
