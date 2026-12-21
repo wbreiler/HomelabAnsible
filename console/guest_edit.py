@@ -269,6 +269,25 @@ def dashboard_config():
     return cfg
 
 
+def check_disk_permissions(cfg, spec, store):
+    # The LXC resize handler also runs the generic container option check.
+    required = ["VM.Config.Disk"]
+    if spec["kind"] == "lxc":
+        required.append("VM.Config.Options")
+    for path, privileges in ((f"/vms/{spec['id']}", required),
+                             (f"/storage/{store}", ["Datastore.AllocateSpace"])):
+        allowed = api(cfg, "/access/permissions?path=" + path).get(path, {})
+        for privilege in privileges:
+            # A value of zero grants access at this path without propagation.
+            check(privilege in allowed, f"Resize blocked. Controller needs {privilege} on {path}.")
+
+
+def denied_permission(log):
+    match = re.search(r"Permission check failed \((/(?:vms|storage)/[A-Za-z0-9_.-]+), (VM\.Config\.(?:CPU|Memory|Disk|Options)|Datastore\.AllocateSpace)\)", log)
+    if match:
+        return f"Proxmox denied {match[2]} on {match[1]}. Check live hardware and state before retrying."
+
+
 def verify_live(spec):
     cfg = dashboard_config()
     guest = live_guest(cfg, spec)
@@ -300,6 +319,8 @@ def verify_live(spec):
         check(len(disks) == 1, "Select a single-disk guest")
         size = re.search(r"(?:^|,)size=(\d+)G(?:,|$)", disks[0])
         check(size and spec["value"] > int(size[1]), "Enter a larger final disk size in GiB")
+        if os.getenv("NASH_RESIZE_ROOT"):
+            check_disk_permissions(cfg, spec, disks[0].split(":")[0])
         stores = api(cfg, f"/nodes/{spec['host']}/storage")
         growth = (spec["value"] - int(size[1])) * 2**30
         check(any(s["storage"] == disks[0].split(":")[0] and s.get("active") and
@@ -475,7 +496,9 @@ def locked_edit(spec, directory, apply, progress):
         except Exception:
             return "failed", ["Post-apply PBS backup unconfirmed. Check state and the guest before retrying."]
     if uncertain:
-        return "failed", ["Apply uncertain. Check the live guest and Terraform state before retrying.",
+        log = directory / "apply.log"
+        denied = denied_permission(log.read_text(errors="replace")) if log.exists() else None
+        return "failed", [denied or "Apply uncertain. Check the live guest and Terraform state before retrying.",
                           "Approved configuration retained. Original file saved with the job."]
     if spec["field"] in FIELDS:
         progress("Verifying guest configuration")

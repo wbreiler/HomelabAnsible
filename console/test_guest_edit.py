@@ -22,6 +22,28 @@ class GuestEdit(unittest.TestCase):
         self.entry = dict(address=self.address, mode="managed", change=self.change)
         self.plan = dict(resource_changes=[self.entry], applyable=True)
 
+    @patch.object(module, "api")
+    def test_disk_permissions(self, api):
+        vm = {"/vms/115": {"VM.Config.Disk": 0}}
+        store = {"/storage/fast": {"Datastore.AllocateSpace": 0}}
+        api.side_effect = [vm]
+        with self.assertRaisesRegex(Blocked, "VM.Config.Options on /vms/115"):
+            module.check_disk_permissions({}, self.spec, "fast")
+        api.side_effect = [vm, store]
+        module.check_disk_permissions({}, dict(self.spec, kind="qemu"), "fast")
+        vm["/vms/115"]["VM.Config.Options"] = 0
+        api.side_effect = [vm, {}]
+        with self.assertRaisesRegex(Blocked, "Datastore.AllocateSpace"):
+            module.check_disk_permissions({}, self.spec, "fast")
+        api.side_effect = [vm, store]
+        module.check_disk_permissions({}, self.spec, "fast")
+
+    def test_safe_permission_error(self):
+        message = module.denied_permission("private data Permission check failed (/vms/115, VM.Config.Options) more")
+        self.assertIn("VM.Config.Options on /vms/115", message)
+        self.assertNotIn("private", message)
+        self.assertIsNone(module.denied_permission("Permission check failed (/vms/115, unknown)"))
+
     def test_single_tag(self):
         spec = self.spec | dict(field="tag-add", value="web-1")
         validate_edit(spec)

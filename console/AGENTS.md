@@ -470,6 +470,9 @@ copy. Do not disable the controller or unlock HCP to retry a job. Require
 both locked roots in recovery archives, verified pre/post PBS receipts and
 a current Proxmox reread. Never use the ignored PBS placeholder for applies.
 Repeating an active resize returns the same job without extending its review.
+Check effective guest and storage privileges before disk reviews and again
+at apply. Require VM.Config.Options for LXC growth per approved guest only.
+Non-propagating grants have value zero. Never expose raw apply logs.
 Run test_runner, test_controller, test_guest_edit and test_cli with mocked writes.
 Use worker monotonic time and expire check-ins after 30 seconds. Polling
 must never claim work, renew reviews or persist client details. Distinguish

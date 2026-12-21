@@ -1110,6 +1110,13 @@ job. Set `NASH_ORIGIN` to your HTTPS dashboard origin with `NASH_SSH` for
 clickable links on another workstation. Submission and approval follow progress automatically when the resize
 controller is active. Use `console/nash status` for a single read.
 A verified disk change confirms the Proxmox disk size only.
+The controller checks VM.Config.Disk at the guest and Datastore.AllocateSpace
+on its disk store. LXC growth also needs VM.Config.Options at that guest.
+A missing permission blocks review. Grant it only with explicit approval.
+If an apply fails, compare live and pending configuration, backing volume
+size and Terraform state. A failed resize can still record the requested
+size in state. Verify backups and review a refresh-only plan before any
+authorized state correction. Submit a fresh preview after reconciliation.
 
 **Active since 2026-12-21.** The dedicated service handles cores, memory and
 disk without a workstation. HCP is locked as a recovery copy. If the
