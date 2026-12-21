@@ -364,6 +364,25 @@ function StorageLinks({ id, item, all, errors }) {
   </SpaceBetween>;
 }
 
+function ArchiveContents({ item, backups }) {
+  const matches = backups.filter(b => b.volid === item.Volume);
+  const files = matches.length === 1 && matches[0].files;
+  if (!files?.length || ["Inventory unavailable", "Invalid backup identity"].includes(item.Recovery))
+    return <Alert type="warning">Archive contents unavailable. Refresh the backup inventory.</Alert>;
+  return <SpaceBetween size="s">
+    {item.Payload.startsWith("No ") && <Alert type="warning" header={item.Payload}>
+      Check the source before relying on this backup. PBS can verify metadata without the guest data.
+    </Alert>}
+    <Table variant="embedded" header={<strong>Archive contents ({files.length})</strong>}
+    items={files} wrapLines columnDefinitions={[
+      { id: "part", header: "Component", cell: f => f.part },
+      { id: "size", header: "Reported size", cell: f => f.size == null ? "Unknown" : f.size.toLocaleString() + " bytes" },
+      { id: "mode", header: "PBS encryption", cell: f =>
+        ({ encrypt: "Encrypted", "sign-only": "Signed only", none: "None" })[f.mode] || "Unknown" },
+    ]} footer="PBS lists archive components. A filesystem archive does not identify individual mounts. Verification and restore are separate checks." />
+  </SpaceBetween>;
+}
+
 function PoolDetails({ item, reports, all }) {
   const [node, choose] = useState(null);
   const [query, filter] = useState("");
@@ -428,7 +447,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -637,6 +656,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {taskPage && !selected && <Alert type="info">This task left the recent list. Details show its last reported state.</Alert>}
               {taskPage && item.ref && <TaskLog backups={all.backups} key={item.ref} task={item} rows={rows}
                 onTransfer={archive ? r => go("activity/archive/" + r.ref + archive) : undefined} />}
+              {id === "backups" && <ArchiveContents item={item} backups={backups} />}
               {id === "backups" && (item.Recovery === "Check destination" ?
                 <Alert type={item.Verification === "Verified" ? "info" : "warning"} header="Isolated restore"
                   action={<Button href={"#instances/" + item.ID + "/restore/" + encodeURIComponent(item.Volume)}>Select for restore</Button>}>
@@ -1003,7 +1023,7 @@ function App() {
                   restoreVolume={id === "instances" && path.split("/")[2] === "restore" ? path.split("/").slice(3).join("/") : null}
                   destination={id === "instances" && path.split("/")[2] === "migrate" ? path.split("/")[3] : null}
                   errors={d.errors}
-                  reports={d.storage}
+                  reports={d.storage} backups={d.backups}
                   jobs={d.jobs}
                   detail={detail}
                   all={rows}

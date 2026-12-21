@@ -89,6 +89,15 @@ Terraform owns provisioning, hardware, backup and HA policy.
 The dashboard uses an in-memory snapshot. Check its timestamp and select **Refresh** for new data.
 IP addresses come from guest configuration. DHCP addresses may appear as DHCP.
 Backup sizes are logical. Backup guest names use current VMID assignments.
+Open a backup date under **Instances → Recovery history** or select a record
+under **Storage → Backups**. **Archive contents** shows the components that
+PBS lists for that backup, their reported sizes and PBS encryption modes.
+Filter **Payload** by typing **No disk image listed** or **No filesystem listed**
+in the backup search. EFI and TPM state alone do not count as a disk image.
+A disk image does not prove that all guest disks are present.
+VM disk IDs describe the saved configuration. Container filesystem entries
+do not identify individual mounts. Unknown filenames appear as **Other file**.
+The console reads metadata only. A missing encryption mode means **Unknown**.
 Backups and restore choices show PBS verification and protection status.
 **No result** means PBS supplied no verification result. Verification does
 not test a guest restore. Protection prevents ordinary pruning on PBS.

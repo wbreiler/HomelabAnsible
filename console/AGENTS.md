@@ -34,6 +34,10 @@ Expose only PBS verification state and protection flags for recovery status.
 Use native included_volumes for schedule coverage. Show device IDs and allowlisted
 reasons only. Treat failed membership reads as unknown and exclude disabled jobs from totals.
 Keep task identifiers, comments and owner details out of backup responses.
+Use PBS snapshot file metadata only. Map known components and disk IDs on
+the server. Never expose arbitrary filenames, logs, keys or file contents.
+Exclude EFI and TPM from data disk counts. Keep verification independent of payload.
+Require a unique archive match. Keep unknown sizes and encryption modes unknown.
 Report a verified backup lock before a transitional power state. Do not
 infer guest membership from a host backup task or success from a transfer
 percentage. Read backup events through existing task handles. Require an explicit

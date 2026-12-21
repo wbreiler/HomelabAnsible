@@ -302,6 +302,15 @@ const restorePoint = { storage: "store", vmid: 1, format: "pbs-ct", volid: "stor
 const recoveryStatus = (changes, overrides = {}) => inventory({
   ...source, managed: [1], backups: [{ ...restorePoint, ...changes }], ...overrides,
 }).backups[0].Recovery;
+const payload = (format, ...files) => inventory({ ...source, backups: [
+  { ...restorePoint, format, files: files.map(part => ({part})) },
+] }).backups[0].Payload;
+assert.equal(payload("pbs-vm", "efidisk0", "tpmstate0"), "No disk image listed");
+assert.equal(payload("pbs-vm", "scsi0"), "Disk image");
+assert.equal(payload("pbs-ct", "Filesystem metadata"), "No filesystem listed");
+assert.equal(payload("pbs-ct", "Container filesystem"), "Filesystem");
+assert.equal(payload("pbs-vm", "Other file"), "Unknown");
+assert.equal(payload("pbs-ct"), "Unknown");
 assert.equal(recoveryStatus({}), "Check destination");
 assert.equal(recoveryStatus({ verification: "failed" }), "Verification failed");
 assert.equal(recoveryStatus({ format: "pbs-vm" }), "No matching instance");

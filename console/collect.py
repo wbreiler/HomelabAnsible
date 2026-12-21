@@ -135,6 +135,30 @@ def config(guest, data, options, *, inventory=False):
             data["volumes"].append(row)
 
 
+PBS_FILES = {
+    "qemu-server.conf.blob": "VM configuration", "pct.conf.blob": "Container configuration",
+    "root.pxar.didx": "Container filesystem", "root.mpxar.didx": "Filesystem metadata",
+    "root.ppxar.didx": "Filesystem payload", "catalog.pcat1.didx": "File catalog",
+    "fw.conf.blob": "Firewall configuration", "index.json.blob": "Manifest", "client.log.blob": "Backup log",
+}
+
+
+def archive_files(files):
+    if not isinstance(files, list):
+        return None
+    rows = []
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("filename"), str):
+            return None
+        name = f["filename"]
+        drive = re.fullmatch(r"drive-((?:scsi|sata|virtio|ide|efidisk|tpmstate)\d{1,3})(?:-backup)?\.img\.fidx", name)
+        label = drive[1] if drive else PBS_FILES.get(name, "Other file")
+        size, mode = f.get("size"), f.get("crypt-mode")
+        rows.append(dict(part=label, size=size if type(size) is int and 0 <= size < 2**53 else None,
+                         mode=mode if mode in ("none", "encrypt", "sign-only") else None))
+    return rows
+
+
 def backup_members(tree):
     members = []
     for guest in tree["children"]:
@@ -313,7 +337,7 @@ def collect(cfg):
             vmid, stamp = int(item["backup-id"]), item["backup-time"]
             data["backups"].append(dict(storage=store, vmid=vmid, format="pbs-" + kind,
                                         ctime=stamp, size=item.get("size"),
-                                        protected=item.get("protected"),
+                                        protected=item.get("protected"), files=archive_files(item.get("files")),
                                         verification=(item.get("verification") or {}).get("state"),
                                         volid=f"{store}/{kind}/{vmid}/{stamp}"))
     except (requests.RequestException, ValueError, KeyError):

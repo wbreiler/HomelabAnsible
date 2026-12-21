@@ -205,6 +205,12 @@ export function inventory(d) {
     .map(x => {
       const guest = instances.find(g => matchesBackup(g, { ID: x.vmid, Format: x.format }));
       const expected = [x.storage, x.format?.slice(4), x.vmid, x.ctime].join("/");
+      const vm = x.format === "pbs-vm";
+      const payload = vm ? /^(?:scsi|sata|virtio|ide)\d+$/ : /^(?:Container filesystem|Filesystem payload)$/;
+      const Payload = unavailable || !x.files?.length ? "Unknown" :
+        x.files.some(f => payload.test(f.part)) ? (vm ? "Disk image" : "Filesystem") :
+        x.files.some(f => f.part === "Other file") ? "Unknown" :
+        vm ? "No disk image listed" : "No filesystem listed";
       const Recovery = unavailable ? "Inventory unavailable" :
         !guest ? "No matching instance" :
         !d.managed?.includes(guest.ID) || d.protected?.includes(guest.ID) ? "Outside management" :
@@ -216,6 +222,7 @@ export function inventory(d) {
         ID: x.vmid,
         Created: date(x.ctime),
         Recovery,
+        Payload,
         Storage: x.storage,
         Size: gib(x.size),
         Format: x.format,

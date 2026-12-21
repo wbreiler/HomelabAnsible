@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from collect import startup_overview, startup_settings, backup_members, config, power
+from collect import archive_files, startup_overview, startup_settings, backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
@@ -33,6 +33,17 @@ class ConsoleTests(unittest.TestCase):
             self.assertNotIn("private", str(overview))
             manager["disarm"] = {"mode": "ignore"}
             self.assertTrue(startup_overview({}, "a")["guests"][0]["ignored"])
+
+    def test_archive_files(self):
+        files = [{"filename": "drive-tpmstate0-backup.img.fidx", "size": 0, "crypt-mode": "encrypt"},
+                 {"filename": "root.pxar.didx", "owner": "private", "crypt-mode": "none"},
+                 {"filename": "drive-scsi0.img.fidx/private", "size": -1, "crypt-mode": "private"}]
+        self.assertEqual(archive_files(files), [
+            dict(part="tpmstate0", size=0, mode="encrypt"),
+            dict(part="Container filesystem", size=None, mode="none"),
+            dict(part="Other file", size=None, mode=None)])
+        for invalid in (None, {}, [None], [{}], [dict(filename=1)]):
+            self.assertIsNone(archive_files(invalid))
 
     def test_backup_selection(self):
         disk = {"id": "1:mp0", "included": 0, "reason": "/private"}
