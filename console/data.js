@@ -69,6 +69,19 @@ export const gib = (n) =>
       " GiB";
 export const pct = (n) => (n == null ? "—" : (100 * n).toFixed(1) + "%");
 export const uptime = seconds => seconds == null ? "—" : Math.floor(seconds / 86400) + "d " + Math.floor(seconds % 86400 / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
+export function pciRows(reports) {
+  const classes = { "01": "Storage", "02": "Network", "03": "Display", "04": "Multimedia",
+    "05": "Memory", "06": "Bridge", "07": "Communication", "08": "System", "0b": "Processor",
+    "0c": "Serial bus", "11": "Signal processing", "12": "Accelerator", ff: "Vendor specific" };
+  const pair = (a, b) => a && b ? [a, b].map(x => x.replace(/^0x/, "")).join(":") : "—";
+  return reports.flatMap(([Host, rows]) => (rows || []).map(r => ({
+    Host, Address: r.id, Class: [classes[r.class?.slice(2, 4)], r.class].filter(Boolean).join(" "),
+    Vendor: r.vendor_name, Device: r.device_name, ID: pair(r.vendor, r.device),
+    Subsystem: pair(r.subsystem_vendor, r.subsystem_device), Model: r.subsystem_device_name,
+    IOMMU: Number.isInteger(r.iommugroup) && r.iommugroup >= 0 ? r.iommugroup : null,
+  })));
+}
+
 export function hostSummary(r) {
   const cpu = r.cpuinfo || {}, boot = r["boot-info"] || {}, kernel = r["current-kernel"] || {};
   const usage = v => v?.total > 0 && v.used != null

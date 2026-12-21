@@ -971,6 +971,8 @@ def inspect_resource(kind, resource, view):
     else:
         fields.update({
             "runtime": ("status", "uptime pveversion kversion loadavg wait cpu"),
+            "pci": ("hardware/pci?pci-class-blacklist=", "id class vendor device vendor_name device_name "
+                    "subsystem_vendor subsystem_device subsystem_device_name iommugroup"),
             "network": ("network", "iface type active autostart method method6 cidr gateway cidr6 gateway6 mtu "
                         "bridge_ports bridge_vlan_aware bridge_vids bridge_stp bridge_fd vlan-id vlan-raw-device "
                         "slaves bond_mode bond-primary bond_miimon bond_xmit_hash_policy ovs_ports ovs_bonds ovs_bridge tag"),

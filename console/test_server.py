@@ -50,6 +50,10 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert status["cpuinfo"] == {"model": "demo"} and "secret" not in status
     assert status["boot-info"]["secureboot"] == status["cpu"] == 0 and status["memory"]["available"] == 10
     api.reset_mock()
+    api.return_value = [dict(id="0000:11:00.1", iommugroup=0, serial="hidden", path="/private")]
+    assert client.get("/inspect/host/src/pci", **opts).json == [{"id": "0000:11:00.1", "iommugroup": 0}]
+    api.assert_called_once_with(server.cfg, "/nodes/src/hardware/pci?pci-class-blacklist=")
+    api.reset_mock()
     with patch.dict(server.state["data"], storage=[dict(storage="local-zfs", node="src")]):
         url = "/inspect/storage/local-zfs/"
         for path in ("runtime?node=dst", "tasks?node=src", "history?node=src&cf=bogus", "history"):

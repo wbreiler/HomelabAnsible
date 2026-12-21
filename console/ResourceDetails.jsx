@@ -7,7 +7,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
+import { pciRows, uptime, hostSummary, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -15,7 +15,7 @@ const common = {
 };
 const hostViews = {
   startup: "Startup and shutdown order",
-  network: "Network", dns: "DNS", clock: "Time", drives: "Disks", zfs: "ZFS",
+  network: "Network", dns: "DNS", clock: "Time", pci: "PCI devices", drives: "Disks", zfs: "ZFS",
   services: "Services", updates: "Available updates", versions: "Package versions",
   repositories: "Repositories and subscription", certificates: "Certificates",
 };
@@ -227,7 +227,20 @@ function Packages({ rows, versions }) {
   </SpaceBetween>;
 }
 
+function PciDevices({ rows }) {
+  const [group, select] = useState(null);
+  const visible = group ? rows.filter(r => r.Host === group.Host && r.IOMMU === group.IOMMU) : rows;
+  return <SpaceBetween size="s">
+    <div>{visible.length} PCI functions · Select an IOMMU group to inspect its members on that host.
+      Matching IDs across hosts do not establish passthrough or migration compatibility.</div>
+    {group && <Button onClick={() => select(null)}>Show all devices</Button>}
+    {!!visible.length && <Records key={group ? "group" : "all"} rows={visible} pageSize={12} onGroup={select} />}
+    <Link href="#pci">PCI mappings</Link>
+  </SpaceBetween>;
+}
+
 function LiveHosts({ host, nodes, view }) {
+  const pci = view === "pci";
   const [all, compare] = useState(false);
   const [paused, pause] = useState(false);
   const [version, refresh] = useState(0);
@@ -243,13 +256,15 @@ function LiveHosts({ host, nodes, view }) {
           const res = await fetch("/inspect/host/" + encodeURIComponent(name) + "/" + view, { signal: controller.signal });
           if (res.status === 401) location.assign("/");
           const rows = res.ok && await res.json();
-          if (Array.isArray(rows) && (view === "runtime" ? rows.length === 1 && rows[0]?.uptime != null : rows.every(r => typeof r?.name === "string"))) return [name, rows];
+          if (Array.isArray(rows) && (view === "runtime" ? rows.length === 1 && rows[0]?.uptime != null : rows.every(r => typeof (pci ? r?.id : r?.name) === "string"))) return [name, rows];
         } catch { /* Show unavailable hosts separately. */ }
         return [name, null];
       }));
       if (controller.signal.aborted) return;
       const time = new Date().toLocaleTimeString();
       show(previous => {
+        if (pci) return { hosts, time, version, rows: pciRows(reports),
+          unavailable: reports.filter(([, rows]) => !rows).map(([name]) => name) };
         if (view === "runtime") {
           const available = reports.filter(([, rows]) => rows).map(([name, rows]) => [name, hostSummary(rows[0])]);
           return { hosts, time, unavailable: reports.filter(([, rows]) => !rows).map(([name]) => name),
@@ -261,23 +276,23 @@ function LiveHosts({ host, nodes, view }) {
         const status = serviceStatus(reports, last?.rows, time);
         return { ...status, hosts, time, changes: [...status.changes, ...(last?.changes || [])].slice(0, 50) };
       });
-      timer = setTimeout(read, 5000);
+      if (!pci) timer = setTimeout(read, 5000);
     }
     read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [hosts, paused, version, view]);
+  }, [hosts, paused, version, view, pci]);
   const current = report?.hosts === hosts ? report : null;
   const count = label => current.rows.filter(r => r.Status === label).length;
   return <SpaceBetween size="s">
     <SpaceBetween direction="horizontal" size="s">
-      <Button disabled={!current} onClick={() => pause(!paused)}>{paused ? "Resume updates" : "Pause updates"}</Button>
+      {!pci && <Button disabled={!current} onClick={() => pause(!paused)}>{paused ? "Resume updates" : "Pause updates"}</Button>}
       <Button disabled={paused} iconName="refresh" onClick={() => refresh(v => v + 1)}>Refresh</Button>
       {nodes.length > 1 && <Checkbox checked={all} onChange={e => { pause(false); compare(e.detail.checked); }}>Compare hosts</Checkbox>}
     </SpaceBetween>
     {!current ? <Spinner /> : <>
-      {!!current.unavailable.length && <Alert type="warning">{view === "runtime" ? "Runtime" : "Service status"} unavailable on {current.unavailable.join(", ")}. {paused ? "Updates paused." : "Retrying."}</Alert>}
-      <div>{paused ? "Paused" : "Live · every 5 seconds"} · Checked at {current.time}</div>
-      {view === "runtime" ? <>
+      {!!current.unavailable.length && <Alert type="warning">{pci ? "PCI inventory" : view === "runtime" ? "Runtime" : "Service status"} unavailable on {current.unavailable.join(", ")}. {pci ? "Refresh to retry." : paused ? "Updates paused." : "Retrying."}</Alert>}
+      <div>{pci ? "Inventory" : paused ? "Paused" : "Live · every 5 seconds"} · Checked at {current.time}</div>
+      {pci ? <PciDevices key={hosts + "/" + current.version} rows={current.rows} /> : view === "runtime" ? <>
         <div>Available memory includes reclaimable memory. Free memory is currently unused.</div>
         {!!current.rows.length && <Records rows={current.rows} />}
       </> : <>
@@ -315,7 +330,7 @@ function HostNetwork({ rows }) {
   </SpaceBetween>;
 }
 
-function Records({ rows, onSet, pageSize, inspect }) {
+function Records({ rows, onSet, pageSize, inspect, onGroup }) {
   const [page, turn] = useState(1);
   const [query, filter] = useState("");
   let keys = [...new Set(rows.flatMap(Object.keys))];
@@ -336,6 +351,8 @@ function Records({ rows, onSet, pageSize, inspect }) {
       onChange={e => { turn(1); filter(e.detail.filteringText); }} />} columnDefinitions={keys.map(key => ({
     id: key, header: key, cell: row => inspect && (key === "name" || (key === "devpath" && row.ref)) ?
       <Button variant="inline-link" onClick={() => inspect(row.ref || row.name)}>{row[key]}</Button> :
+      onGroup && key === "IOMMU" && row.IOMMU != null ?
+      <Button variant="inline-link" ariaLabel={"Group " + row.IOMMU + " on " + row.Host} onClick={() => onGroup(row)}>{row.IOMMU}</Button> :
       key === "poolid" && row.poolid ?
       <Link href={"#instances?Pool=" + encodeURIComponent(row.poolid)}>{row.poolid}</Link> :
       onSet && key === "name" ?
@@ -424,7 +441,7 @@ export default function ResourceDetails({ nodes = [], item = {}, cluster, manage
   const quorum = cluster === "quorum";
   const [paused, pause] = useState(false);
   const firewall = view.value === "firewall-log";
-  const liveHosts = !cluster && !pool && !guest && ["services", "runtime"].includes(view.value);
+  const liveHosts = !cluster && !pool && !guest && ["services", "runtime", "pci"].includes(view.value);
   const selfUpdating = firewall || liveHosts;
   const tasks = view.value === "tasks";
   const history = view.value === "history";

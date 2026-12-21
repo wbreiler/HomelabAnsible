@@ -75,6 +75,12 @@ the option. Use **Migration checks** to review a specific move.
 
 ## Host packages and repositories
 
+Open **Hosts → Monitoring and configuration → PCI devices** to search by
+address, class, model or vendor and device IDs. Compare hosts to see both
+inventories. Select a group number to show its members on that host, including
+bridges. Refresh reads hardware again. A matching device ID does not prove
+the device is available to a guest or that a migration is safe.
+
 Open **Hosts → Monitoring and configuration → Runtime** and enable **Compare
 hosts** to see live CPU topology, load, memory, root disk, kernel and boot
 settings side by side. Pause to freeze the five-second sample. Failed reads

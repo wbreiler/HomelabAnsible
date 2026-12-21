@@ -1,6 +1,14 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { pciRows, hostSummary, archiveReview, clusterMembers, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+
+const pci = pciRows([["a", [{class: "0x020000", vendor: "0x8086", device: "0x0001", iommugroup: 0},
+  {iommugroup: -1}]], ["b", null]]);
+assert.equal(pci.length, 2);
+assert.equal(pci[0].ID, "8086:0001");
+assert.equal(pci[0].Class, "Network 0x020000");
+assert.equal(pci[0].IOMMU, 0);
+assert.equal(pci[1].IOMMU, null);
 
 const host = hostSummary({cpu: 0, wait: 0.02, memory: {used: 2 ** 30, total: 2 ** 31, available: 2 ** 30, free: 0},
   swap: {total: 0}, "boot-info": {secureboot: 0}});

@@ -151,6 +151,9 @@ units from failures. Drop failed hosts from totals and comparisons.
 Stop polling on pause, collapse and navigation. Do not fetch host journals.
 Build host network paths from the same host response. Handle missing
 members and cycles. Exclude free-form options, scripts and comments.
+Request every PCI class so bridge functions are visible. Scope IOMMU groups
+to one host, preserve group zero and never treat a missing group as zero.
+Keep PCI inventory read-only and independent of migration authorization.
 For SMART, bind opaque selections to the host, current device path and
 hardware identity. Never accept a caller-provided device path. Resolve
 ZFS pool names from the live host list. Keep serial numbers, WWNs, by-id
