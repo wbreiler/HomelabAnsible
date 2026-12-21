@@ -797,6 +797,16 @@ def disk_rows(entries):
             details = pick(flags, "size media cache discard ssd iothread aio backup replicate ro shared acl quota efitype pre-enrolled-keys "
                            "mbps mbps_rd mbps_wr iops iops_rd iops_wr mbps_max mbps_rd_max mbps_wr_max "
                            "iops_max iops_rd_max iops_wr_max iops_max_length iops_rd_max_length iops_wr_max_length")
+            for name in ("bps", "bps_rd", "bps_wr", "bps_max_length", "bps_rd_max_length", "bps_wr_max_length",
+                         "bps_rd_length", "bps_wr_length", "iops_rd_length", "iops_wr_length", "queues"):
+                if re.fullmatch(r"[0-9]+", flags.get(name, "")):
+                    details[name] = flags[name]
+            for name, allowed in (("rerror", ("ignore", "report", "stop")),
+                                  ("werror", ("ignore", "report", "stop", "enospc")),
+                                  ("detect_zeroes", ("0", "1")), ("scsiblock", ("0", "1")),
+                                  ("snapshot", ("0", "1"))):
+                if flags.get(name) in allowed:
+                    details[name] = flags[name]
             if flags.get("media") != "cdrom" and disk_id(source):
                 details["Volume"] = source
             rows.append({"Device": key, "State": "Current" if field == "value" else "Pending",

@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -980,3 +980,13 @@ assert.equal(cpuTable.models[0].Guest, "Configured");
 assert.equal(cpuTable.models[0].two, "Not listed");
 assert.equal(cpuTable.flags[1].three, "Unavailable");
 assert.equal(cpuTable.hardware[0].Placement, "Current");
+
+const diskOptions = diskFields({ Device: "scsi0", replicate: "0", iops: "0", serial: "hidden", queues: "4" },
+  { Device: "scsi0", queues: "4", bps_rd_max_length: "3", mbps_wr_max: "12.5", snapshot: "1", point: { name: "hidden" } });
+assert.deepEqual(diskOptions.find(f => f.label === "Replication"), {label: "Replication", left: "Disabled", right: "—", changed: true});
+assert.equal(diskOptions.find(f => f.label === "Combined limit (IOPS)").left, "0");
+assert.equal(diskOptions.find(f => f.label === "Read bandwidth burst duration (s)").right, "3");
+assert.equal(diskOptions.find(f => f.label === "Write burst (MB/s)").right, "12.5");
+assert.equal(diskOptions.find(f => f.label === "Queues").changed, false);
+assert(!JSON.stringify(diskOptions).includes("hidden"));
+assert(!diskFields({ Device: "rootfs" })[0].changed);

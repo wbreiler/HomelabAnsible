@@ -195,6 +195,10 @@ pending replacements and removals. Check content, active status and free
 space on the exact host. Never infer move eligibility from free space.
 Recheck snapshot creation times and flag incomplete reads. Never infer
 that a disk can be removed from missing configuration references.
+Compare only allowlisted disk fields. Preserve explicit zeroes, absent
+flags and reported units separately. Never infer an effective limit or
+backup coverage from missing settings. Scope disk reads to the selected
+host and snapshot choices to verified exact volume references.
 Never expose host paths or raw disk specifications. Keep unused disks and
 optical drives out of migration, memory snapshot and disk growth calculations.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure

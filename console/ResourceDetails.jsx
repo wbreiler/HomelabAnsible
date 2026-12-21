@@ -1,3 +1,4 @@
+import DiskSettings from "./DiskSettings";
 import BridgeChecks from "./BridgeChecks";
 import { RuleTable } from "./FirewallRules";
 import StartupOrder from "./StartupOrder";
@@ -708,7 +709,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
   const endpoint = pool ? "/inspect/storage/" + encodeURIComponent(pool.Pool) + "/" + view.value +
     "?node=" + encodeURIComponent(pool.Host) + (history ? "&period=" + period.value + "&cf=" + aggregate.value : "") :
     cluster ? "/cluster/" + (notifications ? "notifications" : quorum ? "membership" : cluster) : "/inspect/" + (guest ? "guest/" + item.ID : "host/" + encodeURIComponent(item.Host)) +
-    "/" + view.value + (guest && view.value === "processors" ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
+    "/" + view.value + (guest && ["processors", "disks"].includes(view.value) ? "?node=" + encodeURIComponent(item.Host) : snapshot ? "?snapshot=" + encodeURIComponent(snapshot) +
       "&created=" + source?.created + (peer && !impact ? "&against=" + encodeURIComponent(peer.name) + "&at=" + peer.created : "") : history ? "?period=" + period.value + "&cf=" + aggregate.value : tasks ? "?page=" + page : "");
   const name = cluster === "groups" ? item.Group : sets && setName;
   const url = devices && device ? endpoint + "?detail=" + encodeURIComponent(device) : name ? endpoint + "?name=" + encodeURIComponent(name) : endpoint;
@@ -793,6 +794,10 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         impact ? <RecoveryImpact guest={instance} source={source} report={result.rows} backups={backups} /> :
         snapshot ? <SnapshotDiff key={url} rows={result.rows} source={source} peer={peer} changed={changed} /> :
         guest && view.value === "processors" ? <Processors report={result.rows} vm={item.Type === "VM"} /> :
+        guest && view.value === "disks" ? <SpaceBetween size="s">
+          <DiskSettings key={url} rows={result.rows} />
+          <Records key={url} rows={result.rows} />
+        </SpaceBetween> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
         runtime ? <GuestRuntime report={result.rows} paused={paused} metric={liveMetric} select={plotLive} /> :

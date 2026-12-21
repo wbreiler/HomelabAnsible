@@ -516,7 +516,19 @@ The view hides sensitive values and summarizes devices. A hidden change can
 show identical summaries. Terraform previews are separate.
 
 Select **Monitoring and configuration → Disks and mount points** for current
-and pending attachments. Host paths and disk identifiers are hidden.
+and pending attachments. Expand **Compare disk settings** to compare
+two configurations, including different devices. **Differences only**
+hides identical settings. A dash means no value was reported. Explicit
+zero values and disabled flags remain visible. Burst durations use seconds.
+QEMU snapshot mode can discard temporary writes at shutdown. This is a
+drive setting independent of named guest snapshots.
+
+In **Volumes**, open a recognized volume and expand **Compare disk settings**
+to include named snapshot references for that exact volume. A pending
+removal retains the current settings in this view. Review any incomplete
+reference warning before drawing conclusions. Host paths, serial numbers
+and WWNs stay hidden. Backup and replication flags alone cannot establish
+protection. Check the actual jobs and recovery points.
 **Permissions** lists direct assignments and propagating parent rules.
 It does not calculate effective user access.
 

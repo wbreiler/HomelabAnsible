@@ -310,12 +310,15 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert server.comparable(dict(tags="home", lock="backup", timezone="UTC", template=0)) == dict(
         tags="home", timezone="UTC", template=0)
     assert server.pending_changes([dict(key="tags", value="home", pending="lab")])[0]["Pending"] == "lab"
-    api.return_value = [dict(key="scsi0", value="file=store:drive,cache=none,size=32G",
-                             pending="store:disk,size=64G,serial=secret"),
+    api.return_value = [dict(key="scsi0", value="file=store:drive,cache=none,size=32G,bps_rd_max_length=10,bps_wr=512,queues=2,rerror=stop,werror=enospc,detect_zeroes=0,scsiblock=secret",
+                             pending="store:disk,size=64G,serial=secret,bps=secret,rerror=secret"),
                         dict(key="mp0", value="/private/path,mp=/host,ro=1,acl=0,quota=1", delete=1),
                         dict(key="cipassword", value="secret")]
     disks = client.get("/inspect/guest/104/disks", **opts).json
     assert len(disks) == 4 and disks[1]["size"] == "64G" and disks[0]["Storage"] == "store"
+    assert disks[0]["bps_rd_max_length"] == "10" and disks[0]["bps_wr"] == "512"
+    assert disks[0]["queues"] == "2" and disks[0]["detect_zeroes"] == "0"
+    assert disks[0]["rerror"] == "stop" and disks[0]["werror"] == "enospc"
     assert disks[2]["acl"] == "0" and disks[2]["quota"] == "1"
     assert disks[2]["Storage"] == "Host path" and disks[3]["State"] == "Pending removal"
     assert "secret" not in str(disks) and "/private" not in str(disks)

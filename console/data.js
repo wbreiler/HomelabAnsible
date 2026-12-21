@@ -1446,3 +1446,33 @@ export function processorRows({ hosts, settings, host }) {
     differences: flags.filter(name => hosts.some(h => h.flags && !h.flags.includes(name))),
   };
 }
+
+const diskLabels = {
+  Device: "Device", Storage: "Storage", Volume: "Volume", size: "Size", media: "Media",
+  backup: "Backup", replicate: "Replication", ro: "Read only", shared: "Shared", acl: "ACLs",
+  quota: "Quota", cache: "Cache mode", discard: "Discard", ssd: "SSD emulation",
+  iothread: "I/O thread", aio: "Async I/O", queues: "Queues", detect_zeroes: "Detect zero writes",
+  rerror: "Read error action", werror: "Write error action", scsiblock: "SCSI block passthrough",
+  snapshot: "QEMU snapshot mode", efitype: "EFI type", "pre-enrolled-keys": "Pre-enrolled keys",
+};
+for (const [suffix, direction] of [["", "Combined"], ["_rd", "Read"], ["_wr", "Write"]]) {
+  diskLabels["mbps" + suffix] = direction + " limit (MB/s)";
+  diskLabels["mbps" + suffix + "_max"] = direction + " burst (MB/s)";
+  diskLabels["bps" + suffix] = direction + " limit (bytes/s)";
+  diskLabels["iops" + suffix] = direction + " limit (IOPS)";
+  diskLabels["iops" + suffix + "_max"] = direction + " burst (IOPS)";
+  for (const unit of ["bps", "iops"]) {
+    const label = direction + (unit === "bps" ? " bandwidth" : " IOPS") + " burst duration (s)";
+    diskLabels[unit + suffix + "_max_length"] = label;
+    if (suffix) diskLabels[unit + suffix + "_length"] = label + " · legacy";
+  }
+}
+
+export function diskFields(a, b) {
+  const flags = ["backup", "replicate", "ro", "shared", "acl", "quota", "ssd", "iothread",
+    "detect_zeroes", "scsiblock", "snapshot", "pre-enrolled-keys"];
+  const display = (key, value) => flags.includes(key) && ["0", "1"].includes(value) ?
+    (value === "1" ? "Enabled" : "Disabled") : value ?? "—";
+  return Object.entries(diskLabels).filter(([k]) => a[k] != null || b?.[k] != null)
+    .map(([k, label]) => ({ label, left: display(k, a[k]), right: display(k, b?.[k]), changed: !!b && a[k] !== b[k] }));
+}

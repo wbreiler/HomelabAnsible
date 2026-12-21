@@ -1,3 +1,4 @@
+import DiskSettings from "./DiskSettings";
 import React, { useEffect, useState } from "react";
 import { Alert, Button, Header, Link, SpaceBetween, Table } from "@cloudscape-design/components";
 import { attachmentBytes, date, diskCapacity, gib } from "./data";
@@ -146,6 +147,7 @@ export default function VolumeReferences({ item, inventory, managed }) {
           <Link href={"#snapshots/" + encodeURIComponent(item.ID + "|" + r.point.name)}>{r.point.name}</Link> : "—" },
         { id: "created", header: "Created", cell: r => date(r.point?.snaptime) },
       ]} />
+    {result && <DiskSettings key={version} rows={result.rows} />}
     {result && <span>Named snapshots checked · {result.checked}</span>}
     {result && item.Role === "Attached" && <DiskCapacity managed={managed} key={version} item={item} inventory={inventory} result={result} />}
   </SpaceBetween>;
