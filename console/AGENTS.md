@@ -465,8 +465,8 @@ The nash-resize peer UID can poll resize and can only claim, report and
 publish fixed progress for the current hardware job after explicit cutover.
 Keep the dedicated SSH key on the controller and restrict its forced command
 to the queue bridge. Never grant approval via this account.
-Until separately approved, HCP remains authoritative and the service stays
-in standby. Do not activate one side of the handoff in isolation. Require
+The dedicated controller now owns state. Keep HCP locked as a recovery
+copy. Do not disable the controller or unlock HCP to retry a job. Require
 both locked roots in recovery archives, verified pre/post PBS receipts and
 a current Proxmox reread. Never use the ignored PBS placeholder for applies.
 Repeating an active resize returns the same job without extending its review.
@@ -477,11 +477,10 @@ a claimed job from a recent poll. Keep manual processing available.
 
 For Nash Cloud automation requests from Codex, use `console/nash` from the
 repository root. Check `console/nash --json list` first. Review the exact job
-before an authorized apply. Use `console/nash terraform plan` for HCP and
-`console/nash ansible-playbook PLAYBOOK --check` for registered applications.
-Use `console/nash deploy PROFILE` for a new controller profile. Process a specific
-queued phase with `console/nash work JOB_ID` after checking its ID, status and scope.
-Preserve HCP state ownership and all destructive plan guards. Run test_controller.py.
+before an authorized apply. Use `console/nash follow` and `console/nash approve`
+for resizes. Never claim these from a workstation. HCP provisioning and
+other HCP edits are paused. Use `console/nash ansible-playbook PLAYBOOK --check`
+for registered applications. Preserve all destructive plan guards. Run test_controller.py.
 Never import those resources into runner state. Run test_cli.py after CLI changes.
 
 Use the runner for Shlink, Spot Dashboard, LibreSpeed and Show Dashboard.

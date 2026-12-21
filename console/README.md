@@ -1111,10 +1111,10 @@ clickable links on another workstation. Submission and approval follow progress 
 controller is active. Use `console/nash status` for a single read.
 A verified disk change confirms the Proxmox disk size only.
 
-**Activation boundary.** While the dashboard reports awaiting activation,
-HCP still owns state and the dedicated service only checks connectivity.
-The existing controller must process queued phases in that mode. After
-cutover the service handles cores, memory and disk without a workstation.
+**Active since 2026-12-21.** The dedicated service handles cores, memory and
+disk without a workstation. HCP is locked as a recovery copy. If the
+dashboard reports awaiting activation, check the queue and service flags
+before submitting another job. Never switch back to HCP to clear an error.
 The shared queue refuses legacy claims for those fields. Workflows that
 still depend on the old HCP root must stay paused during the transition.
 
@@ -1445,7 +1445,10 @@ before retrying. Use `console/nash --json list` for scripts and Codex.
 
 Nash Cloud keeps one queue, history and approval process. The owner of each
 resource keeps its state. The runner handles dashboard guests and all four packaged
-applications. The Mac handles the HCP workspace and new HCP guest profiles. Keep HCP credentials, plans and private inputs on that Mac.
+applications. The dedicated service handles [resizes](#resize-a-guest).
+HCP commands and new HCP guest profiles below are paused after cutover.
+The Mac watcher instructions apply only to remaining workstation workflows,
+including isolated copies. Keep personal credentials on the Mac.
 
 **Automation jobs**, the guest edit and recovery forms, and `console/nash list`
 show Mac watcher check-ins from the last 30 seconds. `guests` covers
@@ -1507,7 +1510,7 @@ both planned zero changes after reconciliation. The staged plan used a private s
 copy on the Mac. A later [temporary agent trial](../terraform/README.md#hcp-agent-staging)
 refreshed 117 managed resources with zero changes. The Mac submitted that speculative
 run directly to HCP. The trial restored Local mode and removed its temporary permissions.
-The dashboard still uses the Mac controller for this workspace. Team access was disabled
+The dashboard used the Mac controller at the time of this trial. Team access was disabled
 at assessment.
 
 A [scoped agent pool](https://developer.hashicorp.com/terraform/cloud-docs/agents/agent-pools)
