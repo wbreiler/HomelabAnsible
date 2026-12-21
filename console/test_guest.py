@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from collect import migration_check, recovery, review
+from collect import verify_placement, migration_check, recovery, review
 from check_migrations import audit
 
 
@@ -44,6 +44,25 @@ class GuestTest(unittest.TestCase):
 
     def plan(self, **changes):
         return review({"PROTECTED": [109]}, self.spec | changes)
+
+    def test_destination_runtime_and_ha(self):
+        self.conf["hostname"] = "demo"
+        runtime = self.routes["/nodes/a/lxc/104/status/current"] = dict(name="demo", status="running")
+        service = self.routes["/cluster/ha/status/current"][1]
+        verify_placement({}, self.live)
+        for record, change in [(runtime, dict(name="reused")), (runtime, dict(status="stopped")),
+                               (self.conf, dict(lock="migrate")), (self.conf, dict(digest="")),
+                               (service, dict(node="b")), (service, dict(crm_state="migrate"))]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                verify_placement({}, self.live)
+        self.conf["name"] = "demo"
+        self.routes["/nodes/a/qemu/104/status/current"] = runtime
+        vm = dict(self.live, type="qemu")
+        for state in ["paused", "prelaunch", None]:
+            with patch.dict(runtime, qmpstatus=state), self.assertRaisesRegex(ValueError, "runtime"):
+                verify_placement({}, vm)
+        runtime.update(qmpstatus="stopped", status="stopped")
+        verify_placement({}, dict(vm, status="stopped"))
 
     def test_backup_selection(self):
         self.conf.update(mp0="/private/path,mp=/data", mp1="local:data,mp=/other", unused0="local:old")

@@ -897,6 +897,14 @@ names and does not remap devices or move dependent guests. HA may change
 placement after migration. Review the next Terraform plan for placement drift.
 Do not apply a replacement to reconcile a move.
 
+After an OK task exit, tracking checks the unique cluster record, the
+destination's current configuration and runtime, and the HA service when
+managed. A lock, a paused VM or unsettled HA placement keeps tracking open.
+Use **Recheck with CLI or Codex → Verify placement after the move** to copy
+`console/nash guest-check VMID KIND DESTINATION NAME STATE placement`.
+This reads current placement only. Check the task log separately for the
+migration outcome and verify application health inside the guest.
+
 For a pinned LXC, verify the online CPU IDs and NUMA placement on both hosts
 with `lscpu -e=CPU,NODE,ONLINE`. In private cloud.json, key `MIGRATION_CPUSETS`
 by VMID string. Each entry needs the guest `name`, exact `cpus` and `mems`

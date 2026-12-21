@@ -758,20 +758,12 @@ def migration_network(adapter, interfaces, target):
     return " · ".join(details)
 
 
-def migration_placement(cfg, guest, target, cluster):
-    vmid, source = guest["vmid"], guest["node"]
-    sid = ("vm:" if guest["type"] == "qemu" else "ct:") + str(vmid)
+def service_placement(cfg, guest, sid, status):
+    source = guest["node"]
     notes = []
-    status = api(cfg, "/cluster/ha/status/current")
-    managers = [r for r in status if r["type"] == "lrm" and r.get("node") == target]
-    if len(managers) != 1 or managers[0]["id"] != "lrm:" + target:
-        raise ValueError("Cannot verify the destination HA manager. Check High availability.")
-    for key in ("maintenance-requested", "maintenance-request-queued"):
-        if managers[0].get(key) != 0:
-            raise ValueError("Destination HA maintenance is requested, queued or unverified. Check High availability.")
     resources = [r for r in api(cfg, "/cluster/ha/resources") if r["sid"] == sid]
     services = [r for r in status if r["type"] == "service" and r.get("id") == "service:" + sid]
-    if len(resources) > 1 or len(services) > 1 or (services and not resources):
+    if len(resources) > 1 or len(services) > 1 or ((services or guest.get("hastate")) and not resources):
         raise ValueError("HA registration is inconsistent. Refresh and check the service.")
     if resources and resources[0]["state"] == "ignored":
         notes.append("HA registration is ignored. Check the requested state before re-enabling HA.")
@@ -786,6 +778,36 @@ def migration_placement(cfg, guest, target, cluster):
             return {0: "off", 1: "on"}.get(live.get(key), "unknown")
         notes.append(f"HA controls placement and may move this guest back. Failback {flag('failback')} · "
                      f"automatic rebalancing {flag('auto-rebalance')}.")
+    return notes
+
+
+def verify_placement(cfg, guest):
+    """Verify a unique cluster row against the destination itself and HA."""
+    base = "/nodes/{node}/{type}/{vmid}".format(**guest)
+    options = api(cfg, base + "/config?current=1")
+    runtime = api(cfg, base + "/status/current")
+    vm = guest["type"] == "qemu"
+    if options.get("name" if vm else "hostname") != guest["name"] or runtime.get("name") != guest["name"]:
+        raise ValueError("Destination identity is not confirmed. Check the guest on the target host.")
+    if not options.get("digest") or options.get("lock") or runtime.get("lock"):
+        raise ValueError("Destination configuration is locked or unverified. Check the active tasks.")
+    if runtime.get("status") != guest["status"] or (vm and runtime.get("qmpstatus") != guest["status"]):
+        raise ValueError("Destination runtime has not reached the expected power state.")
+    sid = ("vm:" if vm else "ct:") + str(guest["vmid"])
+    service_placement(cfg, guest, sid, api(cfg, "/cluster/ha/status/current"))
+
+
+def migration_placement(cfg, guest, target, cluster):
+    vmid, source = guest["vmid"], guest["node"]
+    sid = ("vm:" if guest["type"] == "qemu" else "ct:") + str(vmid)
+    status = api(cfg, "/cluster/ha/status/current")
+    managers = [r for r in status if r["type"] == "lrm" and r.get("node") == target]
+    if len(managers) != 1 or managers[0]["id"] != "lrm:" + target:
+        raise ValueError("Cannot verify the destination HA manager. Check High availability.")
+    for key in ("maintenance-requested", "maintenance-request-queued"):
+        if managers[0].get(key) != 0:
+            raise ValueError("Destination HA maintenance is requested, queued or unverified. Check High availability.")
+    notes = service_placement(cfg, guest, sid, status)
     hosts = {r["name"] for r in cluster if r["type"] == "node"}
     for rule in api(cfg, "/cluster/ha/rules"):
         if rule.get("disable") or sid not in re.split(r"[,;\s]+", rule.get("resources", "")):

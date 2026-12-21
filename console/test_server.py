@@ -743,13 +743,18 @@ with patch.object(server, "review") as review, patch.object(server, "api") as ap
     done = dict(status="stopped", exitstatus="OK")
     arrived = dict(vmid=104, type="lxc", node="dst", name="example", status="running", secret="hidden")
     api.side_effect = [done, [], done, [dict(arrived, node="src")], done, [dict(arrived, name="reused")],
-                       done, [arrived, arrived], done, [arrived]]
+                       done, [arrived, arrived], dict(exitstatus="OK"), done, [arrived], done, [arrived]]
     assert client.get(task, **opts).json["status"] == "placement"
     assert client.get(task, **opts).json == dict(status="placement", target="dst", desired="running",
                                                  observed=dict(node="src", status="running"))
     assert client.get(task, **opts).status_code == 409
     assert client.get(task, **opts).json["status"] == "placement"
-    assert client.get(task, **opts).json == dict(status="completed", observed=dict(node="dst", status="running"))
+    assert client.get(task, **opts).status_code == 502
+    with patch.object(server, "verify_placement", side_effect=[ValueError("Waiting for HA"), None]) as verify:
+        assert client.get(task, **opts).json == dict(status="placement", reason="Waiting for HA",
+            target="dst", desired="running", observed=dict(node="dst", status="running"))
+        assert client.get(task, **opts).json == dict(status="completed", observed=dict(node="dst", status="running"))
+        verify.assert_called_with(server.cfg, arrived)
 
 for action, verb, path, expected in (
     ("reset", "POST", "/nodes/src/qemu/104/status/reset", "example"),

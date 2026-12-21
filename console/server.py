@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
+from collect import verify_placement, OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -360,6 +360,8 @@ def task_status(ref):
         status = api(cfg, path)
         if status.get("status") == "running":
             return jsonify(status="running")
+        if status.get("status") != "stopped":
+            return jsonify(error="Cannot verify the task state. Check Activity log."), 502
         if re.fullmatch(r"WARNINGS: [0-9]+", status.get("exitstatus") or ""):
             return jsonify(status="warning")
         if status.get("exitstatus") != "OK":
@@ -383,6 +385,13 @@ def task_status(ref):
             if (current.get("node"), current.get("status")) != (node, desired):
                 return jsonify(status="placement" if moving else "stopping" if desired == "stopped" else "starting", observed=observed,
                                target=node, desired=desired)
+            if moving:
+                try:
+                    verify_placement(cfg, current)
+                except ValueError as exc:
+                    if type(exc) is not ValueError:
+                        raise
+                    return jsonify(status="placement", observed=observed, target=node, desired=desired, reason=str(exc))
             return jsonify(status="completed", observed=observed)
         if spec["action"] == "delete-snapshot":
             snapshots = api(cfg, "/nodes/{host}/{kind}/{id}/snapshot".format(**spec))

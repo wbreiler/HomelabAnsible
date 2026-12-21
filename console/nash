@@ -124,7 +124,7 @@ def check_routes(args, parser):
 
 def check_guest(args, parser):
     import requests
-    from collect import managed, review, user_snapshot
+    from collect import api, managed, review, user_snapshot, verify_placement
     from guest_edit import dashboard_config
     if not (100 <= args.id <= 999999999 and all(
             re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", v) for v in (args.host, args.name))):
@@ -150,7 +150,15 @@ def check_guest(args, parser):
             result, notes = "Blocked", ["Guest identity is outside dashboard management."]
         else:
             try:
-                _, _, _, notes = review(cfg, spec)
+                if args.action == "placement":
+                    rows = [g for g in api(cfg, "/cluster/resources?type=vm") if g["vmid"] == args.id]
+                    if len(rows) != 1 or rows[0].get("template") or any(
+                            rows[0].get(k) != v for k, v in dict(type=args.kind, name=args.name, node=args.host, status=args.state).items()):
+                        raise ValueError("Cannot confirm unique guest identity, host and power state.")
+                    verify_placement(cfg, rows[0])
+                    notes = ["Current placement and runtime confirmed. This does not verify a task result."]
+                else:
+                    _, _, _, notes = review(cfg, spec)
                 result = "Passed"
             except ValueError as error:
                 if type(error) is ValueError:
@@ -226,7 +234,7 @@ def main():
     guest.add_argument("host")
     guest.add_argument("name")
     guest.add_argument("state", choices=["running", "stopped"])
-    guest.add_argument("action", choices=["start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
+    guest.add_argument("action", choices=["placement", "start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"])
     guest.add_argument("--snapshot")
     guest.add_argument("--created", type=int, help="Check exact snapshot time in epoch seconds before deletion")
     guest.add_argument("--memory", action="store_true")

@@ -146,6 +146,21 @@ class Client(unittest.TestCase):
         for call in run.call_args_list:
             self.assertEqual(json.loads(call.kwargs["input"]), {"action": "poll", "scope": "guests"})
 
+    @patch("guest_edit.dashboard_config", return_value={"MANAGED_GUESTS": {"101": ["lxc", "demo"]}, "PROTECTED": []})
+    @patch("collect.api")
+    @patch("collect.verify_placement")
+    def test_verify_arrival(self, verify, api, config):
+        guest = dict(vmid=101, type="lxc", node="two", name="demo", status="running")
+        argv = "nash --json guest-check 101 lxc two demo running placement".split()
+        with patch("sys.argv", argv), patch("builtins.print"):
+            for result in [[], [guest, guest], [dict(guest, node="one")], [dict(guest, status="stopped")]]:
+                api.return_value = result
+                self.assertEqual(client["main"](), 1)
+            verify.assert_not_called()
+            api.return_value = [guest]
+            self.assertEqual(client["main"](), 0)
+            verify.assert_called_once_with(config.return_value, guest)
+
     def test_ambiguous_id(self):
         with self.assertRaises(SystemExit):
             client["find"]({"jobs": [job, dict(job, id="a" * 8 + "b" * 24)]}, "aaaaaaaa")

@@ -984,7 +984,7 @@ export function snapshotMatch(guest, row, inventory) {
 export function guestCommand(guest, action, snapshot, memory, target, created) {
   if (action === "migrate") return migrationCommand([{ guest, target }]);
   const args = guestArguments(guest);
-  if (!args || !["start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"].includes(action)) return null;
+  if (!args || !["placement", "start", "shutdown", "reboot", "backup", "snapshot", "delete-snapshot", "stop", "pause", "resume", "reset"].includes(action)) return null;
   const parts = ["console/nash guest-check", ...args, action];
   if (action === "snapshot" || action === "delete-snapshot") {
     if (typeof snapshot !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(snapshot) ||

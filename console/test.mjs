@@ -784,6 +784,7 @@ assert.equal(bootCommand(bootVm, ["net0", "sata0"]), "console/nash edit 101 qemu
 for (const devices of [["net0"], ["net0", "net0"], ["net0", "ide2"], ["sata0", "net0"]])
   assert.equal(bootCommand(bootVm, devices), null);
 assert.equal(bootCommand({ ...bootVm, "Boot order": "net0 → sata0;id" }, ["sata0;id", "net0"]), null);
+assert.equal(guestCommand({ ...cliRoute.guest, Host: "two" }, "placement"), "console/nash guest-check 101 lxc two guest-1 running placement");
 assert.equal(guestCommand(cliRoute.guest, "backup"), "console/nash guest-check 101 lxc one guest-1 running backup");
 assert.equal(guestCommand(cliRoute.guest, "migrate", "", false, "two"), migrationCommand([cliRoute]));
 assert.equal(guestCommand({ ...cliRoute.guest, Type: "VM" }, "snapshot", "before", true),

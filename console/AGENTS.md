@@ -390,7 +390,10 @@ disk percentages. Separate VM state, downtime and ZFS estimates. Do not
 infer completion from a transfer, a phase marker or end of log.
 Keep inline log selection across host refreshes. Retry transient task status
 reads only. Require unique guest identity, host and power state for migration
-completion. A matching HA transfer is a log suggestion only.
+completion. Share verify_placement with guest-check placement. Require a
+stopped native task with OK exit, current destination config without a lock,
+matching runtime and stable managed HA placement before reporting success.
+A matching HA transfer is a log suggestion only.
 Download only through the same owner-protected task pages. Freeze the
 line count at the click, verify contiguous numbering and never save a
 partial file on failure. Keep task references out of filenames and avoid

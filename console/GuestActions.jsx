@@ -173,6 +173,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
   const expected = deleting ? snapshot : ["stop", "reset"].includes(action) ? item.Name : null;
   const isPower = power.includes(action);
   const command = !gated && guestCommand(item, action, snapshot, memory, target?.value, point?.created);
+  const arrival = action === "migrate" && target && guestCommand({ ...item, Host: target.value }, "placement");
   const title = labels[action] + " · " + item.Name + " (" + item.Type + " " + item.ID + ") · " +
     item.Host + (action === "migrate" && target ? " → " + target.value :
       (action === "snapshot" || deleting) ? " · " + snapshot : action === "backup" ? " → Mnemosyne" : "");
@@ -207,7 +208,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
         } else if (Date.now() >= end) {
           report({ type: "warning", text: "Tracking timed out. Verify the task and placement before retrying." });
         } else {
-          report({ type: "info", text: target ?
+          report({ type: "info", text: data.reason ? data.reason + position : target ?
             "Waiting for " + desired + " on " + target + "." + position :
             "Tracking the Proxmox task. Reopen this instance to resume." });
           timer = setTimeout(poll, 4000);
@@ -324,6 +325,10 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
             {command && <ExpandableSection headerText="Recheck with CLI or Codex">
               <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy guest check"
                 copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+              {arrival && <FormField label="Verify placement after the move">
+                <CopyToClipboard variant="inline" wrapText textToCopy={arrival} copyButtonAriaLabel="Copy placement check"
+                  copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
+              </FormField>}
               <div>Read-only check. This cannot submit or approve the operation.</div>
             </ExpandableSection>}
             {(isPower || action === "stop" || action === "migrate" || action === "snapshot") && <PendingChanges item={item} />}
