@@ -129,6 +129,11 @@ Never silently substitute current settings for a missing second snapshot.
 Build ancestry from parent names. Preserve all records in a flat view if
 parents are missing, names repeat or the graph has cycles. Treat current
 as a marker and never offer snapshot operations on it.
+For host storage listings resolve the node from inventory. Return only IDs,
+type, content, active, enabled, sharing and byte counts. Keep disabled,
+out-of-scope and failed reads distinct. Compare content as unordered values.
+Never sum shared capacity across hosts or substitute a different host for
+an explicit storage link.
 Verify the storage and node pair from inventory before reading status or history.
 Use cluster resource pool IDs for guest grouping. Keep them separate from
 storage IDs. Match complete tags and count distinct guests across groups.

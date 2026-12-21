@@ -373,13 +373,14 @@ function StorageLinks({ id, item, all, errors, managed }) {
   </SpaceBetween>;
 }
 
-function PoolDetails({ item, reports, all }) {
-  const [node, choose] = useState(null);
+function PoolDetails({ item, reports, all, reportingHost }) {
+  const [node, choose] = useState(reportingHost);
   const [query, filter] = useState("");
   const [page, turn] = useState(1);
   const hosts = reports.filter(r => r.storage === item.Pool && (item.Host === "Shared" || item.Host === r.node))
     .map(r => ({ label: r.node, value: r.node, description: r.status }));
-  const host = hosts.find(x => x.value === node) || hosts[0];
+  const host = node ? hosts.find(x => x.value === node) : hosts[0];
+  if (!host) return <Alert type="warning">Reporting host unavailable. Refresh storage inventory and select the pool again.</Alert>;
   const rows = poolContents(item, all).filter(({ href, ...row }) =>
     Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()));
   const pages = Math.ceil(rows.length / 10);
@@ -439,7 +440,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, selections, startup, scope = "", destination, archive, jobs, reports, backups, snapshots, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -706,7 +707,7 @@ function Listing({ reviewPath, pinTask, id, restoreVolume, selections, startup, 
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {["images", "volumes"].includes(id) && <StorageLinks managed={managedIds?.includes(item.ID)} id={id} item={item} all={all} errors={errors} />}
-              {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
+              {id === "storage" && <PoolDetails key={detail + "/" + reportingHost} reportingHost={reportingHost} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && !startup && <Link href={"#nodes/" + item.Host + "/startup"}>Startup and shutdown order</Link>}
               {id === "nodes" && <Link href={"#instances?Host=" + encodeURIComponent(item.Host)}>View instances on this host</Link>}
@@ -1017,7 +1018,7 @@ function App() {
             )}
             {["terraform", "ansible", "automation"].includes(id) && <Automation key={"automation-"+id+"-"+launchKind+"-"+jobId} jobId={jobId} tool={id} inventory={d} initialKind={launchKind} />}
             {clusterView ?
-              <Container><ResourceDetails key={id} cluster={id} /></Container> :
+              <Container><ResourceDetails key={id} cluster={id} nodes={rows?.nodes} pools={rows?.storage} /></Container> :
               rows && !launchKind && !jobId && id !== "automation" && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
               ) : id === "templates" ? (
@@ -1056,6 +1057,7 @@ function App() {
                   id={id}
                   rows={rows[id]}
                   startup={id === "nodes" && path.split("/")[2] === "startup"}
+                  reportingHost={id === "storage" ? path.split("/")[2] : null}
                   reviewPath={id === "instances" && path.split("/")[2] === "review" ? path : null}
                   scope={id === "instances" ? hash.slice(path.length) : ""}
                   restoreVolume={id === "instances" && path.split("/")[2] === "restore" ? path.split("/").slice(3).join("/") : null}

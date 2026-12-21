@@ -183,6 +183,16 @@ The dashboard still checks guest identity, configured scope and approvals.
 
 ## Storage pools
 
+Open **Datacenter → Storage configuration** to compare each storage
+definition with the report from each inventory host. **Needs review only**
+shows unexpected activity, missing or inactive storage, unknown hosts,
+unavailable reads and differences in type, sharing or content. Expand
+**Configured storage definitions** for the configured node restrictions.
+The same shared capacity appears on each host. Do not sum these rows.
+A zero total, as with some iSCSI targets, has no usable capacity estimate.
+Select a linked pool to open its details on the reporting host. If the
+host is no longer listed, refresh inventory and reselect the pool.
+
 Select a pool from **Storage pools** or the dashboard utilization list.
 Choose the reporting host for shared storage. **Pool status** reads current
 capacity and availability. **Capacity history** shows utilization, used

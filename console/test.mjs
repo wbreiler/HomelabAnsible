@@ -1,6 +1,6 @@
 import { keyboardRows, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { storeReports, actionChoices, reviewLink, activityRows, resourceTree, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallRows, ruleReferences, guestUsage, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -759,3 +759,21 @@ assert.deepEqual(progress, [2, 3]);
 assert.equal(await savedLog.text(), "1\t[sensitive line hidden]\n2\tsample · Δ\n3\t[sensitive line hidden]\n");
 for (const page of [{ lines: [] }, logPage(1), { ...logPage(0), more: false }])
   await assert.rejects(taskDownload(3, () => page, () => {}), /incomplete/);
+
+const storeConfig = { storage: "data", type: "dir", nodes: "a,b", content: "iso,images", shared: 0 };
+const liveStore = { ...storeConfig, content: "images,iso", enabled: 1, active: 1, total: 1024, avail: 0 };
+const reportStores = (rows, extra = {}) => storeReports([{ ...storeConfig, ...extra }], [["a", rows], ["b", null], ["c", []]]);
+const [onlinePool, failedPool, outsidePool] = reportStores([liveStore]);
+assert.equal(onlinePool.Review, "");
+assert.equal(onlinePool.Free, "0 GiB");
+assert.equal(failedPool.Review, "Unavailable");
+assert.equal(outsidePool.Expected, "Outside scope");
+assert.equal(outsidePool.Review, "");
+assert.equal(reportStores([liveStore], { disable: 1 })[0].Review, "Unexpectedly active");
+assert.equal(reportStores([{ ...liveStore, active: 0, enabled: 0 }], { disable: 1 })[0].Review, "");
+assert.equal(reportStores([{ ...liveStore, active: 0 }])[0].Review, "Inactive");
+assert.equal(reportStores([liveStore, liveStore])[0].Review, "Ambiguous");
+assert.equal(reportStores([{ ...liveStore, total: 0 }])[0].Capacity, "—");
+assert.equal(reportStores([liveStore], { nodes: "a,old" }).at(-1).Review, "Unknown host");
+assert.match(reportStores([liveStore], { shared: 1, type: "pbs", content: "backup" })[0].Review, /Type differs.*Sharing differs.*Content differs/);
+assert.match(storeReports([], [["a", [liveStore]]])[0].Review, /Check definition/);

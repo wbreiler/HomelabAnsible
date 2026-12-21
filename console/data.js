@@ -1115,3 +1115,37 @@ export function ruleReferences(value, target) {
   }
   return results;
 }
+
+export function storeReports(stores, reports) {
+  const split = value => (value || "").split(/[\s,]+/).filter(Boolean).sort();
+  const hosts = new Map(reports);
+  const names = new Set([...stores.map(s => s.storage), ...reports.flatMap(([, rows]) => rows?.map(s => s.storage) || [])]);
+  return [...names].sort().flatMap(Pool => {
+    const definitions = stores.filter(s => s.storage === Pool);
+    const config = definitions.length === 1 ? definitions[0] : null;
+    const nodes = split(config?.nodes);
+    return [...new Set([...hosts.keys(), ...nodes])].map(Host => {
+      const rows = hosts.get(Host)?.filter(s => s.storage === Pool);
+      const live = rows?.length === 1 ? rows[0] : null;
+      const expected = !config ? "Unknown" : nodes.length && !nodes.includes(Host) ? "Outside scope" :
+        config.disable === 1 ? "Disabled" : "Enabled";
+      const state = !hosts.has(Host) ? "Unknown host" : !rows ? "Unavailable" : rows.length > 1 ? "Ambiguous" :
+        !live ? "Not listed" : live.enabled === 0 && live.active !== 1 ? "Disabled" :
+        live.enabled !== 1 ? "Unknown" : live.active === 1 ? "Active" : live.active === 0 ? "Inactive" : "Unknown";
+      const differences = [];
+      if (!config) differences.push("Check definition");
+      if (expected === "Enabled" ? state !== "Active" : !["Disabled", "Not listed"].includes(state))
+        differences.push(state === "Active" ? "Unexpectedly active" : state);
+      if (live && config) {
+        if (config.type !== live.type) differences.push("Type differs");
+        if (config.shared != null && config.shared !== live.shared) differences.push("Sharing differs");
+        if (split(config.content).join() !== split(live.content).join()) differences.push("Content differs");
+      }
+      const capacity = state === "Active" && live.total > 0;
+      return { Pool, Host, Expected: expected, Reported: state, Review: differences.join(" · "),
+        Type: live?.type ?? config?.type, Content: live?.content ?? config?.content,
+        Sharing: live?.shared === 1 ? "Shared" : live?.shared === 0 ? "Local" : "Unknown",
+        Free: capacity ? gib(live.avail) : "—", Used: capacity ? gib(live.used) : "—", Capacity: capacity ? gib(live.total) : "—" };
+    });
+  });
+}

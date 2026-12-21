@@ -8,7 +8,7 @@ import {
 import EventLog from "./EventLog";
 import TaskLog from "./TaskLog";
 import { rate } from "./GuestUsage";
-import { scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
+import { storeReports, scheduledStarts, pciRows, uptime, hostSummary, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, guestIO, snapshotTree, date, gib, performanceWindow, performanceValue } from "./data";
 
 const common = {
   runtime: "Runtime", history: "Performance", tasks: "Task history", rules: "Firewall rules",
@@ -162,6 +162,53 @@ function Identities({ view, report }) {
       {direct.length ? <Permissions key={selected} rows={direct} cluster /> : "No visible direct assignments."}
     </>}
     {rows.length ? <Records rows={rows} pageSize={20} onSet={report.assignments ? select : null} /> : "No visible identities."}
+  </SpaceBetween>;
+}
+
+function StoreReports({ stores, nodes, pools }) {
+  const [reports, show] = useState(null);
+  const [query, filter] = useState("");
+  const [issues, limit] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    show(null);
+    Promise.all(nodes.map(async ({ Host }) => {
+      try {
+        const response = await fetch("/inspect/host/" + encodeURIComponent(Host) + "/stores", { signal });
+        if (response.status === 401) location.assign("/");
+        const rows = await response.json();
+        if (response.ok && Array.isArray(rows) && rows.every(r => typeof r?.storage === "string")) return [Host, rows];
+      } catch { /* Preserve other hosts when one report fails. */ }
+      return [Host, null];
+    })).then(data => { if (!signal.aborted) show(data); });
+    return () => controller.abort();
+  }, [nodes]);
+  const rows = reports ? storeReports(stores, reports) : [];
+  return <SpaceBetween size="s">
+    {!nodes.length && <Alert type="warning">Host inventory unavailable. Only configuration is shown.</Alert>}
+    <ExpandableSection headerText="Configured storage definitions" defaultExpanded={!nodes.length}>
+      <Records rows={stores} />
+    </ExpandableSection>
+    {!!nodes.length && <Table variant="embedded" wrapLines loading={!reports} loadingText="Checking host storage"
+      header={<Header variant="h3" counter={reports ? "(" + rows.filter(r => r.Review).length + " to review)" : undefined}
+        description="Shared capacity is repeated per host. A dash means no usable capacity was reported.">Storage by host</Header>}
+      filter={<SpaceBetween size="xs">
+        <TextFilter filteringAriaLabel="Filter storage by host" filteringPlaceholder="Find a host, pool, content type or status"
+          filteringText={query} onChange={e => filter(e.detail.filteringText)} />
+        <Checkbox checked={issues} onChange={e => limit(e.detail.checked)}>Needs review only</Checkbox>
+      </SpaceBetween>}
+      items={rows.filter(r => (!issues || r.Review) && Object.values(r).join(" ").toLowerCase().includes(query.toLowerCase()))}
+      empty="No matching storage reports"
+      columnDefinitions={[
+        { header: "Pool", cell: r => {
+          const host = r.Sharing === "Shared" ? "Shared" : r.Host;
+          return pools.some(p => p.Pool === r.Pool && p.Host === host) ?
+            <Link href={"#storage/" + encodeURIComponent(r.Pool + "|" + host) + "/" + encodeURIComponent(r.Host)}>{r.Pool}</Link> : r.Pool;
+        } },
+        ...["Host", "Expected", "Reported", "Review", "Type", "Sharing", "Content", "Free", "Used", "Capacity"]
+          .map(key => ({ header: key, cell: r => r[key] || "—" })),
+      ]} />}
   </SpaceBetween>;
 }
 
@@ -530,7 +577,7 @@ function SnapshotTree({ rows, id, inventory }) {
   </SpaceBetween>;
 }
 
-export default function ResourceDetails({ nodes = [], adapters = [], errors = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
+export default function ResourceDetails({ nodes = [], pools = [], adapters = [], errors = [], item = {}, cluster, managed, pool, backups, snapshots = [], initiallyOpen = false, startup = false }) {
   const snapshot = item.Snapshot;
   const [peer, compare] = useState(null);
   const [changed, differences] = useState(false);
@@ -654,6 +701,7 @@ export default function ResourceDetails({ nodes = [], adapters = [], errors = []
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :
         !guest && view.value === "network" ? <HostNetwork key={url} rows={result.rows} host={item.Host} nodes={nodes} adapters={adapters} errors={errors} /> :
         io ? <DeviceIO rows={result.rows} /> :
+        cluster === "stores" ? <StoreReports stores={result.rows} nodes={nodes} pools={pools} /> :
         cluster === "roles" ? <Roles roles={result.rows} /> :
         ["users", "usergroups", "tokens"].includes(cluster) ? <Identities key={url} view={cluster} report={result.rows} /> :
         (cluster || view.value) === "permissions" ? <Permissions key={url} rows={result.rows} cluster={cluster} /> :

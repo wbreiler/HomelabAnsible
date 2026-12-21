@@ -1035,6 +1035,7 @@ def inspect_resource(kind, resource, view):
             "network": ("network", "iface type active autostart method method6 cidr gateway cidr6 gateway6 mtu "
                         "bridge_ports bridge_vlan_aware bridge_vids bridge_stp bridge_fd vlan-id vlan-raw-device "
                         "slaves bond_mode bond-primary bond_miimon bond_xmit_hash_policy ovs_ports ovs_bonds ovs_bridge tag"),
+            "stores": ("storage", "storage type content enabled active shared total used avail"),
             "dns": ("dns", "search dns1 dns2 dns3"),
             "clock": ("time", "timezone time"),
             "drives": ("disks/list", DRIVE_FIELDS),

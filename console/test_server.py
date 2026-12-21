@@ -407,6 +407,15 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
             assert client.get(url + value, **opts).status_code == 400
         identity.side_effect = ValueError("guest moved")
         assert client.get(url + "latest", **opts).status_code == 502
+    api.return_value = [dict(storage="local", type="dir", active=0, enabled=0, avail=0,
+                             path="/private", password="private", server="private")]
+    assert client.get("/inspect/host/src/stores", **opts).json == [
+        dict(storage="local", type="dir", active=0, enabled=0, avail=0)]
+    api.assert_called_with(server.cfg, "/nodes/src/storage")
+    api.reset_mock()
+    for kind in ["host/absent", "guest/104", "storage/local"]:
+        assert client.get("/inspect/" + kind + "/stores", **opts).status_code == 404
+    api.assert_not_called()
     api.return_value = [dict(time=1, cpu=0.5, token="secret")]
     assert client.get("/inspect/host/src/history?period=day", **opts).json == [dict(time=1, cpu=0.5)]
     api.assert_called_with(server.cfg, "/nodes/src/rrddata?timeframe=day&cf=AVERAGE")
