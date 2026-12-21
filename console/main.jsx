@@ -1,3 +1,4 @@
+import HighAvailability from "./HighAvailability";
 import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
@@ -33,7 +34,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import "./style.css";
 
 const notes = {
@@ -55,7 +56,7 @@ const notes = {
     "Configured values include cloud-init settings. Live addresses come from running guests. Bridge and VLAN match configuration by unique MAC within each guest.",
   groups:
     "Select a security group to inspect its rules. Guest rules are available under Instances.",
-  ha: "Target states from the Proxmox HA configuration.",
+  ha: "Requested and observed HA states refresh every five seconds. Inventory columns use the last inventory refresh. At target describes HA state only.",
   replication:
     "Configured replication jobs. Enabled jobs can still have sync errors.",
   pending: "Live Proxmox configuration changes across VMs and containers. Sensitive settings and host paths are hidden. Terraform previews are separate.",
@@ -392,7 +393,7 @@ function BackupSelection({ jobs, item, all, byGuest }) {
   </SpaceBetween>;
 }
 
-function Listing({ id, startup, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
+function Listing({ id, selections, startup, scope = "", destination, archive, jobs, reports, errors, rows: configured, detail, all, refresh, protectedIds, managedIds, management }) {
   const [live, read] = useState(false);
   const [result, update] = useState(null);
   useEffect(() => {
@@ -425,7 +426,7 @@ function Listing({ id, startup, scope = "", destination, archive, jobs, reports,
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
-  const columns = [...new Set(rows.flatMap((x) => Object.keys(x)))];
+  const columns = [...new Set((selections || rows).flatMap((x) => Object.keys(x)))];
   const params = new URLSearchParams(scope);
   const group = instanceFields.find(key => key === params.get("group"));
   const [folds, fold] = useState({});
@@ -469,12 +470,13 @@ function Listing({ id, startup, scope = "", destination, archive, jobs, reports,
     current = Math.min(page, pages || 1);
   const visible = roots.slice((current - 1) * 15, current * 15);
   const expanded = row => folds[JSON.stringify([group, row.value])] ?? group !== "Tag";
-  const selected = detail != null ? configured.find(x => String(token(id, x)) === detail) : null;
+  const selected = detail != null ? (selections || configured).find(x => String(token(id, x)) === detail) : null;
   const [held, hold] = useState(null);
   useEffect(() => {
     if (id === "activity" && !archive && (selected || !detail)) hold(selected);
   }, [id, archive, selected, detail]);
   const item = selected || (held && held.ref === detail ? held : null);
+  const haGuest = id === "ha" && item && all.instances.find(g => haResource(g) === item.Resource);
   const related = id === "instances"
     ? ["activity", "volumes", "addresses"]
     : id === "nodes"
@@ -518,6 +520,8 @@ function Listing({ id, startup, scope = "", destination, archive, jobs, reports,
                 next.set("Tag", tag);
                 return <Link key={tag} href={"#instances?" + next} onFollow={() => setPage(1)}>{tag}</Link>;
               })}</SpaceBetween>
+            ) : id === "ha" && key === "Result" ? (
+              <StatusIndicator type={x.Result === "At target" ? "success" : x.Result === "Ignored" ? "info" : "warning"}>{x.Result}</StatusIndicator>
             ) : key === "State" ? (
               <State value={x[key]} />
             ) : (
@@ -600,6 +604,13 @@ function Listing({ id, startup, scope = "", destination, archive, jobs, reports,
                   refresh={refresh}
                 />
               )}
+              {haGuest && <SpaceBetween direction="horizontal" size="s">
+                <Link href={"#instances/" + haGuest.ID}>Open instance</Link>
+                <Link href={"#activity/archive?vmid=" + haGuest.ID}>Task history</Link>
+                <Link href="#affinity">Placement rules</Link>
+              </SpaceBetween>}
+              {id === "instances" && all.ha.some(r => r.Resource === haResource(item)) &&
+                <Link href={"#ha/" + encodeURIComponent(haResource(item))}>Live HA status and rules</Link>}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
@@ -883,6 +894,10 @@ function App() {
                 <Dashboard d={d} rows={rows} />
               ) : id === "pending" ? (
                 <PendingChanges guests={rows.pending} />
+              ) : id === "ha" ? (
+                <HighAvailability inventory={rows}>
+                  {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}
+                </HighAvailability>
               ) : id === "migrations" ? (
                 <MigrationChecks key={(detail || "") + "/" + d.timestamp} pairs={rows.migrations} hosts={rows.nodes} source={detail} />
               ) : archive ? (

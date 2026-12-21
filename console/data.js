@@ -430,3 +430,61 @@ export function hostSequence(guests, shutdown) {
     reason: guest.ha ? "HA · " + guest.ha : guest.unavailable ? "Unavailable" : !guest.onboot ? "Manual start" : "",
   }));
 }
+
+export function haResource(guest) {
+  return (guest.Type === "VM" ? "vm:" : "ct:") + guest.ID;
+}
+
+export function haOverview(inventory, status, rules) {
+  const services = new Map();
+  for (const row of status || []) {
+    if (row.type !== "service") continue;
+    if (!/^service:(ct|vm):[0-9]+$/.test(row.id) || services.has(row.id.slice(8)))
+      throw Error("Unexpected HA service identity");
+    services.set(row.id.slice(8), row);
+  }
+  const configured = new Map(inventory.ha.map(r => [r.Resource, r]));
+  const resources = new Set([...configured.keys(), ...services.keys()]);
+  const split = value => (value || "").split(/[\s,;]+/).filter(Boolean);
+  const hosts = new Set(inventory.nodes.map(n => n.Host));
+  const missing = new Set();
+  const rows = [...resources].map(resource => {
+    const config = configured.get(resource);
+    const live = services.get(resource);
+    const guest = inventory.instances.find(g => haResource(g) === resource);
+    const target = live?.request_state;
+    const observed = live?.crm_state;
+    const state = !status ? "Unavailable" : !live ? "No service report" : !config ? "Missing configuration" :
+      !guest ? "Missing instance" : !target || !observed ? "Unknown" :
+      target === "ignored" ? "Ignored" : target !== observed ? "Review" :
+      target === "started" || target === "stopped" ? "At target" : "Review";
+    const warnings = new Set();
+    if (live?.node && guest && guest.Host !== live.node) warnings.add("Host differs from inventory");
+    if (target && config?.Target && config.Target !== target) warnings.add("Target differs from inventory");
+    if (!rules) warnings.add("Rules unavailable");
+    const matches = rules?.filter(rule => split(rule.resources).includes(resource)).map(rule => {
+      const nodes = split(rule.nodes);
+      if (!Number(rule.disable)) {
+        for (const node of nodes) {
+          const host = node.split(":")[0];
+          if (!hosts.has(host)) {
+            missing.add(host);
+            warnings.add("Host outside inventory: " + host);
+          }
+        }
+      }
+      return [rule.rule, Number(rule.disable) ? "disabled" : Number(rule.strict) ? "strict" : rule.affinity,
+        rule.type === "node-affinity" ? nodes.join(", ") : rule.resources].filter(Boolean).join(" · ");
+    });
+    return {
+      Guest: guest?.Name || resource, Resource: resource, Result: state,
+      Host: live?.node, Requested: target, Observed: observed,
+      Attention: [...warnings].join(" · "), "Service state": live?.state, "Inventory target": config?.Target, "Inventory host": guest?.Host,
+      "Max restarts": live?.max_restart ?? config?.["Max restarts"],
+      "Max relocations": live?.max_relocate ?? config?.["Max relocations"],
+      Group: config?.Group, Rules: matches ? matches.join(" / ") || "None" : "Unavailable",
+      Status: live?.status,
+    };
+  });
+  return { rows, missing: [...missing] };
+}

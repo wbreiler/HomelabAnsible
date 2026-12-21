@@ -79,6 +79,21 @@ A verified archive can still omit mounts and does not prove a successful restore
 
 Backup jobs show selection, exclusions, next run, compression and retention.
 Replication and HA pages show policy. Check completed tasks before relying on recovery.
+## Live high availability
+
+Open **Operations → High availability** to compare the requested state of
+each service with the cluster manager's reported state. The console reads
+status and placement rules every five seconds. **Refresh** updates the
+guest and HA configuration inventory. **Recheck HA** repeats the live reads.
+Expand **Cluster manager, quorum and fencing** for host and watchdog status.
+
+**At target** means the reported and requested states agree on started or
+stopped. It does not verify the application. **Needs review** also includes
+missing reads, inventory differences and active rules that reference hosts
+outside inventory. An at-target service can still need placement review.
+Select the guest for its rules, instance and task history. The page only
+reads HA data. Use the existing instance workflow for reviewed retry edits.
+
 ## Host startup and shutdown
 
 Open **Hosts**, select a host and choose **Startup and shutdown order**.

@@ -60,6 +60,10 @@ Keep local pool attachments host-specific. The pool browser uses guest
 configurations because storage content listings can hide attached disks.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure
 samples are percentages. Leave missing samples and zero capacities blank.
+Join live HA status, rules and inventory by full service ID, including the
+guest type. Keep requested, observed and inventory fields separate. On a
+failed read, remove stale success results. Preserve disabled rule labels.
+Flag hosts outside inventory without changing affinity or migration checks.
 For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse

@@ -1,6 +1,6 @@
 import { sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { haOverview, hostSequence, instanceGroups, matchesInstance, snapshotTree, poolContents, reportedAddresses, matchesBackup, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const source = {
   guests: [
@@ -207,3 +207,26 @@ const sequence = stop => hostSequence(startupGuests, stop).filter(g => g.positio
 assert.deepEqual(sequence(false), [99, 4, 7, 5, 12]);
 assert.deepEqual(sequence(true), [12, 5, 3, 7, 4, 99]);
 assert.equal(hostSequence(startupGuests, false).length, startupGuests.length);
+
+const haInventory = { ...rows, nodes: [{ Host: "a" }], ha: [
+  { Resource: "ct:1", Target: "started" }, { Resource: "vm:4", Target: "stopped" }, { Resource: "vm:1" },
+] };
+const haLive = [
+  { type: "service", id: "service:ct:1", node: "a", request_state: "started", crm_state: "started", max_restart: 0 },
+  { type: "service", id: "service:vm:4", node: "a", request_state: "stopped", crm_state: "started" },
+  { type: "service", id: "service:ct:7", node: "a" },
+  { type: "master", node: "a" },
+];
+const haReport = haOverview(haInventory, haLive, [
+  { rule: "specific", resources: "ct:10", nodes: "other" },
+  { rule: "valid", resources: "ct:1,vm:4", nodes: "a:100,b:15", strict: 1, type: "node-affinity" },
+  { rule: "inactive", resources: "vm:4", nodes: "third", disable: 1 },
+]);
+assert.deepEqual(haReport.missing, ["b"]);
+assert.match(haReport.rows[0].Attention, /outside inventory: b/);
+assert.deepEqual(haReport.rows.map(r => r.Result), ["At target", "Review", "No service report", "Missing configuration"]);
+assert.equal(haReport.rows[0].Rules, "valid · strict · a:100, b:15");
+assert.equal(haReport.rows[0]["Max restarts"], 0);
+assert.equal(haReport.rows[2].Guest, "vm:1");
+assert.equal(haOverview(haInventory).rows[0].Result, "Unavailable");
+assert.throws(() => haOverview(haInventory, [...haLive, haLive[0]]));
