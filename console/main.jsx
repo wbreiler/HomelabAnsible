@@ -344,7 +344,7 @@ function token(id, x) {
   };
   return encodeURIComponent(keys[id].map((k) => x[k]).join("|"));
 }
-function StorageLinks({ id, item, all, errors }) {
+function StorageLinks({ id, item, all, errors, managed }) {
   const pool = all.storage.find(p => p.Pool === item.Storage && (p.Host === "Shared" || p.Host === item.Host));
   const optical = id === "images" && item.Volume && item.Volume.startsWith(item.Storage + ":iso/");
   const drives = optical ? all.volumes.filter(v => usesImage(v, item)) : [];
@@ -355,7 +355,7 @@ function StorageLinks({ id, item, all, errors }) {
       <Link href={"#instances/" + item.ID}>Open instance {item.ID}</Link>}
     {image && <Link href={"#images/" + token("images", image)}>View image {image.Name}</Link>}
     {id === "volumes" && item.ISO && !image && <Alert type="warning">Configured ISO missing from visible storage inventory.</Alert>}
-    {id === "volumes" && item.Volume && <VolumeReferences inventory={all}
+    {id === "volumes" && item.Volume && <VolumeReferences managed={managed} inventory={all}
       key={[item.ID, item.Device, item.Volume, item.Host, item.Size, item.Role].join("|")} item={item} />}
     {item.Role === "Unused disk" && <Alert>This disk remains in the guest configuration. Check snapshots and backups before making changes in Proxmox.</Alert>}
     {optical && <>
@@ -692,7 +692,7 @@ function Listing({ id, restoreVolume, selections, startup, scope = "", destinati
               {["networks", "addresses", "instances"].includes(id) && <Link href={"#bridges/" + item.ID}>Compare bridges across hosts</Link>}
               {["networks", "addresses"].includes(id) && <Link href={"#instances/" + item.ID}>Open instance</Link>}
               {["jobs", "coverage"].includes(id) && <BackupSelection key={detail} jobs={jobs} item={item} all={all} byGuest={id === "coverage"} />}
-              {["images", "volumes"].includes(id) && <StorageLinks id={id} item={item} all={all} errors={errors} />}
+              {["images", "volumes"].includes(id) && <StorageLinks managed={managedIds?.includes(item.ID)} id={id} item={item} all={all} errors={errors} />}
               {id === "storage" && <PoolDetails key={detail} item={item} reports={reports} all={all} />}
               {id === "groups" && <ResourceDetails key={item.Group} cluster="groups" item={item} />}
               {id === "nodes" && !startup && <Link href={"#nodes/" + item.Host + "/startup"}>Startup and shutdown order</Link>}

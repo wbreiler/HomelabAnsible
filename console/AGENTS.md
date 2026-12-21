@@ -125,6 +125,10 @@ forward source URLs. Launch links require a unique file and matching
 runner placement. Keep the runner in control of media selection.
 Show standard Proxmox disk IDs only for recognized volume names. Match
 references by exact storage and volume ID on the selected guest and host.
+Share disk_check between the CLI and dashboard. Require live managed identity,
+a recognized attached data volume, and a different destination on the same
+host. Match the dashboard volume ID. Use GET only. A report cannot authorize
+a move, stop a container or retire the source disk.
 Compare disk capacity only for one unchanged current attachment. Reject
 pending replacements and removals. Check content, active status and free
 space on the exact host. Never infer move eligibility from free space.

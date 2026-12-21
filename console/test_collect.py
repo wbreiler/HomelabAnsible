@@ -1,10 +1,32 @@
 import unittest
 from unittest.mock import patch
 
-from collect import archive_files, startup_overview, startup_settings, backup_members, config, power
+from collect import disk_check, archive_files, startup_overview, startup_settings, backup_members, config, power
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_disk_check(self):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
+        guest = dict(vmid=101, type="lxc", name="demo", node="one", status="running")
+        spec = dict(id=101, kind="lxc", name="demo", host="one")
+        config = dict(rootfs="a:subvol-101-disk-0,size=5G,backup=0", protection=1)
+        pool = dict(storage="b", content="rootdir", active=1, enabled=1, avail=4 * 2**30)
+        reads = {"/cluster/resources?type=vm": [guest], "/nodes/one/lxc/101/config?current=1": config,
+                 "/nodes/one/storage": [pool], "/nodes/one/lxc/101/pending": [dict(key="rootfs", delete=1)],
+                 "/cluster/replication": [dict(guest=101)], "/cluster/ha/resources": [dict(sid="ct:101")],
+                 "/nodes/one/lxc/101/snapshot": [dict(name="demo")]}
+        with patch("collect.api", side_effect=lambda cfg, path: reads[path]):
+            report = disk_check(cfg, spec, "rootfs", "b")
+            self.assertEqual(len(report["blockers"]), 4)
+            self.assertEqual(len(report["notes"]), 5)
+            self.assertEqual(report["required"], 5 * 2**30)
+            for device, target in [("unused0", "b"), ("rootfs", "a"), ("rootfs", "../bad")]:
+                with self.assertRaises(ValueError):
+                    disk_check(cfg, spec, device, target)
+            config["rootfs"] = "/private/path,size=1G"
+            with self.assertRaises(ValueError):
+                disk_check(cfg, spec, "rootfs", "b")
+
     def test_startup(self):
         cfg = dict(digest="private", onboot=1)
         self.assertEqual(startup_settings(cfg, "qemu"), dict(onboot=True, up=3, down=180))

@@ -2,7 +2,36 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, Header, Link, SpaceBetween, Table } from "@cloudscape-design/components";
 import { attachmentBytes, date, diskCapacity, gib } from "./data";
 
-function DiskCapacity({ item, inventory, result }) {
+function MoveCheck({ item, target }) {
+  const [report, show] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ node: item.Host, device: item.Device, volume: item.Volume, target });
+    async function read() {
+      try {
+        const res = await fetch("/inspect/guest/" + item.ID + "/disk-check?" + query, { signal: controller.signal });
+        if (res.status === 401) return location.assign("/");
+        const data = await res.json();
+        if (!res.ok || data.volume !== item.Volume || data.device !== item.Device || data.target !== target) throw Error();
+        if (!controller.signal.aborted) show(data);
+      } catch {
+        if (!controller.signal.aborted) show(false);
+      }
+    }
+    read();
+    return () => controller.abort();
+  }, [item.ID, item.Device, item.Volume, item.Host, target]);
+  if (report === null) return <span role="status">Checking {target}…</span>;
+  if (!report) return <Alert type="error">Cannot verify {target}. Refresh inventory and check the attachment.</Alert>;
+  return <Alert type={report.blockers.length ? "warning" : "info"} header={"Storage move check · " + target}>
+    <div>Full copy · {gib(report.required)} · Available · {gib(report.free)} · No move submitted</div>
+    {report.blockers.map(reason => <div key={reason}><strong>Blocked</strong> · {reason}</div>)}
+    {report.notes.map(note => <div key={note}>{note}</div>)}
+  </Alert>;
+}
+
+function DiskCapacity({ item, inventory, result, managed }) {
+  const [check, select] = useState(null);
   const [rows, show] = useState(null);
   const guest = inventory.instances.find(g => g.ID === item.ID && g.Name === item.Guest && g.Host === item.Host);
   const content = guest?.Type === "VM" ? "images" : "rootdir";
@@ -41,13 +70,18 @@ function DiskCapacity({ item, inventory, result }) {
         { id: "type", header: "Type", cell: r => r.status?.type || "—" },
         { id: "scope", header: "Scope", cell: r => r.status?.shared == null ? "—" : r.status.shared ? "Shared" : "Local" },
         { id: "free", header: "Available", cell: r => r.status?.active === 1 && r.status.avail >= 0 ? gib(r.status.avail) : "—" },
+        ...(managed && /^(rootfs|(?:mp|virtio|ide|scsi|sata)[0-9]+)$/.test(item.Device) ? [{
+          id: "check", header: "Read-only review", cell: r => <Button ariaLabel={"Check move to " + r.pool.Pool}
+            onClick={() => select({ target: r.pool.Pool, version: (check?.version || 0) + 1 })}>Check move</Button>,
+        }] : []),
         { id: "estimate", header: "After full copy", cell: r => r.estimate },
       ]} />
+    {managed && check && <MoveCheck key={check.version} item={item} target={check.target} />}
     <Link href={"#coverage/" + item.ID}>Check backup coverage before a storage change</Link>
   </SpaceBetween>;
 }
 
-export default function VolumeReferences({ item, inventory }) {
+export default function VolumeReferences({ item, inventory, managed }) {
   const [version, refresh] = useState(0);
   const [result, show] = useState(null);
   useEffect(() => {
@@ -113,6 +147,6 @@ export default function VolumeReferences({ item, inventory }) {
         { id: "created", header: "Created", cell: r => date(r.point?.snaptime) },
       ]} />
     {result && <span>Named snapshots checked · {result.checked}</span>}
-    {result && item.Role === "Attached" && <DiskCapacity key={version} item={item} inventory={inventory} result={result} />}
+    {result && item.Role === "Attached" && <DiskCapacity managed={managed} key={version} item={item} inventory={inventory} result={result} />}
   </SpaceBetween>;
 }

@@ -54,6 +54,15 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert client.get("/inspect/host/src/pci", **opts).json == [{"id": "0000:11:00.1", "iommugroup": 0}]
     api.assert_called_once_with(server.cfg, "/nodes/src/hardware/pci?pci-class-blacklist=")
     api.reset_mock()
+    url = "/inspect/guest/104/disk-check?node=src&device=scsi0&target=b&volume=a:vm-104-disk-0"
+    with patch.dict(server.cfg, PROTECTED=[], MANAGED_GUESTS={"104": ["qemu", "demo"]}), patch.dict(
+            server.state["data"]["guests"][0], name="demo"), patch.object(server, "disk_check") as check:
+        assert client.get(url + "&target=c", **opts).status_code == 400
+        assert client.get(url.replace("src", "dst"), **opts).status_code == 404
+        check.assert_not_called()
+        check.return_value = dict(volume="a:vm-104-disk-0")
+        assert client.get(url, **opts).json == check.return_value
+        assert client.get(url.replace("disk-0", "disk-1"), **opts).status_code == 409
     with patch.dict(server.state["data"], storage=[dict(storage="local-zfs", node="src")]):
         url = "/inspect/storage/local-zfs/"
         for path in ("runtime?node=dst", "tasks?node=src", "history?node=src&cf=bogus", "history"):

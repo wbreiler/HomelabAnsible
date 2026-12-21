@@ -104,7 +104,31 @@ def main():
     copy.add_argument("target")
     copy.add_argument("storage")
     copy.add_argument("--time", type=int, default=0, help="Exact PBS backup time in epoch seconds for restore")
+    disk = commands.add_parser("disk-check", help="Check a same-host storage move without submitting it")
+    disk.add_argument("id", type=int)
+    disk.add_argument("kind", choices=["lxc", "qemu"])
+    disk.add_argument("host")
+    disk.add_argument("name")
+    disk.add_argument("device")
+    disk.add_argument("target")
     args = parser.parse_args()
+    if args.command == "disk-check":
+        import requests
+        from collect import disk_check
+        from guest_edit import dashboard_config
+        try:
+            report = disk_check(dashboard_config(), vars(args), args.device, args.target)
+        except (OSError, ValueError, KeyError, TypeError, requests.RequestException):
+            parser.error("Cannot verify guest, disk or storage. Check inventory and dashboard access.")
+        if args.json:
+            print(json.dumps(report))
+        else:
+            print(report["volume"], "→", args.target, "· read-only check")
+            for reason in report["blockers"]:
+                print("Blocked ·", reason)
+            for note in report["notes"]:
+                print(note)
+        return
     ssh = connection()
     cmd = args.command
     rpc = lambda **body: request(ssh, **body)

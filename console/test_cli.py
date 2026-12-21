@@ -10,6 +10,15 @@ job = dict(id="a" * 32, spec={}, actor="SSH administrator", events=[], status="r
 
 
 class Client(unittest.TestCase):
+    @patch("collect.disk_check")
+    @patch("guest_edit.dashboard_config", return_value={})
+    def test_disk_check(self, config, check):
+        check.return_value = {"volume": "a:vm-101-disk-0", "blockers": [], "notes": []}
+        with patch("sys.argv", ["nash", "--json", "disk-check", "101", "qemu", "one", "demo", "scsi0", "b"]), patch("builtins.print") as output:
+            client["main"]()
+        self.assertEqual(check.call_args.args[2:], ("scsi0", "b"))
+        self.assertEqual(json.loads(output.call_args.args[0]), check.return_value)
+
     @patch("subprocess.run")
     def test_slot_listing(self, run):
         run.return_value.stdout = json.dumps(dict(node="host", targets={}, jobs=[], slots={"100": "a", "101": "b"},

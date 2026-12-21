@@ -258,10 +258,15 @@ def inspect_plan(plan, spec, address):
     return old
 
 
-def verify_live(spec):
+def dashboard_config():
     private = TF / "artifacts/deploy/nash-cloud/private"
     cfg = json.loads((private / "cloud.json").read_text())
     cfg["CA"] = str(private / "ca.pem")
+    return cfg
+
+
+def verify_live(spec):
+    cfg = dashboard_config()
     guest = live_guest(cfg, spec)
     base = f"/nodes/{spec['host']}/{spec['kind']}/{spec['id']}"
     conf = api(cfg, base + "/config")

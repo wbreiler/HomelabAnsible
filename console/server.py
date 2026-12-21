@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -1034,6 +1034,17 @@ def inspect_resource(kind, resource, view):
             "certificates": ("certificates/info", "filename issuer subject notbefore notafter fingerprint"),
         })
     try:
+        if guest and view == "disk-check":
+            keys = {"node", "device", "target", "volume"}
+            if set(request.args) != keys or any(len(request.args.getlist(k)) != 1 for k in keys):
+                abort(400)
+            if not managed(cfg, row) or request.args["node"] != row["node"]:
+                abort(404)
+            spec = dict(id=row["vmid"], host=row["node"], name=row["name"], kind=row["type"])
+            report = disk_check(cfg, spec, request.args["device"], request.args["target"])
+            if report["volume"] != request.args["volume"]:
+                return jsonify(error="Attachment changed. Refresh inventory."), 409
+            return jsonify(report)
         if kind == "storage" and view == "backups":
             if (row.get("plugintype") != "pbs" or "backup" not in row.get("content", "").split(",")
                     or len(request.args.getlist("node")) != 1):

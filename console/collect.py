@@ -101,6 +101,56 @@ def disk_id(source):
         return source
 
 
+def disk_check(cfg, spec, device, target):
+    guest = live_guest(cfg, spec)
+    vmid, node, kind = guest["vmid"], guest["node"], guest["type"]
+    ct = kind == "lxc"
+    if not re.fullmatch(r"rootfs|mp[0-9]+" if ct else r"(?:virtio|ide|scsi|sata)[0-9]+", device):
+        raise ValueError("Unsupported device")
+    base = f"/nodes/{node}/{kind}/{vmid}"
+    conf = api(cfg, base + "/config?current=1")
+    source, *flags = conf.get(device, "").split(",")
+    volume = disk_id(source.removeprefix("file=").removeprefix("volume="))
+    if not volume or "media=cdrom" in flags or volume.split(":")[0] == target:
+        raise ValueError("Expected an attached disk and a different storage pool")
+    stores = [s for s in api(cfg, f"/nodes/{node}/storage") if s["storage"] == target]
+    if len(stores) != 1:
+        raise ValueError("Destination unavailable")
+    pool = stores[0]
+    blockers, notes = [], []
+    if guest["status"] not in ("running", "stopped") or conf.get("lock") or guest.get("lock"):
+        blockers.append("Guest locked or in transition.")
+    if ct and guest["status"] != "stopped":
+        blockers.append("Stop the container before moving its volume.")
+    if ct and conf.get("protection"):
+        blockers.append("Container protection prevents volume moves.")
+    if any(r["key"] == device and ("pending" in r or r.get("delete")) for r in api(cfg, base + "/pending")):
+        blockers.append("Resolve the pending device change.")
+    if not pool.get("enabled") or not pool.get("active"):
+        blockers.append("Destination disabled or inactive.")
+    if ("rootdir" if ct else "images") not in pool.get("content", "").split(","):
+        blockers.append("Destination does not support this guest disk type.")
+    size = re.fullmatch(r"size=(\d+(?:\.\d+)?)([KMGT]?)", next((f for f in flags if f.startswith("size=")), ""))
+    required = float(size[1]) * 1024 ** " KMGT".index(size[2]) if size else None
+    free = pool.get("avail")
+    if not required or type(free) is not int or free < 0:
+        blockers.append("Cannot verify capacity.")
+    elif required > free:
+        blockers.append("Insufficient space for a full copy.")
+    if "backup=0" in flags:
+        notes.append("This disk is excluded from guest backups.")
+    if any(str(j["guest"]) == str(vmid) for j in api(cfg, "/cluster/replication")):
+        notes.append("Review replication jobs and destination support, including disabled jobs.")
+    sid = ("ct:" if ct else "vm:") + str(vmid)
+    if any(r["sid"] == sid for r in api(cfg, "/cluster/ha/resources")):
+        notes.append("Check HA placement and service state before moving storage.")
+    if any(s["name"] != "current" for s in api(cfg, base + "/snapshot")):
+        notes.append("Guest has snapshots. Review disk references before moving storage.")
+    notes.append("Keep the original volume. Check backups and reconcile the Terraform declaration separately.")
+    return dict(volume=volume, device=device, target=target, required=required, free=free,
+                blockers=blockers, notes=notes)
+
+
 def config(guest, data, options, *, inventory=False):
     node, vmid = guest["node"], guest["vmid"]
     for key, value in options.items():
