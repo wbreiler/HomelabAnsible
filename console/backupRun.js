@@ -27,6 +27,16 @@ export function backupChunk(previous, lines) {
       continue;
     }
     if (!last || last.result) continue;
+    const device = last.type === "qemu" ?
+      /^INFO: (include|exclude) disk '((?:scsi|sata|virtio|ide|efidisk|tpmstate)\d{1,3})' '[^']+'(?: .*)?$/.exec(text) :
+      /^INFO: (including|excluding (?:bind|device|volume)) mount point (rootfs|mp\d{1,3}) \('[^']+'\) (in backup|from backup \(.+\))$/.exec(text);
+    if (device) {
+      const key = device[1].startsWith("in") ? "included" : "excluded";
+      if (device[3] && (key === "included") !== (device[3] === "in backup")) continue;
+      const seen = last[key] || [];
+      if (!seen.includes(device[2])) entries[entries.length - 1] = { ...last, [key]: [...seen, device[2]] };
+      continue;
+    }
     const progress = /^INFO: +(\d{1,3})% \((\d+(?:\.\d+)? (?:[KMGTPE]i)?B of \d+(?:\.\d+)? (?:[KMGTPE]i)?B)\) in ([0-9dhms ]+), read: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s), write: (\d+(?:\.\d+)? (?:[KMGTPE]i)?B\/s)$/.exec(text);
     if (progress && last.type === "qemu" && Number(progress[1]) <= 100) {
       const [, percent, size, elapsed, read, write] = progress;
@@ -37,8 +47,13 @@ export function backupChunk(previous, lines) {
     const archive = /^INFO: creating Proxmox Backup Server archive '(ct|vm)\/(\d+)\/(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)'$/.exec(text);
     if (mode) entries[entries.length - 1] = { ...last, mode: mode[1] };
     if (/^WARN(?:ING)?:/.test(text)) entries[entries.length - 1] = { ...last, warnings: last.warnings + 1 };
-    if (storage && archive && Number(archive[2]) === last.id && archive[1] === (last.type === "lxc" ? "ct" : "vm")) {
-      entries[entries.length - 1] = { ...last, archive: archive[1] + "/" + last.id + "/" + Date.parse(archive[3]) / 1000 };
+    if (storage && archive) {
+      const matches = archive[2] === String(last.id) && archive[1] === (last.type === "lxc" ? "ct" : "vm");
+      const stamp = Date.parse(archive[3]);
+      const valid = Number.isFinite(stamp) && new Date(stamp).toISOString() === archive[3].replace("Z", ".000Z");
+      const key = archive[1] + "/" + last.id + "/" + stamp / 1000;
+      const unique = last.archive === undefined || last.archive === key;
+      entries[entries.length - 1] = { ...last, archive: matches && valid && unique ? key : null };
     }
   }
   return { entries, storage };

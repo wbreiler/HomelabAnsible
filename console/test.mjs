@@ -446,6 +446,33 @@ const started = backupChunk({ entries: [] }, runLines([
   "INFO: creating Proxmox Backup Server archive 'ct/101/2026-01-01T00:00:00Z'",
 ]));
 assert.equal(backupResults(started, false, [])[0].result, "In progress");
+const selectedDevices = backupChunk(started, runLines([
+  "INFO: including mount point rootfs ('/') in backup",
+  "INFO: including mount point rootfs ('/') in backup",
+  "INFO: excluding bind mount point mp0 ('/private') from backup (not a volume)",
+  "INFO: excluding volume mount point mp1 ('/data') from backup (disabled)",
+  "INFO: including mount point mp2 ('/data') from backup (disabled)",
+  "INFO: include disk 'sata0' 'private'",
+]));
+assert.equal(started.entries[0].included, undefined);
+assert.deepEqual(selectedDevices.entries[0].included, ["rootfs"]);
+assert.deepEqual(selectedDevices.entries[0].excluded, ["mp0", "mp1"]);
+assert(!JSON.stringify(selectedDevices).includes("private"));
+const vmDevices = backupChunk(selectedDevices, runLines([
+  "INFO: Starting Backup of VM 111 (qemu)",
+  "INFO: include disk 'efidisk0' 'pool:disk' 4M",
+  "INFO: include disk 'scsi0' 'pool:disk'",
+  "INFO: exclude disk 'scsi1' 'pool:old' (disabled)",
+  "INFO: including mount point rootfs ('/') in backup",
+  "INFO: Finished Backup of VM 111 (00:02:03)",
+  "INFO: include disk 'scsi2' 'pool:disk'",
+]));
+assert.deepEqual(vmDevices.entries[1].included, ["efidisk0", "scsi0"]);
+assert.deepEqual(vmDevices.entries[1].excluded, ["scsi1"]);
+for (const archive of ["ct/101/2026-01-01T00:00:01Z", "vm/101/2026-01-01T00:00:00Z", "ct/101/2026-02-30T00:00:00Z"]) {
+  const conflict = backupChunk(started, runLines(["INFO: creating Proxmox Backup Server archive '" + archive + "'"]));
+  assert.equal(conflict.entries[0].archive, null);
+}
 const batch = backupChunk(started, runLines([
   "INFO: Finished Backup of VM 101 (00:10:30)",
   "INFO: Starting Backup of VM 102 (qemu)",

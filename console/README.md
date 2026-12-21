@@ -314,6 +314,13 @@ An unfinished attempt becomes incomplete at the next start or end of output.
 A finished guest can have warnings. Inspect the task output for details and
 skipped guests. A run does not identify its schedule reliably.
 
+**Task log selection** shows disk and mount IDs explicitly included or
+excluded during that attempt. Select **Reported exclusions only** to find
+affected guests, or filter by device ID. Missing or hidden log lines can
+leave this list incomplete. Selection does not prove that data was saved.
+The PBS column shows the matching archive payload separately. A container
+filesystem archive does not identify individual mounts.
+
 A verification link requires a finished attempt on Mnemosyne and one PBS
 record matching guest type, ID and archive time. A missing link can mean
 that inventory needs a refresh or the record is no longer available.

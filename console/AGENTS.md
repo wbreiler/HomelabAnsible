@@ -71,6 +71,10 @@ percentage. Read backup events through existing task handles. Require an explici
 per-guest finish marker for completion. Link only a unique Mnemosyne
 archive match by type, ID and exact timestamp. Never infer schedule
 membership or restore success from a task result.
+For backup selection events, keep only recognized device IDs for the
+current guest type and attempt. Deduplicate repeated events across pages.
+Never retain storage or mount paths in the summary. Keep reported selection
+separate from PBS payload and reject conflicting archive markers.
 For Cloud-Init use only the VM cloudinit metadata endpoint, never the generated
 dump. Hide login fields, SSH keys and custom snippets. Classify raw LXC mounts
 and peripheral options on the server without forwarding their values.
