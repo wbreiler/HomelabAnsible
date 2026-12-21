@@ -580,6 +580,25 @@ PBS records before recovery. Never retry automatically or delete evidence.
 4. Return to either page to check progress after closing the tab. One job runs at a time.
    The last 30 jobs retain up to 60 filtered events each. Catalog filenames below are reference only.
 
+### Follow automation jobs
+
+Open **Automation → Automation jobs** or select **Follow job** on a
+Terraform or Ansible job. Search the last 30 jobs by ID, actor, guest or
+status. The link uses the full job ID and tool. Bookmark it to reopen the
+same review after reconnecting. Older jobs cannot approve a newer request.
+The runner retains up to 60 events per job. Failed reads retry without
+resubmitting the job.
+
+For runner guest creation, **Current guest state** compares the VMID,
+guest type, name and host with a live cluster report. During apply it
+checks recent activity every five seconds. After completion it searches
+the task archive for that host, VMID and job time window. Select a
+possible create or start task to follow its log. Confirm the task before
+relying on it. A matching task does not prove which client started it.
+Guest power state alone cannot confirm that an installer finished.
+Use **Refresh** to pick up newly created instances. Check Proxmox and
+runner state before retrying a failed or interrupted apply.
+
 ### CLI and Codex
 
 From the repository root, use the same runner through SSH. The CLI reads the ignored

@@ -33,7 +33,7 @@ const rows = inventory(source);
 assert.deepEqual(
   Object.keys(rows).sort(),
   Object.keys(labels)
-    .filter((k) => k !== "home" && !Object.hasOwn(clusterPages, k))
+    .filter((k) => !["home", "automation"].includes(k) && !Object.hasOwn(clusterPages, k))
     .sort(),
 );
 assert.equal(rows.instances.find(x => x.ID === 4).Runtime, "paused");
@@ -362,7 +362,7 @@ assert.deepEqual(refs.map(r => r.lookups.map(l => l.url)), [
 ]);
 assert.equal(ruleReferences("+guest/guestSet", { label: "Host" }).length, 0);
 
-import { launchReview, launchSlots } from "./launch.js";
+import { launchReview, launchSlots, launchStatus } from "./launch.js";
 const worker = { slots: { 101: "192.0.2.1/24", 102: "192.0.2.2/24", 103: "192.0.2.3/24", 104: "192.0.2.4/24" }, occupied: ["101"] };
 const guests = { guests: [{ vmid: 102, name: "nc-used" }], networks: [{ ip: "192.0.2.3/32" }] };
 const choices = launchSlots(worker, guests);
@@ -381,3 +381,13 @@ const lxcPlan = launch({ kind: "lxc", disk: "8", key: publicKey + " private-comm
 assert.equal(lxcPlan.spec.key, publicKey);
 assert.equal(lxcPlan.spec.disk, 8);
 assert(lxcPlan.command.endsWith("--key PATH.pub"));
+
+const createJob = { spec: form, created: 100, updated: 120, status: "completed" };
+const createdGuest = { vmid: 104, type: "qemu", name: form.name, node: "a", status: "running" };
+const task = { type: "qmcreate", node: "a", starttime: 110, id: "104", ref: "create" };
+const launchTasks = [task, { ...task, type: "qmstart", ref: "start" }, { ...task, type: "vzcreate" },
+  { ...task, node: "b" }, { ...task, starttime: 99 }, { ...task, starttime: 121 }, { ...task, id: "105" }];
+assert.deepEqual(launchStatus(createJob, "a", [createdGuest], launchTasks).tasks.map(t => t.ref), ["create", "start"]);
+for (const changed of [[], [createdGuest, createdGuest], [{ ...createdGuest, name: "reused" }],
+  [{ ...createdGuest, type: "lxc" }], [{ ...createdGuest, node: "b" }], [{ ...createdGuest, template: 1 }]])
+  assert(!launchStatus(createJob, "a", changed, launchTasks).guest);

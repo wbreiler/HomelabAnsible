@@ -42,7 +42,7 @@ export const sections = {
     activity: "Activity log",
   },
   Datacenter: clusterPages,
-  Automation: { terraform: "Terraform", ansible: "Ansible" },
+  Automation: { automation: "Automation jobs", terraform: "Terraform", ansible: "Ansible" },
 };
 export const labels = {
   home: "Dashboard",

@@ -27,3 +27,17 @@ export function launchReview(form, options, inventory) {
   return { spec, command: "console/nash plan " + [form.kind, form.slot, form.name, "--cores", spec.cores,
     "--memory", spec.memory, "--disk", spec.disk].join(" ") + (vm ? "" : " --key PATH.pub") };
 }
+
+export function launchStatus(job, host, guests, tasks) {
+  const s = job.spec;
+  const kind = s.kind === "vm" ? "qemu" : "lxc";
+  const matches = guests.filter(g => String(g.vmid) === s.slot);
+  if (!matches.length) return { message: "Guest ID is not present in the current cluster report." };
+  const g = matches[0];
+  if (matches.length !== 1 || g.type !== kind || g.name !== s.name || g.node !== host || g.template)
+    return { message: "Guest identity or placement differs. Check the instance inventory." };
+  const types = kind === "qemu" ? ["qmcreate", "qmstart"] : ["vzcreate", "vzstart"];
+  return { guest: g, tasks: tasks.filter(t => types.includes(t.type) && t.node === g.node &&
+    String(t.id) === s.slot && t.ref && t.starttime >= job.created &&
+    (job.status === "applying" || t.starttime <= job.updated)) };
+}

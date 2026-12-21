@@ -71,6 +71,7 @@ const notes = {
   pending: "Live Proxmox configuration changes across VMs and containers. Sensitive settings and host paths are hidden. Terraform previews are separate.",
   migrations: "Check individual guest moves before host maintenance. No capacity is reserved. Moving several guests can change the results.",
   activity: "Tasks refresh every 5 seconds. Select a task to follow its output.",
+  automation: "The 30 most recent runner and controller jobs. Select a job to follow its events or review its exact plan.",
   terraform:
     "Tracked Proxmox configuration files. Private deployment files and state are excluded.",
   ansible:
@@ -750,6 +751,7 @@ function App() {
   const path = hash.startsWith("#instances") ? hash.split("?")[0] : hash;
   const [route, detail] = path.slice(1).split("/");
   const id = Object.hasOwn(labels, route) ? route : "home";
+  const jobId = ["terraform", "ansible"].includes(id) && detail === "job" ? path.split("/").slice(2).join("/") || "missing" : null;
   const launchKind = id === "terraform" && ["vm", "lxc"].includes(detail) ? detail : null;
   const [activityError, setActivityError] = useState(false);
   const [liveTasks, setLiveTasks] = useState(null);
@@ -917,7 +919,7 @@ function App() {
           <SpaceBetween size="l">
             <Header
               variant="h1"
-              description={launchKind ? "Review a new guest plan on the dedicated runner. Creating a plan does not start a guest." : archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
+              description={jobId ? "Follow a single automation job. Only the current review can be approved." : launchKind ? "Review a new guest plan on the dedicated runner. Creating a plan does not start a guest." : archive ? "Search completed tasks by host, result, time, guest ID and exact task type." : notes[id] || "Proxmox VE · Nashville"}
               actions={
                 <div className="actions">
                   {id === "instances" && <>
@@ -926,6 +928,7 @@ function App() {
                   </>}
                   {["jobs", "coverage", "backups"].includes(id) && <Button href="#runs">Backup runs</Button>}
                   {id === "runs" && <Button href="#activity/archive?type=vzdump">Archived backup runs</Button>}
+                  {["activity", "terraform", "ansible"].includes(id) && <Button href="#automation">Automation jobs</Button>}
                   {id === "activity" && <Button href={archive ? "#activity" : "#activity/archive"}>
                     {archive ? "Live activity" : "Task archive"}</Button>}
                   {d && !archive && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}
@@ -961,10 +964,10 @@ function App() {
                 <Spinner /> Reading hosts, guest configurations and backups…
               </Box>
             )}
-            {["terraform", "ansible"].includes(id) && <Automation key={"automation-"+id+"-"+launchKind} tool={id} inventory={d} initialKind={launchKind} />}
+            {["terraform", "ansible", "automation"].includes(id) && <Automation key={"automation-"+id+"-"+launchKind+"-"+jobId} jobId={jobId} tool={id} inventory={d} initialKind={launchKind} />}
             {Object.hasOwn(clusterPages, id) ?
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
-              rows && !launchKind && (id === "home" ? (
+              rows && !launchKind && !jobId && id !== "automation" && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
               ) : id === "usage" ? (
                 <GuestUsage key={detail || ""} instances={rows.usage} hosts={rows.nodes} host={detail} />

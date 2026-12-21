@@ -101,6 +101,10 @@ Reuse the runner's create-only workflow for both Instances launch forms.
 Expose only slot occupancy and approved placement fields. Keep claimed
 or state-bearing slots unavailable at preview and apply. Never clear a claim.
 Strip SSH key comments and omit public keys from history and CLI examples.
+Resolve bookmarked jobs by full ID and tool. Permit review actions only
+for the current job. Retry failed reads without replaying writes. Match
+creation task suggestions to guest identity, host, VMID, type and job
+window. Use existing task handles. Keep warnings visible after completion.
 Never send credentials to the web process from the worker. Run test_runner.py.
 Use only previews on the live worker during verification and discard them. Preserve the proxy,
 Pocket ID subject, exact origin, live guest identity, state and action checks.

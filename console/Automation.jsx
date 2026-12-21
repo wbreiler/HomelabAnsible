@@ -1,3 +1,4 @@
+import LaunchStatus from "./LaunchStatus";
 import { launchSlots, launchReview } from "./launch";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -9,7 +10,7 @@ import {
   ExpandableSection,
   FormField,
   Header,
-  Input,
+  Input, Link, Table, TextFilter, Spinner,
   Select,
   SpaceBetween,
   StatusIndicator,
@@ -43,7 +44,7 @@ function summary(s, data) {
       ].join(" · ");
 }
 
-export default function Automation({ tool, inventory, initialKind }) {
+export default function Automation({ tool, inventory, initialKind, jobId }) {
   const tf = tool === "terraform";
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
@@ -66,6 +67,8 @@ export default function Automation({ tool, inventory, initialKind }) {
   const choices = Object.entries(data?.workflows || {}).filter(
     ([name, engine]) => !["guest-edit", "guest-copy"].includes(name) && engine === tool,
   );
+  const [query, filter] = useState("");
+  const [attempt, retry] = useState(0);
   const seq = useRef(0);
   async function sync(body) {
     const n = ++seq.current;
@@ -90,24 +93,27 @@ export default function Automation({ tool, inventory, initialKind }) {
         setError("");
       }
     } catch (e) {
-      if (seq.current === n) setError(e.message);
+      if (seq.current === n) { setError(e.message); retry(v => v + 1); }
     } finally {
       if (body) setBusy(false);
     }
   }
-  const latest = data?.jobs[0];
+  const head = data?.jobs[0];
+  const latest = jobId ? data?.jobs.find(j => j.id === jobId && j.spec.tool === tool) : head;
+  const current = latest && latest === head;
   const active = ["checking", "applying"].includes(latest?.status);
-  const queued = ["queued", "approved"].includes(latest?.status);
-  const review = latest?.status === "review";
+  const queued = current && ["queued", "approved"].includes(latest?.status);
+  const review = current && latest?.status === "review";
   useEffect(() => {
     if (!busy) {
+      const fast = active || queued || (tool === "automation" && ["checking", "applying", "queued", "approved"].includes(head?.status));
       const timer = setTimeout(
         () => sync(),
-        !data ? (error ? 5000 : 0) : active || queued ? 1500 : 10000,
+        error ? 5000 : !data ? 0 : fast ? 1500 : 10000,
       );
       return () => clearTimeout(timer);
     }
-  }, [data, busy, error, active]);
+  }, [data, busy, error, active, attempt, queued, tool, head]);
   const slots = tf && data ? launchSlots(data, inventory) : [];
   const launch = tf && !workflow ? launchReview(form, slots, inventory) : null;
   function field(k, label, choices, placeholder) {
@@ -142,12 +148,13 @@ export default function Automation({ tool, inventory, initialKind }) {
     if (!spec) return;
     sync({ action: "preview", spec });
   }
+  const jobLink = j => "#" + j.spec.tool + "/job/" + j.id;
   function output(j) {
     return (
       <SpaceBetween size="xs">
         <Box variant="small">
           {new Date(j.created * 1000).toLocaleString()} · {j.actor} ·{" "}
-          {j.id.slice(0, 8)}
+          {jobId ? j.id : <Link href={jobLink(j)}>Follow job {j.id.slice(0, 8)}</Link>}
         </Box>
         <strong>{summary(j.spec, data)}</strong>
         <div aria-live="polite" className="job-output">
@@ -170,9 +177,24 @@ export default function Automation({ tool, inventory, initialKind }) {
           {error}
         </Alert>
       )}
-      {data && (
+      {!data && !error && <Spinner />}
+      {data && tool === "automation" && <Table wrapLines trackBy="id"
+        header={<Header variant="h2">Job history</Header>}
+        filter={<TextFilter filteringText={query} filteringAriaLabel="Search automation jobs" filteringPlaceholder="Find a job ID, guest, actor or status"
+          onChange={e => filter(e.detail.filteringText)} />}
+        items={data.jobs.filter(j => [j.id, j.spec.tool, j.status, j.actor, summary(j.spec, data)].join(" ").toLowerCase().includes(query.toLowerCase()))}
+        empty="No matching jobs." columnDefinitions={[
+          { id: "job", header: "Job", cell: j => <Link href={jobLink(j)}>{j.id.slice(0, 8)}</Link> },
+          { id: "status", header: "Status", cell: j => j.status },
+          { id: "tool", header: "Tool", cell: j => j.spec.tool },
+          { id: "summary", header: "Request", cell: j => summary(j.spec, data) },
+          { id: "actor", header: "Requested by", cell: j => j.actor },
+          { id: "updated", header: "Updated", cell: j => new Date(j.updated * 1000).toLocaleString() },
+        ]} />}
+      {data && tool !== "automation" && (
         <>
-          <Container
+          {jobId && !latest && <Alert type="warning">This job is no longer available for this tool. Check Automation jobs.</Alert>}
+          {!jobId && <Container
             header={
               <Header
                 variant="h2"
@@ -293,7 +315,7 @@ export default function Automation({ tool, inventory, initialKind }) {
                 {tf ? "Create plan" : "Run check"}
               </Button>
             </SpaceBetween>
-          </Container>
+          </Container>}
           {latest && (
             <Container
               header={
@@ -319,12 +341,16 @@ export default function Automation({ tool, inventory, initialKind }) {
                     </StatusIndicator>
                   }
                 >
-                  Latest automation job
+                  {jobId ? "Automation job" : "Latest automation job"}
                 </Header>
               }
             >
               <SpaceBetween size="m">
                 {output(latest)}
+                {jobId && latest.spec.slot && ["applying", "completed", "failed", "interrupted"].includes(latest.status) &&
+                  <LaunchStatus job={latest} host={data.node} inventory={inventory} />}
+                {jobId && <code>console/nash status {latest.id}</code>}
+                {review && <Box>Review expires at {new Date((latest.updated + 900) * 1000).toLocaleString()}.</Box>}
                 {queued && (
                   <Alert type="info">
                     Waiting for the Mac controller. To process this phase
@@ -343,7 +369,7 @@ export default function Automation({ tool, inventory, initialKind }) {
                 )}
                 {review &&
                   (latest.spec.tool !== tool ? (
-                    <a href={"#" + latest.spec.tool}>
+                    <a href={jobLink(latest)}>
                       Open {latest.spec.tool} to review the pending job
                     </a>
                   ) : (
@@ -354,8 +380,7 @@ export default function Automation({ tool, inventory, initialKind }) {
                           : tf
                             ? "This starts a new guest using the saved plan."
                             : "Applying reruns the checked tasks against current host state. Services may restart."}{" "}
-                        Review the job above. Edits to the form do not change
-                        this job.
+                        Review the job above. {!jobId && "Edits to the form do not change this job."}
                       </Alert>
                       <SpaceBetween direction="horizontal" size="s">
                         <Button
@@ -386,7 +411,7 @@ export default function Automation({ tool, inventory, initialKind }) {
               </SpaceBetween>
             </Container>
           )}
-          {data.jobs.length > 1 && (
+          {!jobId && data.jobs.length > 1 && (
             <ExpandableSection
               headerText="Previous automation jobs"
               variant="container"
