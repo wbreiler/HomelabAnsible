@@ -98,7 +98,7 @@ export function poolContents(pool, inventory) {
   const inPool = x => x.Storage === pool.Pool && (pool.Host === "Shared" || pool.Host === x.Host);
   return [
     ...inventory.volumes.filter(inPool).map(x => ({
-      Name: x.Guest, ID: x.ID, Device: x.Device, Role: x.Role, ISO: x.ISO, Size: x.Size, Host: x.Host,
+      Name: x.Guest, ID: x.ID, Device: x.Device, Role: x.Role, Volume: x.Volume, ISO: x.ISO, Size: x.Size, Host: x.Host,
       href: "#volumes/" + encodeURIComponent(x.ID + "|" + x.Device),
     })),
     ...inventory.images.filter(inPool).map(x => ({
@@ -186,6 +186,7 @@ export function inventory(d) {
     Device: x.device,
     Role: x.role || (x.storage === "Bind mount" ? "Bind mount" : "Attached"),
     ...(x.iso && { ISO: x.iso }),
+    ...(x.volume && { Volume: x.volume }),
     Storage: x.storage,
     Size: x.size,
     Host: x.node,

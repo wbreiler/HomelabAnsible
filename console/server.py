@@ -14,7 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
-from collect import startup_overview, private_line, activity, api, check_access, collect, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
+from collect import startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, power, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
 cfg = json.loads((private / "cloud.json").read_text())
@@ -557,6 +557,8 @@ def disk_rows(entries):
                 storage = "Empty" if source == "none" else "Host path"
             flags = dict(part.split("=", 1) for part in settings if "=" in part)
             details = pick(flags, "size media cache discard ssd iothread aio backup replicate ro shared mbps iops")
+            if flags.get("media") != "cdrom" and disk_id(source):
+                details["Volume"] = source
             rows.append({"Device": key, "State": "Current" if field == "value" else "Pending",
                          "Storage": storage, **details})
         if entry.get("delete"):
@@ -748,6 +750,9 @@ def inspect_resource(kind, resource, view):
         row = next((g for g in inventory.get("guests", []) if str(g["vmid"]) == resource), None)
         if not row or row["type"] not in ("qemu", "lxc") or not resource.isdecimal():
             abort(404)
+        if view in ("disks", "snapshots", "snapshot-disks") and "node" in request.args:
+            if request.args.getlist("node") != [row["node"]]:
+                abort(409)
         base = "/nodes/{node}/{type}/{vmid}".format(**row)
     elif kind == "storage":
         if view not in ("runtime", "history", "permissions", "effective", "templates") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", resource):
@@ -904,10 +909,12 @@ def inspect_resource(kind, resource, view):
         if guest and view == "settings":
             return jsonify([pick(r, "key value pending delete") for r in api(cfg, base + "/pending")
                             if visible_setting(r["key"])])
-        if guest and view == "compare":
+        if guest and view in ("compare", "snapshot-disks"):
             args = request.args
-            pair = "against" in args
+            pair = view == "compare" and "against" in args
             fields = {"snapshot", "created"} | ({"against", "at"} if pair else set())
+            if view == "snapshot-disks":
+                fields.add("node")
             if set(args) != fields or any(len(args.getlist(k)) != 1 for k in fields):
                 abort(400)
             if pair and args["against"] == args["snapshot"]:
@@ -928,11 +935,15 @@ def inspect_resource(kind, resource, view):
                 config = api(cfg, base + "/snapshot/" + snap["name"] + "/config")
                 if config.get("snaptime") != snap["created"] or config.get("snapstate"):
                     abort(409)
+                if view == "snapshot-disks":
+                    return disk_rows({"key": k, "value": v} for k, v in config.items())
                 return comparable(config)
 
             left = resolve(args["snapshot"], args["created"])
             right = resolve(args["against"], args["at"]) if pair else None
             saved = read(left)
+            if view == "snapshot-disks":
+                return jsonify(saved)
             target = read(right) if right else comparable(api(cfg, base + "/config?current=1"))
             label = "Target" if pair else "Current"
             return jsonify([{"Setting": k, "Snapshot": saved.get(k), label: target.get(k),

@@ -200,6 +200,14 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         diff = client.get(url + "old", **opts).json
         assert diff[0] == dict(Setting="cores", Current=2, Snapshot=1, Change="Changed")
         assert "secret" not in str(diff) and "/private" not in str(diff)
+        api.side_effect = [dict(snaptime=1, scsi0="file=pool:vm-104-disk-0,size=2G,secret=hidden",
+                                mp0="/private/disk,mp=/data", cipassword="hidden")]
+        disks_url = url.replace("/compare", "/snapshot-disks") + "old&node="
+        assert client.get(disks_url + "dst", **opts).status_code == 409
+        assert client.get("/inspect/guest/104/disks?node=dst", **opts).status_code == 409
+        refs = client.get(disks_url + "src", **opts).json
+        assert refs[0]["Volume"] == "pool:vm-104-disk-0" and "Volume" not in refs[1]
+        assert "hidden" not in str(refs) and "/private" not in str(refs)
         pair = url + "old&against=new&at=2"
         api.side_effect = [dict(snaptime=1, cores=1, memory=1024, net0="bridge=vmbr0,secret=hidden"),
                            dict(snaptime=2, cores=1, onboot=0, cipassword="secret")]

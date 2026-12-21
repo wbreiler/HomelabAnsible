@@ -93,6 +93,13 @@ instance. A local ISO must match both the volume ID and the guest host.
 The configuration may include pending changes. Confirm current media in
 the guest before removing an ISO.
 
+Under **Storage → Volumes**, search for a standard Proxmox disk ID and
+open its details. **References** checks the guest’s current configuration,
+pending changes and named snapshots on the selected host. **Check again**
+repeats the reads. Refresh inventory if the guest moved or a snapshot changed.
+These checks exclude other guests, replica copies and unlisted storage
+objects. Missing references never establish that a disk is safe to delete.
+
 **Volumes** distinguishes CD-ROM drives, Cloud-Init, bind mounts and
 unused disks recorded in guest configurations. A missing image link can
 mean the storage inventory is incomplete. Pools exclude bind mounts,

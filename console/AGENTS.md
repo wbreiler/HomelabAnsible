@@ -101,6 +101,10 @@ Resolve LXC catalogs through a host and pool that advertise vztmpl. Keep
 catalog and storage failures distinct. Match exact volume IDs and never
 forward source URLs. Launch links require a unique file and matching
 runner placement. Keep the runner in control of media selection.
+Show standard Proxmox disk IDs only for recognized volume names. Match
+references by exact storage and volume ID on the selected guest and host.
+Recheck snapshot creation times and flag incomplete reads. Never infer
+that a disk can be removed from missing configuration references.
 Never expose host paths or raw disk specifications. Keep unused disks and
 optical drives out of migration, memory snapshot and disk growth calculations.
 Restrict history to the five PVE periods and AVERAGE or MAX. Pressure

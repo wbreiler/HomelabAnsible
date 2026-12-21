@@ -1,3 +1,4 @@
+import VolumeReferences from "./VolumeReferences";
 import Templates from "./Templates";
 import FirewallRules from "./FirewallRules";
 import EventLog from "./EventLog";
@@ -354,6 +355,8 @@ function StorageLinks({ id, item, all, errors }) {
       <Link href={"#instances/" + item.ID}>Open instance {item.ID}</Link>}
     {image && <Link href={"#images/" + token("images", image)}>View image {image.Name}</Link>}
     {id === "volumes" && item.ISO && !image && <Alert type="warning">Configured ISO missing from visible storage inventory.</Alert>}
+    {id === "volumes" && item.Volume && <VolumeReferences
+      key={[item.ID, item.Device, item.Volume, item.Host].join("|")} item={item} />}
     {item.Role === "Unused disk" && <Alert>This disk remains in the guest configuration. Check snapshots and backups before making changes in Proxmox.</Alert>}
     {optical && <>
       <Header variant="h3" counter={"(" + drives.length + ")"}
@@ -416,7 +419,7 @@ function PoolDetails({ item, reports, all }) {
       columnDefinitions={[
         { id: "name", header: "Guest or image", cell: r => <Link href={r.href}>{r.Name}</Link> },
         { id: "id", header: "Instance", cell: r => all.instances.some(g => g.ID === r.ID) ? <Link href={"#instances/" + r.ID}>{r.ID}</Link> : r.ID ?? "—" },
-        ...["Device", "Role", "ISO", "Host", "Size"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" })),
+        ...["Device", "Role", "Volume", "ISO", "Host", "Size"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" })),
       ]} />
   </SpaceBetween>;
 }

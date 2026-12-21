@@ -87,6 +87,16 @@ class ConsoleTests(unittest.TestCase):
         config(guest, devices, options)
         self.assertEqual(devices["volumes"], [dict(**guest, storage="local", device="scsi0", size="8G")])
 
+    def test_safe_volume_ids(self):
+        data = dict(volumes=[])
+        config(dict(node="n", vmid=7), data, dict(
+            rootfs="volume=zfs:subvol-7-disk-0,size=4G", unused0="lvm:vm-7-disk-1",
+            mp1="store:dir/private", scsi0="local:vm-7-disk-2/secret", mp2="/private"), inventory=True)
+        self.assertEqual([r.get("volume") for r in data["volumes"]],
+                         ["zfs:subvol-7-disk-0", "lvm:vm-7-disk-1", None, None, None])
+        self.assertNotIn("private", str(data))
+        self.assertNotIn("secret", str(data))
+
     def test_vm_network(self):
         data = {"networks": [], "volumes": []}
         config({"node": "test", "vmid": 2}, data, {

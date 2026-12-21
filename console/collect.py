@@ -96,6 +96,11 @@ def network_fields(value):
     return fields
 
 
+def disk_id(source):
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]*:(?:vm|subvol|base)-[0-9]{1,9}-disk-[0-9]+(?:\.(?:raw|qcow2|vmdk))?", source):
+        return source
+
+
 def config(guest, data, options, *, inventory=False):
     node, vmid = guest["node"], guest["vmid"]
     for key, value in options.items():
@@ -124,6 +129,8 @@ def config(guest, data, options, *, inventory=False):
             if not managed_source:
                 store = "Empty" if source == "none" else "Host device" if optical else "Bind mount"
             row = dict(vmid=vmid, node=node, device=key, size=size, storage=store)
+            if not optical and disk_id(source):
+                row["volume"] = source
             if unused:
                 row["role"] = "Unused disk"
             elif optical:
