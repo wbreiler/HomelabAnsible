@@ -158,6 +158,9 @@ Join live HA status, rules and inventory by full service ID, including the
 guest type. Keep requested, observed and inventory fields separate. On a
 failed read, remove stale success results. Preserve disabled rule labels.
 Flag hosts outside inventory without changing affinity or migration checks.
+Include rules without service records. Keep explicit zero host priorities.
+Only compare a reported host to an enabled strict node rule. Never substitute
+the inventory host for a missing HA report or infer migration eligibility.
 For startup order, verify the host in inventory. Read current settings,
 host delay and live HA policy. Show failed reads, separate HA-managed guests
 and preserve zero priority and delay. Test numeric VMID ties, reverse

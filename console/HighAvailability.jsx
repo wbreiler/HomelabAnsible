@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Button, ExpandableSection, Link, SpaceBetween, StatusIndicator, Table } from "@cloudscape-design/components";
+import { Alert, Button, ExpandableSection, Link, SpaceBetween, StatusIndicator, Table, TextFilter } from "@cloudscape-design/components";
 import { haOverview } from "./data";
 
-export default function HighAvailability({ inventory, children }) {
+export default function HighAvailability({ inventory, children, placement }) {
   const [sample, show] = useState({});
   const [version, retry] = useState(0);
   const [attention, focus] = useState(false);
@@ -38,13 +38,14 @@ export default function HighAvailability({ inventory, children }) {
   const review = rows.filter(r => r.Attention || !["At target", "Ignored"].includes(r.Result));
   return <SpaceBetween size="s">
     <SpaceBetween direction="horizontal" size="s" alignItems="center">
-      <StatusIndicator type={!sample.rows ? "in-progress" : !sample.status || !sample.rules || review.length ? "warning" : "success"}>
+      <StatusIndicator type={!sample.rows ? "in-progress" : !sample.status || !sample.rules || sample.missing?.length || review.length ? "warning" : "success"}>
         {!sample.rows ? "Reading HA services" : !sample.status ? "HA status unavailable" :
           `${matched} of ${rows.length} at target · ${review.length} to review · Read at ${sample.time}`}
       </StatusIndicator>
       <Button onClick={() => retry(v => v + 1)}>Recheck HA</Button>
+      {placement ? <Link href="#ha">High availability</Link> : <>
       <Button onClick={() => focus(!attention)}>{attention ? "Show all services" : "Needs review"}</Button>
-      <Link href="#affinity">HA rules</Link>
+      <Link href="#affinity">HA rules</Link></>}
     </SpaceBetween>
     {sample.rows && (!sample.status || !sample.rules) && <Alert type="warning">
       Could not read {!sample.status && !sample.rules ? "HA status or rules" : !sample.status ? "HA status" : "HA rules"}.
@@ -53,11 +54,49 @@ export default function HighAvailability({ inventory, children }) {
     {!!sample.missing?.length && <Alert type="warning">
       Active rules reference hosts outside this inventory ({sample.missing.join(", ")}). Check HA rules before moving guests.
     </Alert>}
-    {sample.status && <ExpandableSection headerText="Cluster manager, quorum and fencing">
+    {!placement && sample.status && <ExpandableSection headerText="Cluster manager, quorum and fencing">
       <Table variant="embedded" wrapLines items={sample.status.filter(r => r.type !== "service")}
         empty="No cluster manager information reported"
         columnDefinitions={["id", "node", "status"].map(key => ({ id: key, header: key, cell: r => r[key] ?? "—" }))} />
     </ExpandableSection>}
-    {children(attention ? review : rows, rows)}
+    {placement ? <PlacementRules sample={sample} /> : children(attention ? review : rows, rows)}
+  </SpaceBetween>;
+}
+
+function PlacementRules({ sample }) {
+  const [query, filter] = useState("");
+  if (!sample.placements) return null;
+  const items = sample.placements.filter(({ rule, members }) =>
+    [...Object.values(rule), ...members.map(m => m.guest?.Name)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  return <SpaceBetween size="s">
+    <TextFilter filteringText={query} filteringAriaLabel="Filter HA rules" filteringPlaceholder="Rule, guest, service or host"
+      onChange={({ detail }) => filter(detail.filteringText)} />
+    <div>Host state comes from inventory. Reported hosts come from HA. A match does not establish migration eligibility.</div>
+    {!items.length && (sample.placements.length ? "No matching rules" : "No rules reported")}
+    {items.map(({ rule, enabled, members, nodes }) =>
+      <ExpandableSection key={rule.rule} variant="container" headerText={rule.rule}
+        headerDescription={[enabled ? "Enabled" : "Disabled", rule.type, rule.affinity,
+          rule.type === "node-affinity" && (Number(rule.strict) ? "Strict" : "Preferred"),
+          rule.order != null && "Order " + rule.order, rule.resources, rule.nodes].filter(Boolean).join(" · ")}>
+        <SpaceBetween size="s">
+          {!!nodes.length && <Table variant="embedded" items={nodes} columnDefinitions={[
+            { header: "Host", cell: n => n.state === "Outside inventory" ? n.host :
+              <Link href={"#nodes/" + encodeURIComponent(n.host)}>{n.host}</Link> },
+            { header: "Priority", cell: n => n.priority ?? "Default" },
+            { header: "Inventory state", cell: n => n.state },
+          ]} />}
+          <Table variant="embedded" items={members} empty="No services listed" wrapLines columnDefinitions={[
+            { header: "Service", cell: m => m.live || m.configured ?
+              <Link href={"#ha/" + encodeURIComponent(m.resource)}>{m.resource}</Link> : m.resource },
+            { header: "Instance", cell: m => m.guest ?
+              <Link href={"#instances/" + m.guest.ID}>{m.guest.Name}</Link> : "Outside inventory" },
+            { header: "Inventory host", cell: m => m.guest?.Host || "—" },
+            { header: "Reported host", cell: m => !sample.status ? "Unavailable" : !m.live ? "No service report" :
+              m.outside ? <StatusIndicator type="warning">{m.live.node} outside strict rule</StatusIndicator> : m.live.node || "Unknown" },
+            { header: "Requested", cell: m => m.live?.request_state || "—" },
+            { header: "Observed", cell: m => m.live?.crm_state || "—" },
+          ]} />
+        </SpaceBetween>
+      </ExpandableSection>)}
   </SpaceBetween>;
 }

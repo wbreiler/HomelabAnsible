@@ -375,7 +375,19 @@ const haReport = haOverview(haInventory, haLive, [
   { rule: "valid", resources: "ct:1,vm:4", nodes: "a:100,b:15", strict: 1, type: "node-affinity" },
   { rule: "inactive", resources: "vm:4", nodes: "third", disable: 1 },
 ]);
-assert.deepEqual(haReport.missing, ["b"]);
+assert.deepEqual(haReport.missing, ["other", "b"]);
+assert.equal(haReport.placements[0].members[0].configured, false);
+assert.equal(haReport.placements[0].members[0].guest, undefined);
+assert.equal(haReport.placements[1].nodes[1].state, "Outside inventory");
+assert.equal(haReport.placements[1].nodes[0].priority, "100");
+assert.equal(haReport.placements[2].enabled, false);
+const strictRule = { rule: "local", resources: "ct:1", type: "node-affinity", nodes: "b:0", strict: 1 };
+const placement = haOverview(haInventory, haLive, [strictRule]);
+assert.equal(placement.placements[0].nodes[0].priority, "0");
+assert.match(placement.rows[0].Attention, /outside strict rule/);
+for (const change of [{ disable: 1 }, { strict: 0 }, { type: "resource-affinity" }])
+  assert.doesNotMatch(haOverview(haInventory, haLive, [{ ...strictRule, ...change }]).rows[0].Attention, /outside strict rule/);
+assert.equal(haOverview(haInventory, undefined, [strictRule]).placements[0].members[0].live, undefined);
 assert.match(haReport.rows[0].Attention, /outside inventory: b/);
 assert.deepEqual(haReport.rows.map(r => r.Result), ["At target", "Review", "No service report", "Missing configuration"]);
 assert.equal(haReport.rows[0].Rules, "valid · strict · a:100, b:15");

@@ -773,6 +773,7 @@ function App() {
   const path = hash.startsWith("#instances") ? hash.split("?")[0] : hash;
   const [route, detail] = path.slice(1).split("/");
   const id = Object.hasOwn(labels, route) ? route : "home";
+  const clusterView = Object.hasOwn(clusterPages, id) && id !== "affinity";
   const jobId = ["terraform", "ansible"].includes(id) && detail === "job" ? path.split("/").slice(2).join("/") || "missing" : null;
   const launchKind = id === "terraform" && ["vm", "lxc"].includes(detail) ? detail : null;
   const [activityError, setActivityError] = useState(false);
@@ -975,8 +976,8 @@ function App() {
                   {["activity", "terraform", "ansible"].includes(id) && <Button href="#automation">Automation jobs</Button>}
                   {id === "activity" && <Button href={archive ? "#activity" : "#activity/archive"}>
                     {archive ? "Live activity" : "Task archive"}</Button>}
-                  {d && !archive && !Object.hasOwn(clusterPages, id) && <small>Updated {date(d.timestamp)}</small>}
-                  {!archive && !Object.hasOwn(clusterPages, id) && <Button
+                  {d && !archive && !clusterView && <small>Updated {date(d.timestamp)}</small>}
+                  {!archive && !clusterView && <Button
                     variant="primary"
                     iconName="refresh"
                     loading={state.loading}
@@ -1009,7 +1010,7 @@ function App() {
               </Box>
             )}
             {["terraform", "ansible", "automation"].includes(id) && <Automation key={"automation-"+id+"-"+launchKind+"-"+jobId} jobId={jobId} tool={id} inventory={d} initialKind={launchKind} />}
-            {Object.hasOwn(clusterPages, id) ?
+            {clusterView ?
               <Container><ResourceDetails key={id} cluster={id} /></Container> :
               rows && !launchKind && !jobId && id !== "automation" && (id === "home" ? (
                 <Dashboard d={d} rows={rows} />
@@ -1024,6 +1025,8 @@ function App() {
                   {(jobs, selections) => <Listing id="replication" rows={jobs} selections={selections}
                     all={rows} managedIds={d.managed} detail={detail} />}
                 </Replication>
+              ) : id === "affinity" ? (
+                <Container><HighAvailability inventory={rows} placement /></Container>
               ) : id === "ha" ? (
                 <HighAvailability inventory={rows}>
                   {(services, selections) => <Listing id="ha" rows={services} selections={selections} all={rows} detail={detail} />}

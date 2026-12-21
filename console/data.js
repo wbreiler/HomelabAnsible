@@ -702,8 +702,24 @@ export function haOverview(inventory, status, rules) {
   const configured = new Map(inventory.ha.map(r => [r.Resource, r]));
   const resources = new Set([...configured.keys(), ...services.keys()]);
   const split = value => (value || "").split(/[\s,;]+/).filter(Boolean);
-  const hosts = new Set(inventory.nodes.map(n => n.Host));
+  const hosts = new Map(inventory.nodes.map(n => [n.Host, n.State]));
   const missing = new Set();
+  const placements = rules?.map(rule => {
+    const enabled = !Number(rule.disable);
+    const nodes = split(rule.nodes).map(entry => {
+      const [host, priority] = entry.split(":");
+      if (enabled && !hosts.has(host)) missing.add(host);
+      return { host, priority, state: hosts.has(host) ? hosts.get(host) || "Unknown" : "Outside inventory" };
+    });
+    const members = split(rule.resources).map(resource => {
+      const guest = inventory.instances.find(g => haResource(g) === resource);
+      const live = services.get(resource);
+      const outside = enabled && rule.type === "node-affinity" && Number(rule.strict) === 1 &&
+        live?.node && nodes.length > 0 && !nodes.some(n => n.host === live.node);
+      return { resource, guest, live, outside, configured: configured.has(resource) };
+    });
+    return { rule, enabled, nodes, members };
+  });
   const rows = [...resources].map(resource => {
     const config = configured.get(resource);
     const live = services.get(resource);
@@ -718,16 +734,15 @@ export function haOverview(inventory, status, rules) {
     if (live?.node && guest && guest.Host !== live.node) warnings.add("Host differs from inventory");
     if (target && config?.Target && config.Target !== target) warnings.add("Target differs from inventory");
     if (!rules) warnings.add("Rules unavailable");
-    const matches = rules?.filter(rule => split(rule.resources).includes(resource)).map(rule => {
+    const matches = placements?.filter(p => p.members.some(m => m.resource === resource)).map(placement => {
+      const { rule, enabled, members } = placement;
       const nodes = split(rule.nodes);
-      if (!Number(rule.disable)) {
-        for (const node of nodes) {
-          const host = node.split(":")[0];
-          if (!hosts.has(host)) {
-            missing.add(host);
-            warnings.add("Host outside inventory: " + host);
-          }
+      if (enabled) {
+        for (const { host } of placement.nodes) {
+          if (!hosts.has(host)) warnings.add("Host outside inventory: " + host);
         }
+        if (members.some(m => m.resource === resource && m.outside))
+          warnings.add("Reported host outside strict rule: " + rule.rule);
       }
       return [rule.rule, Number(rule.disable) ? "disabled" : Number(rule.strict) ? "strict" : rule.affinity,
         rule.type === "node-affinity" ? nodes.join(", ") : rule.resources].filter(Boolean).join(" · ");
@@ -742,7 +757,7 @@ export function haOverview(inventory, status, rules) {
       Status: live?.status,
     };
   });
-  return { rows, missing: [...missing] };
+  return { rows, placements, missing: [...missing] };
 }
 
 export function concurrentBackups(attempt, tasks) {

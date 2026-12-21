@@ -347,6 +347,14 @@ outside inventory. An at-target service can still need placement review.
 Select the guest for its rules, instance and task history. The page only
 reads HA data. Use the existing instance workflow for reviewed retry edits.
 
+Open **Datacenter → HA rules** to search by service ID, instance name,
+host or rule. Expand a rule to inspect host priorities and follow links to
+the host, service or instance. Compare the inventory host with the HA
+report. An enabled strict node rule flags a reported host outside the list.
+A disabled rule remains visible without triggering a placement warning.
+Host state and registration come from inventory. Use **Refresh** after
+changing either. A listed host still needs a fresh migration check.
+
 ## Host startup and shutdown
 
 Open **Hosts**, select a host and choose **Startup and shutdown order**.
