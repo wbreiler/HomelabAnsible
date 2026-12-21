@@ -561,6 +561,12 @@ completion times or account for failed tasks. Refresh after a migration.
 
 ## Find instances
 
+The overview adapts to the available space. The guest name, type, VMID,
+host and state stay visible. Choose **Show all columns** for timestamps,
+boot policy and other fields, or to sort by a field outside the overview.
+Search includes hidden fields. Choose **Show overview** to return. On
+small screens, expand **Filters and grouping** to narrow the list.
+
 Open the **…** menu beside an instance name for its console, power,
 migration, backup and snapshot shortcuts. The menu also links to task
 history, backup coverage and bridge checks. Operations open the same

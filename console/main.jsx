@@ -6,6 +6,7 @@ import FirewallRules from "./FirewallRules";
 import EventLog from "./EventLog";
 import Replication from "./Replication";
 import HighAvailability from "./HighAvailability";
+import { instanceColumns } from "./instanceColumns";
 import InstanceFilters from "./InstanceFilters";
 import PendingChanges from "./PendingChanges";
 import ResourceDetails from "./ResourceDetails";
@@ -50,8 +51,7 @@ import { consoleTarget, haResource, instanceTags, instanceFields, instanceGroups
 import "./style.css";
 
 const notes = {
-  instances:
-    "Select a VM or LXC for details. Tag groups can include the same instance more than once. The total counts each instance once.",
+  instances: "Select a VM or LXC for details.",
   types:
     "CPU and memory combinations currently assigned to guests. These are observed configurations.",
   volumes:
@@ -481,12 +481,25 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({});
   const columns = [...new Set((selections || rows).flatMap((x) => Object.keys(x)))];
+  const instances = id === "instances";
+  const [full, showAll] = useState(false);
+  const pane = React.useRef(null);
+  const [width, resize] = useState(0);
+  useEffect(() => {
+    if (!instances) return;
+    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width));
+    observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, [instances]);
   const [recovery, chooseRecovery] = useState("");
   const params = new URLSearchParams(scope);
   const origin = params.get("checks");
   const checks = id === "instances" && (origin === "" || all.nodes.some(n => n.Host === origin)) ?
     "migrations" + (origin ? "/" + origin : "") : null;
   const group = instanceFields.find(key => key === params.get("group"));
+  const overview = instances && !full;
+  const summary = instanceColumns(width, group);
+  const shown = overview ? summary.filter(key => columns.includes(key)) : columns;
   const [folds, fold] = useState({});
   const filtered = rows.filter((x) =>
     (id !== "backups" || !recovery || x.Recovery === recovery) &&
@@ -552,37 +565,52 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
           description: String(value ? rows.filter(r => r.Recovery === value).length : rows.length) + " backups",
         }))}
         onChange={e => { chooseRecovery(e.detail.selectedOption.value); setPage(1); }} />}
-      {id === "instances" && <InstanceFilters rows={rows} params={params} group={group} reset={clear => {
+      {instances && <div ref={pane} className="instance-filters"><InstanceFilters narrow={width < 700} rows={rows} params={params} group={group} reset={clear => {
         setPage(1); fold({}); if (clear) setFilter("");
-      }} />}
+      }} /></div>}
       {live && result && <Alert type={result.failed.length ? "warning" : "info"}>
         Read {result.total - result.failed.length} of {result.total} running guests with interface access.
         {result.failed.length > 0 && " Unavailable for " + result.failed.join(", ") + ". Refresh to retry."}
       </Alert>}
       <Table
+        stripedRows
+        stickyColumns={overview ? undefined : { first: 1 }}
+        wrapLines={overview}
         loading={live && !result} loadingText="Reading guest interfaces"
         header={
           <Header
             variant="h2"
-            actions={id === "addresses" && <Button onClick={() => {
+            description={group === "Tag" ? "Each guest counts once, even when listed under several tags." : undefined}
+            actions={instances ? <Button onClick={() => {
+              showAll(!full);
+              if (full && !summary.includes(sort.sortingColumn?.sortingField)) setSort({}); }}>
+              {full ? "Show overview" : "Show all columns"}
+            </Button> : id === "addresses" && <Button onClick={() => {
               read(!live); update(null); setPage(1); setSort({});
             }}>{live ? "Show configuration" : "Read live addresses"}</Button>}
             counter={"(" + filtered.length.toLocaleString() + ")"}
           >
-            {labels[id]}
+            {instances ? "Guests" : labels[id]}
           </Header>
         }
-        columnDefinitions={columns.map((key, i) => ({
+        columnDefinitions={shown.map((key, i) => ({
           id: key,
-          header: key,
+          header: overview && key === "Memory used" ? "RAM used / total" : key,
           sortingField: key,
           cell: (x) =>
             x.members && group ? (i === 0 ? <strong>{x.Name} ({x.members.length})</strong> : null) :
             i === 0 && id === "instances" ? (
-              <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+              <div className="guest-identity">
                 <InstanceMenu item={x} inventory={all} managed={managedIds} protectedIds={protectedIds} scope={scope} />
-                <Link href={"#instances/" + x.ID + scope}>{x.Name || "Unknown"}</Link>
-              </SpaceBetween>
+                <div>
+                  <Link href={"#instances/" + x.ID + scope}>{x.Name || "Unknown"}</Link>
+                  {overview && !shown.includes("State") && <div><State value={x.State} /></div>}
+                  {overview && <small>{x.Type} {x.ID}{!shown.includes("Host") && " · " + x.Host}
+                    {x.Lock && " · Locked (" + x.Lock + ")"}{x.Access && " · " + x.Access}</small>}
+                </div>
+              </div>
+            ) : overview && key === "Memory used" ? (
+              <span className="guest-ram">{x[key]} / {x.Memory}</span>
             ) : i === 0 ? (
               <Link href={live ? "#instances/" + x.ID : archive ? "#activity/archive/" + x.ref + archive : "#" + id + "/" + token(id, x) + scope}>
                 {x[key] || "Unknown"}
@@ -597,6 +625,8 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
               <StatusIndicator type={({ "Last sync succeeded": "success", Disabled: "stopped", Running: "in-progress", Failed: "error" })[x.Result] || "warning"}>{x.Result}</StatusIndicator>
             ) : id === "ha" && key === "Result" ? (
               <StatusIndicator type={x.Result === "At target" ? "success" : x.Result === "Ignored" ? "info" : "warning"}>{x.Result}</StatusIndicator>
+            ) : overview && key === "State" ? (
+              <span className="guest-state"><State value={x[key]} /></span>
             ) : key === "State" ? (
               <State value={x[key]} />
             ) : (
@@ -655,7 +685,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
       {detail != null && (
         <Modal
           visible
-          size="large"
+          size={instances ? "x-large" : "large"}
           header={item?.[columns[0]] || item?.Task || (taskPage ? "Looking up task" : "Resource unavailable")}
           onDismiss={() => go(archive ? "activity/archive" + archive : checks || id + scope)}
           closeAriaLabel="Close details"
@@ -678,6 +708,10 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                   Only a stopped, disconnected copy at a new ID can be approved.
                 </Alert> :
                 <Alert type="warning" header={item.Recovery}>This record cannot start a restore review. Refresh the inventory if the source changed.</Alert>)}
+              {instances && <div className="guest-summary">
+                <strong>{item.Type} {item.ID}</strong><State value={item.State} />
+                <span>Host <b>{item.Host}</b></span><span>{item.vCPUs ?? "—"} vCPU</span><span>{item.Memory} RAM</span>
+              </div>}
               {checks && <Link href={"#" + checks}>Return to migration checks</Link>}
               {id === "instances" && (
                 <GuestPanel
@@ -725,8 +759,9 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails instance={item.Snapshot && all.instances.find(g => g.ID === item.ID && g.Host === item.Host)} nodes={all.nodes} adapters={all.bridges} errors={errors} backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Name, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}
               {id !== "storage" && <KeyValuePairs
-                columns={2}
-                items={Object.entries(item).filter(([key]) => key !== "Recovery checks").map(([label, value]) => ({
+                columns={instances ? 3 : 2}
+                items={Object.entries(item).filter(([key]) => key !== "Recovery checks" &&
+                  (!instances || !["Name", "ID", "Type", "State", "Host", "vCPUs", "Memory"].includes(key))).map(([label, value]) => ({
                   label,
                   value: value ?? "—",
                 }))}

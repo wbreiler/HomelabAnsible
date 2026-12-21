@@ -65,7 +65,7 @@ body.awsui-dark-mode {
 small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .totals {
   display: grid;
@@ -154,7 +154,7 @@ small {
   padding: 11px 0;
 }
 .host span {
-  font-size: 13px;
+  font-size: 14px;
 }
 .task:first-of-type {
   border: 0;
@@ -275,7 +275,7 @@ meter::-webkit-meter-optimum-value {
   border-radius: 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 13px/1.6 ui-monospace, monospace;
+  font: 14px/1.6 ui-monospace, monospace;
 }
 
 .task-output {
@@ -374,4 +374,44 @@ meter::-webkit-meter-optimum-value {
 .console-pan > div:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: -2px;
+}
+
+.instance-filters {
+  margin-bottom: 14px;
+}
+.guest-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.guest-identity > div:last-child {
+  min-width: 0;
+}
+.guest-state {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.guest-identity a {
+  font-weight: 650;
+  font-size: 15px;
+}
+.guest-identity small {
+  font-size: 13px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.guest-ram,
+.guest-summary,
+.job-output,
+td {
+  font-variant-numeric: tabular-nums;
+}
+.guest-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
 }

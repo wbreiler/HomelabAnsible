@@ -1,8 +1,8 @@
 import React from "react";
-import { Button, Select, SpaceBetween } from "@cloudscape-design/components";
+import { Button, ExpandableSection, Select, SpaceBetween } from "@cloudscape-design/components";
 import { instanceFields, instanceGroups } from "./data";
 
-export default function InstanceFilters({ rows, params, group, reset }) {
+export default function InstanceFilters({ rows, params, group, reset, narrow }) {
   function choose(key, value) {
     const next = new URLSearchParams(params);
     if (value == null) next.delete(key);
@@ -11,7 +11,7 @@ export default function InstanceFilters({ rows, params, group, reset }) {
     location.hash = "instances" + (next.size ? "?" + next : "");
   }
   const groups = [{ label: "Flat list" }, ...instanceFields.map(value => ({ value, label: "Group by " + value.toLowerCase() }))];
-  return <SpaceBetween direction="horizontal" size="xs">
+  const controls = <SpaceBetween direction="horizontal" size="xs">
     <Select ariaLabel="Group instances" options={groups} selectedOption={groups.find(o => o.value === group)}
       onChange={e => choose("group", e.detail.selectedOption.value)} />
     {instanceFields.map(field => {
@@ -25,4 +25,8 @@ export default function InstanceFilters({ rows, params, group, reset }) {
     })}
     <Button onClick={() => { reset(true); location.hash = "instances"; }}>Clear filters</Button>
   </SpaceBetween>;
+  if (!narrow) return controls;
+  const count = instanceFields.filter(field => params.has(field)).length;
+  return <ExpandableSection headerText={"Filters and grouping" + (count ? " (" + count + ")" : "")}
+    defaultExpanded={!!count || !!group}>{controls}</ExpandableSection>;
 }

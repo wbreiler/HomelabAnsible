@@ -1214,3 +1214,10 @@ assert.equal(guestCommand(cliRoute.guest, "delete-snapshot", "before", false, nu
   assert.equal(dated(undefined).coverage[0]["Earlier backups"], "Unknown");
   assert.equal(dated(undefined).backups[0].Timing, undefined);
 }
+
+import { instanceColumns } from "./instanceColumns.js";
+assert.deepEqual(instanceColumns(278, false), ["Name"]);
+assert.deepEqual(instanceColumns(348, false), ["Name", "State"]);
+assert.deepEqual(instanceColumns(994, false), ["Name", "State", "Host", "CPU", "Memory used", "Tags"]);
+assert(!instanceColumns(994, true).includes("Tags"));
+assert(instanceColumns(1250, true).includes("Root disk"));

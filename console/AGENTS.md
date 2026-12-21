@@ -221,6 +221,8 @@ an explicit storage link.
 Verify the storage and node pair from inventory before reading status or history.
 Use cluster resource pool IDs for guest grouping. Keep them separate from
 storage IDs. Match complete tags and count distinct guests across groups.
+Keep instance identity, host, state and action access visible at narrow
+widths. Search complete records and retain full columns for inspection.
 Filters must not change guest identity or authorize guest actions.
 Use the existing resource links for tree navigation. Give each tag membership
 a separate tree ID. Keep hosts with zero guests and unmatched attachments
