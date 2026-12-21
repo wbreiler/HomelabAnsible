@@ -748,6 +748,14 @@ migration is disabled in state. Require a refreshed no-change plan.
 `runtime_cpu_type` defaults to `x86-64-v2-AES` and also accepts `host`.
 These runtime settings stay outside the installer specification.
 
+For an already installed VM, Nash Cloud can review a change to
+`runtime_boot_order` in the private installation entry. The default is disk
+first, followed by `net0` for PXE or `ide2` for ISO. Only those same two
+devices may be reordered. Leave the field unset for a new deployment.
+Network or ISO priority can launch installation media on a future restart.
+Require a single in-place VM update and no changes to installer resources.
+See [reviewed guest settings](../console/README.md#hardware-startup-and-ha-policy).
+
 Pin a cache VM to its SSD node with a strict HA node-affinity rule in the
 ignored platform configuration. First register its HA resource as `ignored`
 and create the rule. Verify the rule before changing the resource to `started`.

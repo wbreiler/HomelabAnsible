@@ -5,6 +5,7 @@ variable "iso_installations" {
     node_name           = string
     runtime_node_name   = optional(string)
     runtime_migrate     = optional(bool, true)
+    runtime_boot_order  = optional(list(string))
     runtime_cpu_type    = optional(string, "x86-64-v2-AES")
     datastore_id        = string
     os                  = string
@@ -27,6 +28,15 @@ variable "iso_installations" {
     backup              = optional(bool, true)
   }))
   default = {}
+
+  validation {
+    condition = alltrue([for vm in values(var.iso_installations) :
+      vm.runtime_boot_order == null ? true : try(
+        sort(vm.runtime_boot_order) == sort(["scsi0", vm.boot_method == "pxe" ? "net0" : "ide2"]), false
+      )
+    ])
+    error_message = "Runtime boot order must preserve scsi0 and the original PXE (net0) or ISO (ide2) device exactly once."
+  }
 
   validation {
     condition = alltrue([for name, vm in var.iso_installations :
@@ -68,8 +78,8 @@ resource "terraform_data" "install_identity" {
 
 locals {
   install_specs = {
-    # Runtime placement and cache hardware must not re-arm a verified installation.
-    for name, vm in var.iso_installations : name => merge({ for key, value in vm : key => value if !contains(["cache_disk_gb", "runtime_node_name", "runtime_cpu_type", "runtime_migrate"], key) }, {
+    # Runtime settings and cache hardware must not re-arm a verified installation.
+    for name, vm in var.iso_installations : name => merge({ for key, value in vm : key => value if !contains(["cache_disk_gb", "runtime_node_name", "runtime_cpu_type", "runtime_migrate", "runtime_boot_order"], key) }, {
       name          = name
       uuid          = terraform_data.install_identity[name].id
       public_key    = trimspace(file(pathexpand(vm.ssh_public_key_file)))
@@ -139,7 +149,7 @@ resource "proxmox_virtual_environment_vm" "iso_installation" {
   description         = "Automatic ${each.value.os} ${upper(each.value.boot_method)} installation. Provisioning owned by Terraform."
   started             = true
   on_boot             = each.value.on_boot
-  boot_order          = ["scsi0", each.value.boot_method == "pxe" ? "net0" : "ide2"]
+  boot_order          = coalesce(var.iso_installations[each.key].runtime_boot_order, ["scsi0", each.value.boot_method == "pxe" ? "net0" : "ide2"])
   scsi_hardware       = "virtio-scsi-single"
   stop_on_destroy     = true
   reboot_after_update = false

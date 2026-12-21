@@ -221,6 +221,7 @@ run "pxe_has_no_cdrom_or_uploaded_private_iso" {
       !contains(keys(local.install_specs["automated-test"]), "runtime_node_name") &&
       !contains(keys(local.install_specs["automated-test"]), "runtime_cpu_type") &&
       !contains(keys(local.install_specs["automated-test"]), "runtime_migrate") &&
+      !contains(keys(local.install_specs["automated-test"]), "runtime_boot_order") &&
       proxmox_virtual_environment_vm.iso_installation["automated-test"].cpu[0].type == "host" &&
       length([for disk in proxmox_virtual_environment_vm.iso_installation["automated-test"].disk : disk
         if disk.interface == "scsi1" && disk.size == 768 && !disk.backup && !disk.replicate && disk.serial == "lancache-data"
@@ -233,4 +234,79 @@ run "pxe_has_no_cdrom_or_uploaded_private_iso" {
     )
     error_message = "PXE VMs must boot disk then network, keep Secure Boot, and create no CD-ROM or private ISO."
   }
+}
+
+run "reorder_installed_pxe_vm" {
+  command = plan
+  variables {
+    pxe_server           = { host = "192.0.2.10", http_url = "http://192.0.2.10", ssh_public_key_file = "tests/install.pub" }
+    pbs_storage_password = "mock-pbs-password"
+    iso_library = {
+      base_url = "http://iso.example"
+      nodes    = ["test-node", "second-node"]
+      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    }
+    iso_installations = {
+      automated-test = {
+        vm_id               = 999
+        node_name           = "test-node"
+        datastore_id        = "test-storage"
+        os                  = "debian"
+        boot_method         = "pxe"
+        cache_disk_gb       = 768
+        runtime_node_name   = "second-node"
+        runtime_boot_order  = ["net0", "scsi0"]
+        runtime_cpu_type    = "host"
+        firmware            = "uefi"
+        secure_boot         = true
+        iso_filename        = "debian-test.iso"
+        bridge              = "vmbr0"
+        vlan_id             = 0
+        ipv4_address        = "192.0.2.4/24"
+        gateway             = "192.0.2.1"
+        dns_servers         = ["192.0.2.1"]
+        ssh_public_key_file = "tests/install.pub"
+        on_boot             = false
+        backup              = false
+      }
+    }
+  }
+  assert {
+    condition = (
+      proxmox_virtual_environment_vm.iso_installation["automated-test"].boot_order == tolist(["net0", "scsi0"]) &&
+      !contains(keys(local.install_specs["automated-test"]), "runtime_boot_order")
+    )
+    error_message = "Runtime boot priority must affect only the VM and stay outside installer and PXE inputs."
+  }
+}
+
+run "reject_pxe_device_on_iso_vm" {
+  command = plan
+  variables {
+    pbs_storage_password = "mock-pbs-password"
+    iso_library = {
+      base_url = "http://iso.example"
+      nodes    = ["test-node"]
+      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    }
+    iso_installations = {
+      automated-test = {
+        vm_id               = 999
+        runtime_boot_order  = ["net0", "scsi0"]
+        node_name           = "test-node"
+        datastore_id        = "test-storage"
+        os                  = "debian"
+        iso_filename        = "debian-test.iso"
+        bridge              = "vmbr0"
+        vlan_id             = 40
+        ipv4_address        = "192.0.2.4/24"
+        gateway             = "192.0.2.1"
+        dns_servers         = ["192.0.2.1"]
+        ssh_public_key_file = "tests/install.pub"
+        on_boot             = false
+        backup              = false
+      }
+    }
+  }
+  expect_failures = [var.iso_installations]
 }
