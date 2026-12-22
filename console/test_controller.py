@@ -58,6 +58,29 @@ class Handoff(unittest.TestCase):
             self.assertEqual(status["status"], "completed")
             self.assertIn("Verifying guest configuration", status["events"])
 
+    def test_recover_queue_report_without_replaying_apply(self):
+        import resize_service as service
+        self.enterContext(patch.object(c, "LOCAL", r.STATE))
+        self.enterContext(patch.dict("os.environ", NASH_GUEST_APPLY="1"))
+        with patch.object(service, "rpc") as rpc, patch.object(c, "work") as work:
+            rpc.return_value = {"enabled": True, "jobs": []}
+            service.queue_request(action="claim", id="123", phase="approved")
+            service.tick()
+            self.assertEqual(rpc.call_args.kwargs["status"], "failed")
+            self.assertIn("interrupted", rpc.call_args.kwargs["events"][0])
+            rpc.side_effect = TimeoutError()
+            result = dict(action="report", id="456", status="completed", events=["verified"])
+            with self.assertRaises(TimeoutError):
+                service.queue_request(**result)
+            rpc.side_effect = None
+            service.tick()
+            self.assertEqual(rpc.call_args.kwargs, result)
+            self.assertFalse((r.STATE / "undelivered.json").exists())
+            rpc.side_effect = service.StaleReport()
+            service.queue_request(**result)
+            self.assertFalse((r.STATE / "undelivered.json").exists())
+            work.assert_not_called()
+
     def test_web_cannot_control_executor(self):
         self.assertRaises(r.Refused, r.dispatch, self.publish)
         self.rpc(**self.publish)

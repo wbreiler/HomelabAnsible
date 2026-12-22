@@ -170,7 +170,7 @@ def work(request, data):
     apply = j["status"] == "approved"
     directory = LOCAL / j["id"]
     os.umask(0o077)
-    if apply and not directory.is_dir():
+    if apply and not directory.is_dir() and not os.getenv("NASH_RESIZE_ROOT"):
         raise ValueError("Review belongs to another controller")
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     claimed = request(action="claim", id=j["id"], phase=j["status"])["job"]

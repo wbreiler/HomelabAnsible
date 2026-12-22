@@ -1110,6 +1110,11 @@ job. Set `NASH_ORIGIN` to your HTTPS dashboard origin with `NASH_SSH` for
 clickable links on another workstation. Submission and approval follow progress automatically when the resize
 controller is active. Use `console/nash status` for a single read.
 A verified disk change confirms the Proxmox disk size only.
+CPU and memory requests check VM.Config.CPU or VM.Config.Memory at the
+guest. Before a write the controller rechecks the sealed plan, state and
+live hardware after waiting for backup. A failed apply still triggers
+backup and verification. Compare **requested**, **Proxmox** and **Terraform**
+in the job log. Matching size does not clear pending mount options.
 The controller checks VM.Config.Disk at the guest and Datastore.AllocateSpace
 on its disk store. LXC growth also needs VM.Config.Options at that guest.
 A missing permission blocks review. Grant it only with explicit approval.
@@ -1124,6 +1129,11 @@ dashboard reports awaiting activation, check the queue and service flags
 before submitting another job. Never switch back to HCP to clear an error.
 The shared queue refuses legacy claims for those fields. Workflows that
 still depend on the old HCP root must stay paused during the transition.
+
+If the controller restarts, it retries delivery of the saved job result.
+An interrupted operation with no recorded outcome is reported as failed.
+Check state and live hardware before requesting another plan. An apply
+is never replayed to recover a lost result.
 
 ### Controller installation and recovery
 
@@ -1150,7 +1160,10 @@ still depend on the old HCP root must stay paused during the transition.
    supply CONTROLLER (CT ID), ROOT (matching private root), STORAGE and
    NAMESPACE. The timer checks pending.cms every 30 seconds. Atlas sends it
    to host/nash-terraform, restores terraform.pxar and compares bytes before
-   returning a SHA-256 receipt. An unresolved archive blocks further work.
+   returning a SHA-256 receipt. Each archive contains a fresh sha256.json
+   for its configuration files. The staging manifest selects which files
+   to include. Its original hashes can predate approved changes.
+   An unresolved archive blocks further work.
    Investigate the guest, state and backup history before clearing a hold.
 4. Restore the chosen snapshot into an empty private directory. Compare
    terraform.cms with the receipt and decrypt the DER CMS archive using the

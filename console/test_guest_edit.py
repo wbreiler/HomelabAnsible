@@ -44,6 +44,41 @@ class GuestEdit(unittest.TestCase):
         self.assertNotIn("private", message)
         self.assertIsNone(module.denied_permission("Permission check failed (/vms/115, unknown)"))
 
+    @patch.dict(os.environ, NASH_RESIZE_ROOT="test")
+    @patch.object(module, "dashboard_config", return_value={})
+    @patch.object(module, "live_guest", return_value={"status": "running"})
+    @patch.object(module, "api")
+    def test_cpu_and_memory_denied(self, api, guest, cfg):
+        for field, privilege in (("cores", "VM.Config.CPU"), ("memory", "VM.Config.Memory")):
+            api.side_effect = [{"digest": "ok"}, [], {}]
+            with self.assertRaisesRegex(Blocked, privilege):
+                module.verify_live(dict(self.spec, field=field))
+
+    @patch.dict(os.environ, NASH_RESIZE_ROOT="test")
+    @patch.object(module, "dashboard_config", return_value={})
+    @patch.object(module, "live_guest")
+    @patch.object(module, "api")
+    def test_partial_resize(self, api, guest, cfg):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, "TF", Path(tmp) / "config"):
+            attrs = dict(self.before, disk=[{"size": 33}])
+            row = dict(type="proxmox_virtual_environment_container", mode="managed", instances=[dict(attributes=attrs)])
+            Path(tmp, "terraform.tfstate").write_text(json.dumps(dict(resources=[row])))
+            api.side_effect = [[], {"rootfs": "pool:vol,size=32G"}]
+            with self.assertRaisesRegex(Blocked, "Proxmox 32 · Terraform 33"):
+                module.verify_result(self.spec)
+            api.side_effect = [[{"key": "rootfs", "pending": "volume=pool:vol"}], {"rootfs": "pool:vol,size=33G"}]
+            self.assertIn("pending", module.verify_result(self.spec)[1])
+            self.assertEqual(module.disk_size("pool:vol,size=1T"), 1024)
+
+    @patch.dict(os.environ, NASH_RESIZE_ROOT="test", NASH_GUEST_APPLY="1")
+    def test_recovery_hold_and_missing_review(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, "TF", Path(tmp) / "config"):
+            (module.TF / "artifacts").mkdir(parents=True)
+            job = module.TF / "artifacts"
+            self.assertIn("Saved review unavailable", module.edit(self.spec, job, True)[1][0])
+            Path(tmp, "pending.cms").touch()
+            self.assertIn("Unconfirmed PBS", module.edit(self.spec, job, False)[1][0])
+
     def test_single_tag(self):
         spec = self.spec | dict(field="tag-add", value="web-1")
         validate_edit(spec)
@@ -345,9 +380,14 @@ class GuestEdit(unittest.TestCase):
             with self.assertRaises(Blocked):
                 module.verify_result(self.spec)
 
+    def test_denial_still_backs_up_and_reports_live_mismatch(self):
+        source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n'
+        self.enterContext(patch.object(module, "verify_result", side_effect=Blocked("Proxmox 32 · Terraform 33")))
+        self.check_seal(source, source.replace("32", "33"), ["ok", "running", 32], denied=True)
+
     def test_review_seal_and_single_apply(self):
         source = 'resource "proxmox_virtual_environment_container" "guest_115" {\n  disk {\n    size = 32\n  }\n}\n'
-        self.enterContext(patch.object(module, "verify_result"))
+        self.enterContext(patch.object(module, "verify_result", return_value=["verified"]))
         self.check_seal(source, source.replace("32", "33"), ["ok", "running", 32])
 
     def test_boot_order_approved_plan_only(self):
@@ -358,7 +398,7 @@ class GuestEdit(unittest.TestCase):
         source = 'resource "proxmox_virtual_environment_vm" "guest_115" {\n  boot_order = ["sata0", "net0"]\n}\n'
         self.check_seal(source, source.replace(json.dumps(old), json.dumps(old[::-1])), ["ok", "running", old])
 
-    def check_seal(self, original, expected, live):
+    def check_seal(self, original, expected, live, denied=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "config"
             root.mkdir()
@@ -373,6 +413,9 @@ class GuestEdit(unittest.TestCase):
             def execute(args, cwd, directory, label, env):
                 if label == "plan":
                     (directory / "review.tfplan").write_bytes(b"plan")
+                elif denied:
+                    (directory / "apply.log").write_text("Permission check failed (/vms/115, VM.Config.Options)")
+                    raise module.subprocess.CalledProcessError(1, "terraform")
             with patch.object(module, "TF", root), patch.object(module, "verify_live", return_value=live), \
                     patch.object(module.guests, "load_environment"), patch.object(module, "run", side_effect=execute) as run, \
                     patch.object(module.subprocess, "check_output", return_value=json.dumps(self.plan)), \
@@ -401,10 +444,21 @@ class GuestEdit(unittest.TestCase):
                 self.assertEqual(path.read_text(), original)
                 (job / "review.tfplan").write_bytes(b"plan")
                 if self.spec["field"] == "disk":
+                    def change_plan(parent):
+                        (job / "review.tfplan").write_bytes(b"modified during backup")
+                    backup.side_effect = change_plan
+                    self.assertEqual(module.edit(self.spec, job, True)[0], "failed")
+                    self.assertEqual(path.read_text(), original)
+                    (job / "review.tfplan").write_bytes(b"plan")
+                    backup.reset_mock()
                     backup.side_effect = [TimeoutError(), "confirmed", "confirmed"]
                     self.assertEqual(module.edit(self.spec, job, True)[0], "failed")
                     self.assertEqual(path.read_text(), original)
-                self.assertEqual(module.edit(self.spec, job, True)[0], "completed")
+                result, lines = module.edit(self.spec, job, True)
+                self.assertEqual(result, "failed" if denied else "completed")
+                if denied:
+                    self.assertIn("VM.Config.Options", lines[0])
+                    self.assertIn("Proxmox 32 · Terraform 33", lines)
                 if self.spec["field"] == "disk":
                     self.assertEqual(backup.call_count, 3)
                 self.assertEqual(path.read_text(), expected)

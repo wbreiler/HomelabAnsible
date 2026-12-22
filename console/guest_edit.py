@@ -269,23 +269,31 @@ def dashboard_config():
     return cfg
 
 
+def require_privileges(cfg, path, privileges):
+    allowed = api(cfg, "/access/permissions?path=" + path).get(path, {})
+    for privilege in privileges:
+        # Zero grants the privilege at this path without propagation.
+        check(privilege in allowed, f"Resize blocked. Controller needs {privilege} on {path}.")
+
+
 def check_disk_permissions(cfg, spec, store):
     # The LXC resize handler also runs the generic container option check.
     required = ["VM.Config.Disk"]
     if spec["kind"] == "lxc":
         required.append("VM.Config.Options")
-    for path, privileges in ((f"/vms/{spec['id']}", required),
-                             (f"/storage/{store}", ["Datastore.AllocateSpace"])):
-        allowed = api(cfg, "/access/permissions?path=" + path).get(path, {})
-        for privilege in privileges:
-            # A value of zero grants access at this path without propagation.
-            check(privilege in allowed, f"Resize blocked. Controller needs {privilege} on {path}.")
+    require_privileges(cfg, f"/vms/{spec['id']}", required)
+    require_privileges(cfg, "/storage/" + store, ["Datastore.AllocateSpace"])
 
 
 def denied_permission(log):
     match = re.search(r"Permission check failed \((/(?:vms|storage)/[A-Za-z0-9_.-]+), (VM\.Config\.(?:CPU|Memory|Disk|Options)|Datastore\.AllocateSpace)\)", log)
     if match:
         return f"Proxmox denied {match[2]} on {match[1]}. Check live hardware and state before retrying."
+
+
+def disk_size(value):
+    size = re.search(r"(?:^|,)size=(\d+)([GT])(?:,|$)", value)
+    return int(size[1]) * (1024 if size[2] == "T" else 1) if size else None
 
 
 def verify_live(spec):
@@ -305,6 +313,9 @@ def verify_live(spec):
                 conflict = re.fullmatch(disk_pattern, row["key"]) if field == "disk" else row["key"] in related[field]
                 check(not conflict, "Resolve pending hardware changes before editing this setting")
     if field in ("memory", "cores"):
+        if os.getenv("NASH_RESIZE_ROOT"):
+            privilege = "VM.Config.CPU" if field == "cores" else "VM.Config.Memory"
+            require_privileges(cfg, f"/vms/{spec['id']}", [privilege])
         current = str(conf.get(field))
         check(current.isdecimal() and int(current) != spec["value"], "Choose a different explicit hardware value")
         node = api(cfg, f"/nodes/{spec['host']}/status")
@@ -317,20 +328,20 @@ def verify_live(spec):
     if field == "disk":
         disks = [v for k, v in conf.items() if re.fullmatch(disk_pattern, k) and "media=cdrom" not in v]
         check(len(disks) == 1, "Select a single-disk guest")
-        size = re.search(r"(?:^|,)size=(\d+)G(?:,|$)", disks[0])
-        check(size and spec["value"] > int(size[1]), "Enter a larger final disk size in GiB")
+        size = disk_size(disks[0])
+        check(size and spec["value"] > size, "Enter a larger final disk size in GiB")
         if os.getenv("NASH_RESIZE_ROOT"):
             check_disk_permissions(cfg, spec, disks[0].split(":")[0])
         stores = api(cfg, f"/nodes/{spec['host']}/storage")
-        growth = (spec["value"] - int(size[1])) * 2**30
+        growth = (spec["value"] - size) * 2**30
         check(any(s["storage"] == disks[0].split(":")[0] and s.get("active") and
                   s.get("avail", 0) >= growth for s in stores), "Insufficient free storage")
         backups = api(cfg, f"/nodes/{spec['host']}/storage/mnemosyne/content?vmid={spec['id']}")
-        check(any(b.get("subtype") == spec["kind"] and b.get("ctime", 0) >= time.time() - 86400
+        check(any(b.get("subtype") == spec["kind"] and 0 <= time.time() - b.get("ctime", 0) <= 86400
                   and (b.get("verification") or {}).get("state") != "failed" for b in backups),
               "Take a current PBS backup before disk growth")
         check("backup=0" not in disks[0], "This disk is excluded from PBS")
-        return [conf["digest"], guest["status"], int(size[1])]
+        return [conf["digest"], guest["status"], size]
     # HA policy has its own digest independent of the guest config.
     policy = None
     if spec["field"] == "boot_order":
@@ -360,19 +371,44 @@ def enabled():
     return os.environ.get("NASH_GUEST_APPLY", "1" if flag.is_file() else "0") == "1"
 
 
+def recorded_value(spec):
+    state = json.loads((TF.parent / "terraform.tfstate").read_text())
+    kind = "proxmox_virtual_environment_" + ("container" if spec["kind"] == "lxc" else "vm")
+    rows = [i["attributes"] for r in state["resources"] if r["mode"] == "managed" and r["type"] == kind
+            for i in r["instances"] if str(i["attributes"].get("id")) == str(spec["id"])]
+    check(len(rows) == 1 and rows[0].get("node_name") == spec["host"], "Cannot identify guest in Terraform state")
+    block, key = FIELDS[spec["field"]]
+    values = rows[0][block]
+    check(len(values) == 1 and type(values[0].get(key)) is int, "Ambiguous hardware in Terraform state")
+    return values[0][key]
+
+
 def verify_result(spec):
     cfg = dashboard_config()
     live_guest(cfg, spec)
     base = f"/nodes/{spec['host']}/{spec['kind']}/{spec['id']}"
+    pending = api(cfg, base + "/pending") if os.getenv("NASH_RESIZE_ROOT") else []
     conf = api(cfg, base + "/config?current=1")
     field = spec["field"]
     if field == "disk":
         pattern = r"rootfs" if spec["kind"] == "lxc" else r"(?:scsi|virtio|sata|ide)\d+"
         disks = [v for k, v in conf.items() if re.fullmatch(pattern, k) and "media=cdrom" not in v]
-        matched = len(disks) == 1 and re.search(rf"(?:^|,)size={spec['value']}G(?:,|$)", disks[0])
+        current = disk_size(disks[0]) if len(disks) == 1 else None
     else:
-        matched = str(conf.get(field)) == str(spec["value"])
-    check(matched and not conf.get("lock"), "Applied but current hardware differs. Check pending changes before retrying.")
+        raw = str(conf.get(field))
+        current = int(raw) if raw.isdecimal() else None
+    check(current is not None and not conf.get("lock"), "Cannot verify current hardware. Check Proxmox before retrying.")
+    evidence = f"{field} · requested {spec['value']} · Proxmox {current}"
+    if os.getenv("NASH_RESIZE_ROOT"):
+        recorded = recorded_value(spec)
+        evidence += f" · Terraform {recorded}"
+        check(current == recorded, evidence + ". Reconcile state before retrying.")
+    check(current == spec["value"], evidence + ". Check pending changes before retrying.")
+    lines = [evidence]
+    if any(("pending" in row or row.get("delete")) and
+           (re.fullmatch(pattern, row["key"]) if field == "disk" else row["key"] == field) for row in pending):
+        lines.append("Proxmox still lists pending settings for this device. Review them before restarting or resizing again.")
+    return lines
 
 
 def edit(spec, directory, apply, progress=lambda step: None):
@@ -383,11 +419,18 @@ def edit(spec, directory, apply, progress=lambda step: None):
         with (TF / "artifacts/deploy.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return locked_edit(spec, directory, apply, progress)
+    except BlockingIOError:
+        return "failed", ["Terraform is busy. Check the active operation before submitting a new review."]
     except Blocked as exc:
         return "failed", [str(exc)]
 
 
 def locked_edit(spec, directory, apply, progress):
+    if os.getenv("NASH_RESIZE_ROOT"):
+        check(not (TF.parent / "pending.cms").exists(), "Unconfirmed PBS backup. Reconcile the restore receipt before resizing.")
+        if apply:
+            check(all((directory / name).is_file() for name in ("review.tfplan", "digest")),
+                  "Saved review unavailable. No apply attempted. Request a new preview.")
     progress("Checking guest and pending settings")
     live = verify_live(spec)
     inputs = [p for p in TF.iterdir() if p.name.endswith((".tf", ".tf.json", ".tfvars", ".tfvars.json", ".lock.hcl"))]
@@ -433,7 +476,13 @@ def locked_edit(spec, directory, apply, progress):
         check(old == live[2], "Live and planned hardware values differ. Review again.")
     check(signature == digest(inputs) and (stage / path.name).read_text() == planned,
           "Configuration changed. Review again")
-    stamp = hashlib.sha256(json.dumps([signature, digest([plan, *stage.rglob("*")]), spec, live], sort_keys=True).encode()).hexdigest()
+    def fingerprint():
+        files = [plan, *stage.rglob("*")]
+        if os.getenv("NASH_RESIZE_ROOT"):
+            files.append(TF.parent / "terraform.tfstate")
+        return hashlib.sha256(json.dumps([signature, digest(files), spec, live], sort_keys=True).encode()).hexdigest()
+
+    stamp = fingerprint()
     events = [address, f"{spec['field']} · {old if old is not None else 'provider default'} → {spec['value']}"]
     if spec["field"] in TAG_FIELDS:
         check(old == live[2], "Live and planned tags differ. Review again.")
@@ -470,6 +519,8 @@ def locked_edit(spec, directory, apply, progress):
         check(0 <= time.time() - seal.stat().st_mtime < 900, "Review expired during backup. Request a new plan.")
     check(verify_live(spec) == live, "Guest changed. Review again")
     progress("Applying reviewed change")
+    check(fingerprint() == stamp and 0 <= time.time() - seal.stat().st_mtime < 900,
+          "State, plan or review changed during preflight. No apply attempted.")
     seal.unlink()
     shutil.copyfile(path, directory / "original.tf.bak")
     with tempfile.NamedTemporaryFile(dir=TF, delete=False, mode="w") as tmp:
@@ -486,6 +537,7 @@ def locked_edit(spec, directory, apply, progress):
         run([tf, "apply", "-input=false", "-parallelism=1", str(plan)], stage, directory, "apply", env)
     except (subprocess.SubprocessError, OSError):
         uncertain = True
+    failures = []
     if remote:
         try:
             progress("Verifying post-change PBS backup")
@@ -494,14 +546,27 @@ def locked_edit(spec, directory, apply, progress):
         try:
             archive(TF.parent)
         except Exception:
-            return "failed", ["Post-apply PBS backup unconfirmed. Check state and the guest before retrying."]
+            failures.append("Post-apply PBS backup unconfirmed. Check recovery before retrying.")
     if uncertain:
         log = directory / "apply.log"
-        denied = denied_permission(log.read_text(errors="replace")) if log.exists() else None
-        return "failed", [denied or "Apply uncertain. Check the live guest and Terraform state before retrying.",
-                          "Approved configuration retained. Original file saved with the job."]
+        try:
+            denied = denied_permission(log.read_text(errors="replace"))
+        except OSError:
+            denied = None
+        failures.append(denied or "Terraform apply did not finish cleanly. Verify the result before retrying.")
+        failures.append("Approved configuration retained. Original file saved with the job.")
     if spec["field"] in FIELDS:
-        progress("Verifying guest configuration")
-        verify_result(spec)
-        return "completed", ["Verified the requested value in the current Proxmox configuration"]
+        try:
+            progress("Verifying guest configuration")
+        except Exception:
+            pass  # Complete verification even when the progress connection drops.
+        try:
+            evidence = verify_result(spec)
+        except Blocked as exc:
+            return "failed", failures + [str(exc)]
+        except Exception:
+            return "failed", failures + ["Could not read current hardware and state. Verify before retrying."]
+        return ("failed" if failures else "completed"), failures + evidence
+    if failures:
+        return "failed", failures
     return "completed", events + ["Applied the reviewed in-place update"]

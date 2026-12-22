@@ -473,7 +473,11 @@ Repeating an active resize returns the same job without extending its review.
 Check effective guest and storage privileges before disk reviews and again
 at apply. Require VM.Config.Options for LXC growth per approved guest only.
 Non-propagating grants have value zero. Never expose raw apply logs.
-Run test_runner, test_controller, test_guest_edit and test_cli with mocked writes.
+Recheck the plan and state after PBS acknowledgment. Preserve pending
+mount options and compare live and recorded hardware even on apply failure.
+Retry only saved result delivery after a disconnect. Never replay an apply.
+Run test_runner, test_controller, test_guest_edit, test_resize_backup and
+test_cli with mocked writes.
 Use worker monotonic time and expire check-ins after 30 seconds. Polling
 must never claim work, renew reviews or persist client details. Distinguish
 a claimed job from a recent poll. Keep manual processing available.

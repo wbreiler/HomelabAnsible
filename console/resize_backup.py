@@ -1,5 +1,6 @@
 """Envelope-encrypt the two Terraform roots. Atlas acknowledges restored ciphertext only."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,9 +9,28 @@ import tarfile
 import time
 
 
+def write_archive(root, paths, tar):
+    # The staging manifest selects inputs. Approved edits change their hashes.
+    hashes = {}
+    for name in paths:
+        path = root / name
+        if name.startswith("config/") and name != "config/backend.tf":
+            content = path.read_bytes()
+            hashes[name.removeprefix("config/")] = hashlib.sha256(content).hexdigest()
+            info = tarfile.TarInfo(name)
+            info.mode, info.size = 0o600, len(content)
+            tar.addfile(info, io.BytesIO(content))
+        else:
+            tar.add(path, arcname=name, recursive=False)
+    manifest = json.dumps(hashes, sort_keys=True, indent=2).encode() + b"\n"
+    info = tarfile.TarInfo("sha256.json")
+    info.mode, info.size = 0o600, len(manifest)
+    tar.addfile(info, io.BytesIO(manifest))
+
+
 def archive(root):
     paths = ["terraform.tfstate", "pbs/terraform.tfstate", "pbs/pbs.local.tf", "pbs/main.tf",
-             "pbs/.terraform.lock.hcl", "sha256.json", "config/backend.tf"]
+             "pbs/.terraform.lock.hcl", "config/backend.tf"]
     paths.extend("config/" + name for name in json.loads((root / "sha256.json").read_text()))
     for name in paths:
         path = root / name
@@ -26,8 +46,7 @@ def archive(root):
         "-recip", "/etc/nash-resize/recovery.pem", "-keyopt", "rsa_padding_mode:oaep",
         "-keyopt", "rsa_oaep_md:sha256"], stdin=subprocess.PIPE, stdout=dest) as process:
         with process.stdin, tarfile.open(fileobj=process.stdin, mode="w|gz") as tar:
-            for name in paths:
-                tar.add(root / name, arcname=name, recursive=False)
+            write_archive(root, paths, tar)
         if process.wait() != 0:
             raise RuntimeError("Recovery encryption failed")
         os.fsync(dest.fileno())
