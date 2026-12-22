@@ -6,6 +6,41 @@ This Ansible project automates the setup of a Proxmox VE cluster with PBS backup
 **PBS Server**: mnemosyne (10.10.20.2, `pbs_nodes` inventory group)
 **Second play**: `site.yml` also applies network tuning to both proxmox_cluster and pbs_nodes groups
 
+## Private Genealib viewer
+
+Build the snapshot with `node build.cjs` in the genealogy workspace. Use a dedicated
+Debian LXC. Keep the inventory outside Git. Use the guest hostname as the Ansible host name.
+
+```yaml
+genealogy_guests:
+  hosts:
+    nc-genealogy:
+      ansible_host: 192.0.2.20
+      ansible_user: root
+      ansible_ssh_private_key_file: ~/.ssh/lxc.pub
+      genealogy_source: /absolute/path/to/Genealogy
+      genealogy_proxy: 192.0.2.10
+```
+
+Review the files under `records/` before each release. All users on the allowed
+private networks can read the tree and scans without a separate login.
+From this directory, run these commands with the private inventory path.
+
+```sh
+ansible-playbook -i "$inventory" genealogy-guests.yml --check
+ansible-playbook -i "$inventory" genealogy-guests.yml
+ansible-playbook -i "$inventory" genealogy-guests.yml
+```
+
+The last run should report zero changes. Copy does not remove retired files.
+Check the web root for obsolete assets after a removal. For confirmed AppArmor
+move denials on Debian 13, follow the [mount checks](docs/offsite-observer.md)
+in the observer guide. Verify the mounts after a controlled restart.
+
+Set the [private route](docs/local-services.md) to the guest on port 8080.
+Point the local A record at the proxy. Verify HTTPS for the home page and a scan.
+Expect 404 for private exports and 403 for direct guest access from another client.
+
 ## Provisioning ownership
 
 Terraform owns all existing guest hardware and lifecycle declarations. See

@@ -1,0 +1,127 @@
+---
+- name: Serve a private Genealib snapshot on a dedicated LXC
+  hosts: genealogy_guests
+  gather_facts: false
+  become: false
+  vars:
+    genealogy_root: /srv/genealib
+  tasks:
+    - name: Check live guest identity
+      ansible.builtin.setup:
+        gather_subset: [min, virtual, network]
+
+    - name: Restrict installation to the selected container
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.hostname == inventory_hostname
+          - ansible_facts.virtualization_type == 'lxc'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - genealogy_source is abs
+          - genealogy_proxy is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+
+    - name: Install the Debian web server without starting the default site
+      ansible.builtin.apt:
+        name: nginx
+        update_cache: true
+        cache_valid_time: 3600
+        policy_rc_d: 101
+
+    - name: Disable the distribution example listener
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload private site
+
+    - name: Allow the private HTTPS proxy and loopback only
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-enabled/genealib
+        mode: "0644"
+        content: |
+          server {
+              listen 8080 default_server;
+              allow 127.0.0.1;
+              allow {{ genealogy_proxy }};
+              deny all;
+              server_name _;
+              root {{ genealogy_root }};
+              autoindex off;
+              access_log off;
+              add_header Cache-Control "private, no-store" always;
+              add_header Referrer-Policy no-referrer always;
+              add_header X-Content-Type-Options nosniff always;
+              add_header X-Frame-Options DENY always;
+              location / {
+                  limit_except GET { deny all; }
+                  try_files $uri $uri/ =404;
+              }
+          }
+      notify: Reload private site
+
+    - name: Prepare the private web root
+      ansible.builtin.file:
+        path: "{{ genealogy_root }}"
+        state: directory
+        owner: root
+        group: www-data
+        mode: "0750"
+
+    - name: Publish only viewer assets and records
+      no_log: true
+      ansible.builtin.copy:
+        src: "{{ genealogy_source }}/{{ item }}"
+        dest: "{{ genealogy_root }}/"
+        owner: root
+        group: www-data
+        mode: "0640"
+        directory_mode: "0750"
+      loop:
+        - records
+        - archive.html
+        - research.html
+        - experience.css
+        - world.svg
+        - app.js
+        - ancestry.js
+        - charts.js
+        - experience.js
+        - family.js
+        - imports.js
+        - leads.js
+        - index.html
+
+    - name: Activate validated configuration
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable the private listener
+      ansible.builtin.systemd_service:
+        name: nginx
+        enabled: true
+        state: started
+      when: not ansible_check_mode
+
+    - name: Verify the viewer and isolation of private exports
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:8080/{{ item.path }}"
+        method: HEAD
+        status_code: "{{ item.status }}"
+        use_proxy: false
+      loop:
+        - { path: "", status: 200 }
+        - { path: "records/1931-norman.jpg", status: 200 }
+        - { path: "private/Breiler-Payton-Expanded.ged", status: 404 }
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Validate nginx configuration
+      listen: Reload private site
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload nginx
+      listen: Reload private site
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      when: not ansible_check_mode
