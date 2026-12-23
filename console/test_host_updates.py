@@ -60,6 +60,42 @@ with tempfile.TemporaryDirectory() as folder:
     poll(dict(action, reboot=True))
     assert status()["status"] == "completed" and status()["reboot"] and post(install) == 409
 
+    assert post(dict(install, action="reboot")) == 409
+    for outcome in ("skip", "failed", "reboot"):
+        assert post(review) == 202
+        request = poll().json
+        poll(dict(request, packages=rows, reboot=False))
+        assert post(dict(install, action="install-reboot", id=request["id"])) == 202
+        command = poll().json
+        assert command["prompt"] and command["action"] == "install"
+        if outcome == "failed":
+            poll(dict(command, error="install"))
+            assert status()["status"] == "failed" and "challenge" not in status()
+            continue
+        poll(dict(command, reboot=False))
+        assert poll().status_code == 204
+        reboot = dict(action="reboot", id=request["id"], confirm="a", challenge=status()["challenge"])
+        if outcome == "skip":
+            assert post(dict(action="skip", id=request["id"])) == 202 and post(reboot) == 409
+            continue
+        user = "other"
+        assert "challenge" not in status() and post(reboot) == 409
+        user = "one"
+        with patch("host_updates.time.time", return_value=status()["until"] + 1):
+            assert post(reboot) == 409
+        assert post(dict(reboot, confirm="b")) == post(dict(reboot, challenge="bad")) == 409
+        assert post(reboot) == 202 and post(reboot) == 409
+        restart = poll().json
+        assert restart["action"] == "reboot"
+        poll(dict(restart, error="blocked"))
+        assert post(reboot) == 409
+        assert post(dict(reboot, challenge=status()["challenge"])) == 202
+        assert poll().json == restart and poll().status_code == 204
+        assert poll(dict(restart, reboot=False)).status_code == 400
+        assert post(review, "b") == 409
+        poll(dict(restart, verified=True, reboot=False))
+        assert status()["status"] == "rebooted" and post(reboot) == 409
+
     package = Mock(fullname="demo:amd64", marked_delete=False, marked_downgrade=False, marked_upgrade=True)
     package.installed.version = "1"
     package.candidate.version = "2"
@@ -85,4 +121,29 @@ with tempfile.TemporaryDirectory() as folder:
         assert "reboot" in worker.execute("a", action)
         assert worker.execute("a", action)["error"] == "changed"
         cache.commit.assert_called_once_with(allow_unauthenticated=False)
-print("PASS host queue, authentication, review, expiry, serialization, drift and simulated install")
+    with patch.object(worker, "INSTALLED", root / "installed"), patch.object(worker, "RESULT", root / "result"), \
+            patch.object(worker, "BOOT", root / "boot"), patch.object(worker, "healthy") as health, \
+            patch.object(worker, "idle") as idle, patch.object(worker.subprocess, "run") as run:
+        worker.BOOT.write_text("before")
+        assert worker.reboot("a", restart)["error"] == "reboot"
+        worker.save(worker.INSTALLED, dict(id=restart["id"], boot="before", until=10**10))
+        assert worker.reboot("a", dict(restart, id="other"))["error"] == "reboot"
+        idle.return_value = False
+        assert worker.reboot("a", restart)["error"] == "blocked"
+        idle.return_value = True
+        health.return_value = False
+        assert worker.reboot("a", restart)["error"] == "blocked"
+        health.return_value = True
+        run.assert_not_called()
+        run.return_value.returncode = 0
+        assert worker.reboot("a", restart) is None
+        assert worker.reboot("a", restart)["error"] == "reboot"
+        run.assert_called_once_with(["systemctl", "reboot"])
+        marker = json.loads(worker.RESULT.read_text())
+        assert not worker.recovered("a", marker)
+        worker.BOOT.write_text("after")
+        run.return_value.returncode = 1
+        assert not worker.recovered("a", marker)
+        run.return_value.returncode = 0
+        assert worker.recovered("a", marker)
+print("PASS simulated reboot, recovery, host queue, authentication, review, expiry, serialization, drift and simulated install")

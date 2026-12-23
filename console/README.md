@@ -189,13 +189,27 @@ repository results visible. These views cannot change sources or packages.
 Open **Hosts → select one host → Host updates → Review updates**.
 This refreshes APT indexes and computes the upgrade on that host.
 Check installed and candidate versions, including new dependencies.
-Type the host name and choose **Install updates** in the same session
-within ten minutes. Reopening the section shows the latest cluster job.
-Starting a new review replaces a previous unapproved plan.
+Type the host name in the same session within ten minutes.
+Choose **Install updates** to leave the host running or **Update and reboot**
+to request a separate confirmation after installation succeeds. Starting a
+new review replaces a previous unapproved plan.
+
+**Warning** A reboot can shut down guests and disconnect Nash Cloud or
+remote access. Move critical guests first. Verify independent access.
+Select **Reboot now** in the confirmation dialog for the named host.
+**Keep running** cancels the reboot. Escape closes the dialog. Use
+**Review reboot** to reopen it within ten minutes in the same session.
+Expiry leaves the host running. The worker checks both nodes for active
+Proxmox tasks before rebooting. A blocked attempt needs fresh confirmation.
+
+The queue stays locked until the boot ID changes, both nodes return with
+quorum, and pve-cluster, corosync, pvedaemon and pveproxy are active.
+Verify guests, mounts and remote access separately. If recovery stalls,
+check the host directly. Never retry the reboot from a missing report.
+Deploy both host workers before the console when upgrading this protocol.
 
 Package scripts can restart services and interrupt dashboard access.
-The worker never requests a reboot, updates guests, changes repositories,
-or runs cleanup. Check the reboot indicator and the running kernel separately.
+The worker never updates guests, changes repositories or runs cleanup.
 Both nodes must be online with quorum. Broken packages, removals, downgrades,
 untrusted candidates and changed plans block installation.
 The **Available updates** view remains a separate cached PVE report.
@@ -232,11 +246,11 @@ Never print or save an export on the workstation. Repeat only the export
 pipeline after rotating the pinned console TLS certificate. Check both
 timers and the service result on each host. Use **Review updates** to
 verify the package list without installing anything. Run
-`python3 test_host_updates.py` on Debian with Flask 3.1 and simulated installs.
+`python3 test_host_updates.py` on Debian with Flask 3.1 and simulated installs and reboots.
 
 For a missing result, inspect the host service journal, APT and dpkg logs,
 and /var/lib/nash-host-updates/result.json. The timer retries delivery only.
-An unreported install blocks the queue across web restarts. Never reset
+An unreported install or reboot blocks the queue across web restarts. Never reset
 /var/lib/nash-updates/job.json until an operator verifies the outcome on
 the affected node. To suspend polling, disable and stop the timers on
 both nodes. Let any active package operation finish.

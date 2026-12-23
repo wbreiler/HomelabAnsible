@@ -8,8 +8,13 @@ from pathlib import Path
 
 from flask import abort, jsonify, request
 
-BUSY = {"queued", "checking", "approved", "installing"}
+CLAIMS = {"queued": ("review", "checking"), "approved": ("install", "installing"),
+          "reboot-approved": ("reboot", "rebooting")}
+RUNNING = {status: action for action, status in CLAIMS.values()}
+BUSY = CLAIMS.keys() | RUNNING.keys()
 ERRORS = {
+    "reboot": "Updates installed. Reboot could not start. Check the host before taking further action.",
+    "blocked": "Updates installed. Check active Proxmox tasks, quorum and host health before confirming again.",
     "cluster": "Check quorum and both nodes before retrying.",
     "refresh": "Package index refresh failed. Check the host repositories.",
     "unsafe": "Broken packages, removals, downgrades or untrusted packages require manual review.",
@@ -30,6 +35,8 @@ def register(app, credentials, owner, state=Path("/var/lib/nash-updates/job.json
         # Never release a claimed install on timeout. Its outcome is unknown.
         if job.get("status") in ("queued", "approved", "checking", "review") and time.time() >= job["until"]:
             job.update(status="expired")
+        if job.get("status") in ("confirm-reboot", "reboot-approved") and time.time() >= job["until"]:
+            job.update(status="skipped")
         return job
 
     def save(job):
@@ -47,6 +54,8 @@ def register(app, credentials, owner, state=Path("/var/lib/nash-updates/job.json
             online = time.monotonic() - seen.get(host, float("-inf")) < 45
             if request.method == "GET":
                 public = {k: job[k] for k in ("id", "status", "packages", "reboot", "until", "error") if here and k in job}
+                if here and job["owner"] == owner() and job["status"] == "confirm-reboot":
+                    public["challenge"] = job["challenge"]
                 return jsonify(**public, online=online,
                     busy=job["host"] if job.get("status") in BUSY else None,
                     mine=here and job.get("owner") == owner())
@@ -56,9 +65,21 @@ def register(app, credentials, owner, state=Path("/var/lib/nash-updates/job.json
             now = int(time.time())
             if body == {"action": "review"}:
                 job = dict(host=host, id=secrets.token_hex(16), owner=owner(), status="queued", until=now + 60)
-            elif (here and job["status"] == "review" and job["owner"] == owner() and
-                  body == {"action": "install", "id": job["id"], "confirm": host}):
-                job.update(status="approved", until=min(job["until"], now + 60))
+            elif not here or job["owner"] != owner():
+                abort(409)
+            elif job["status"] == "review" and body in (
+                    {"action": "install", "id": job["id"], "confirm": host},
+                    {"action": "install-reboot", "id": job["id"], "confirm": host}):
+                job.update(status="approved", until=min(job["until"], now + 60),
+                           prompt=body["action"] == "install-reboot")
+            elif job["status"] == "confirm-reboot" and body == {"action": "skip", "id": job["id"]}:
+                job.update(status="skipped")
+                job.pop("error", None)
+            elif job["status"] == "confirm-reboot" and body == {
+                    "action": "reboot", "id": job["id"], "confirm": host, "challenge": job["challenge"]}:
+                job.pop("challenge")
+                job.pop("error", None)
+                job.update(status="reboot-approved", expires=job["until"], until=min(job["until"], now + 45))
             else:
                 abort(409)
             save(job)
@@ -80,16 +101,21 @@ def register(app, credentials, owner, state=Path("/var/lib/nash-updates/job.json
             if job.get("host") != host:
                 return "", 204
             status = job["status"]
-            if not body and status in ("queued", "approved"):
-                action = "review" if status == "queued" else "install"
-                job.update(status="checking" if action == "review" else "installing", until=int(time.time()) + 600)
+            if not body and status in CLAIMS:
+                action, running = CLAIMS[status]
+                job.update(status=running, until=int(time.time()) + 600)
                 save(job)
-                return jsonify(id=job["id"], action=action)
-            if body.get("id") != job["id"] or status not in ("checking", "installing"):
+                command = dict(id=job["id"], action=action)
+                if action == "install" and job.get("prompt"):
+                    command["prompt"] = True
+                return jsonify(command)
+            if (body.get("id") != job["id"] or status not in RUNNING
+                    or body.get("action") != RUNNING[status]):
                 return "", 204
-            if body.get("action") != ("review" if status == "checking" else "install"):
-                return "", 204
-            if body.get("error") in ERRORS:
+            if status == "rebooting" and body.get("error") == "blocked":
+                job.update(status="confirm-reboot", until=job["expires"], challenge=secrets.token_hex(16),
+                           error=ERRORS["blocked"])
+            elif body.get("error") in ERRORS:
                 job.update(status="failed", error=ERRORS[body["error"]])
             elif type(body.get("reboot")) is not bool:
                 abort(400)
@@ -103,6 +129,13 @@ def register(app, credentials, owner, state=Path("/var/lib/nash-updates/job.json
                     abort(400)
                 job.update(status="review" if rows else "current", packages=rows,
                            reboot=body["reboot"], until=int(time.time()) + 600)
+            elif status == "rebooting":
+                if body.get("verified") is not True:
+                    abort(400)
+                job.update(status="rebooted", reboot=body["reboot"])
+            elif job.get("prompt"):
+                job.update(status="confirm-reboot", challenge=secrets.token_hex(16),
+                           until=int(time.time()) + 600, reboot=body["reboot"])
             else:
                 job.update(status="completed", reboot=body["reboot"])
             save(job)

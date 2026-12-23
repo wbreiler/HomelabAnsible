@@ -471,3 +471,14 @@ body.awsui-dark-mode .action-row.caution {
 .resource-heading {
   scroll-margin-block: 100px;
 }
+
+.host-reboot button:not(:disabled) {
+  background: #b42318 !important;
+  border-color: #b42318 !important;
+  color: white !important;
+  font-weight: 700 !important;
+}
+.host-reboot button:not(:disabled):hover {
+  background: #8f1c13 !important;
+  border-color: #8f1c13 !important;
+}

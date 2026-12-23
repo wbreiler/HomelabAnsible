@@ -10,6 +10,8 @@ ROOT = Path("/var/lib/nash-host-updates")
 CONFIG = Path("/etc/nash-host-updates")
 REVIEW = ROOT / "review.json"
 RESULT = ROOT / "result.json"
+INSTALLED = ROOT / "installed.json"
+BOOT = Path("/proc/sys/kernel/random/boot_id")
 
 
 def save(path, data):
@@ -75,10 +77,48 @@ def execute(host, job):
             error = "install"
             if not cache.commit(allow_unauthenticated=False):
                 return dict(error=error)
+            if job.get("prompt") is True:
+                save(INSTALLED, dict(id=job["id"], boot=BOOT.read_text(), until=time.time() + 600))
             return dict(reboot=Path("/run/reboot-required").exists())
     except Exception as exc:
         print(error, type(exc).__name__, file=sys.stderr)
         return dict(error=error)
+
+
+def idle():
+    nodes = json.loads(Path("/etc/pve/.members").read_text())["nodelist"]
+    return all(json.loads(subprocess.check_output(
+        ["pvesh", "get", "/nodes/" + node + "/tasks", "--source", "active", "--output-format", "json"],
+        timeout=10)) == [] for node in nodes)
+
+
+def reboot(host, job):
+    if not INSTALLED.exists():
+        return dict(error="reboot")
+    installed = json.loads(INSTALLED.read_text())
+    if (installed["id"] != job["id"] or installed["boot"] != BOOT.read_text()
+            or time.time() >= installed["until"]):
+        return dict(error="reboot")
+    try:
+        if not healthy(host) or not idle() or not healthy(host):
+            return dict(error="blocked")
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        return dict(error="blocked")
+    if time.time() >= installed["until"]:
+        return dict(error="reboot")
+    # Persist the original boot before shutdown. Subsequent polls only verify recovery.
+    INSTALLED.unlink()
+    save(RESULT, dict(id=job["id"], action="reboot", boot=installed["boot"]))
+    if subprocess.run(["systemctl", "reboot"]).returncode:
+        return dict(error="reboot")
+    return None
+
+
+def recovered(host, result):
+    if result["boot"] == BOOT.read_text() or not healthy(host):
+        return False
+    return all(subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+               for unit in ("pve-cluster", "corosync", "pvedaemon", "pveproxy"))
 
 
 def main():
@@ -102,15 +142,20 @@ def main():
         if response.status != 200:
             raise RuntimeError("Worker poll failed")
         job = response.json()
-        if job["action"] not in ("review", "install"):
-            raise ValueError
-        # A crash after claiming a job must never replay the install.
-        fallback = "install" if job["action"] == "install" else "check"
+        fallback = {"review": "check", "install": "install", "reboot": "reboot"}[job["action"]]
         save(RESULT, dict(id=job["id"], action=job["action"], error=fallback))
-        result = execute(host, job)
+        result = reboot(host, job) if job["action"] == "reboot" else execute(host, job)
+        if result is None:
+            return
         save(RESULT, dict(id=job["id"], action=job["action"], **result))
         print(job["action"], job["id"], result.get("error", "ok"), len(result.get("packages", [])))
-    if send(json.loads(RESULT.read_text())).status != 204:
+    report = json.loads(RESULT.read_text())
+    if "boot" in report:
+        if not recovered(host, report):
+            return
+        del report["boot"]
+        report.update(verified=True, reboot=Path("/run/reboot-required").exists())
+    if send(report).status != 204:
         raise RuntimeError("Result delivery failed")
     RESULT.unlink()
 
