@@ -137,6 +137,21 @@ Verify live state before infrastructure changes. These addresses are references.
   reinstalled, remove its old key with `ssh-keygen -R <host>` — do not weaken
   host-key checking to `no`.
 
+## Codex SSH on the operator Mac
+
+Use [codex-ssh](proxmox/README.md#codex-ssh) for homelab SSH from Codex.
+This rule takes precedence over the persistent socket procedure below.
+Start with `proxmox/codex-ssh read NODE guests` on a PVE node.
+Use `read NODE:CTID status` for a container. For other commands, ask the
+operator to run `proxmox/codex-ssh approve TARGET` in their own terminal.
+Only use `admin` for the approved task. Never request the passphrase.
+
+Do not use existing masters, permanent admin keys, alternate credentials,
+or direct Ansible connections to bypass the gate. For unsupported systems
+or workflows, obtain explicit operator approval for a separate access path.
+The persistent session instructions apply to those exceptions and human
+administration. The Mac user still has access to those credentials.
+
 ## Persistent SSH sessions
 
 Use the first SSH commands for each host to reuse or establish a control
