@@ -1,7 +1,12 @@
 # Nash Cloud
 
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
-Limit PVE writes to managed guest console connections, power, reviewed single-guest migration, snapshot creation and deletion,
+Keep host package writes in the separate host worker. Require one session-bound
+review, typed host name, exact package plan, quorum and both hosts online.
+Do not reboot, remove packages, update guests or replay an install. Preserve
+the single web process, persistent queue and per-host HTTPS credentials.
+Run test_host_updates.py with simulated installation.
+Limit PVE API writes to managed guest console connections, power, reviewed single-guest migration, snapshot creation and deletion,
 one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 For interactive consoles require exact Origin, Pocket ID owner, running state,

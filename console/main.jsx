@@ -1,3 +1,4 @@
+import HostUpdates from "./HostUpdates";
 import Retention from "./Retention";
 import ResourceNavigation from "./ResourceNavigation";
 import VolumeReferences from "./VolumeReferences";
@@ -803,6 +804,7 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
               {id === "nodes" && <Link href={"#instances?Host=" + encodeURIComponent(item.Host)}>View instances on this host</Link>}
               {id === "nodes" && <Link href={"#usage/" + encodeURIComponent(item.Host)}>Compare live guest usage</Link>}
               {id === "nodes" && <Link href={"#migrations/" + item.Host}>Check migrations from this host</Link>}
+              {id === "nodes" && <HostUpdates key={item.Host} host={item.Host} />}
               {id === "nodes" && <NativeLinks management={management} item={item} />}
               {["instances", "nodes", "snapshots"].includes(id) &&
                 <ResourceDetails instance={item.Snapshot && all.instances.find(g => g.ID === item.ID && g.Host === item.Host)} nodes={all.nodes} adapters={all.bridges} errors={errors} backups={all.backups} startup={startup} snapshots={snapshots} managed={managedIds?.includes(item.ID)} key={[item.Host, item.ID, item.Name, item.Type, item.State, item.Snapshot, startup].join("/")} item={item} />}

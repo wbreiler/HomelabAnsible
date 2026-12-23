@@ -14,6 +14,7 @@ import requests
 from authlib.integrations.flask_client import OAuth
 from flask import Flask, abort, jsonify, redirect, request, session, send_from_directory
 
+import host_updates
 from collect import restore_record, verify_placement, OfflineRequired, snapshot_impact, retention_preview, migration_check, disk_check, backup_members, startup_overview, private_line, activity, api, check_access, collect, disk_id, live_guest, managed, network_fields, pick, review, task_ref, user_snapshot
 
 private = Path(os.environ["CREDENTIALS_DIRECTORY"])
@@ -53,6 +54,8 @@ def refresh():
 
 @app.before_request
 def authorize():
+    if request.endpoint == "host_worker":
+        return  # Direct worker route checks the source address and per-host credential.
     if request.remote_addr != cfg["PROXY"] or "https://" + request.host != origin:
         abort(403)
     if request.method == "POST" and request.headers.get("Origin") != origin:
@@ -1593,6 +1596,9 @@ class ConsoleClosed(app.response_class):
 def console_owner():
     cookie = request.cookies.get(app.config["SESSION_COOKIE_NAME"])
     return task_ref(cookie) if cookie else None
+
+
+host_updates.register(app, private, console_owner)
 
 
 def console_target(body):

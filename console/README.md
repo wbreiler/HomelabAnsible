@@ -81,7 +81,7 @@ Pause updates to inspect a sample. Closing the panel stops polling.
 | Area | Available here | Remaining native workflows include |
 | --- | --- | --- |
 | Guests | Runtime, CPU, memory, network and disk rates, pending disk settings, addresses, VM guest OS and filesystems, snapshot comparisons, ACLs, replication and firewall views | Monitor, cloud-init editor, device changes and permission edits |
-| Hosts | Runtime, performance, network, DNS, time, disks, ZFS, firewall, services, updates, certificates and replication | Shell, updates, service controls, disk operations and network changes |
+| Hosts | Runtime, performance, network, DNS, time, disks, ZFS, firewall, services, reviewed host updates, certificates and replication | Shell, package removals, service controls, disk operations and network changes |
 | Datacenter | Quorum, HA status and rules, firewall policy, SDN, mappings, storage configuration, roles, realms, pools and notification settings | Cluster membership, user and ACL management, configuration writes, Ceph and scheduled jobs |
 | Recovery | Single backups, snapshots and isolated copy proposals | In-place rollback, overwrite, retention changes and guest deletion |
 
@@ -183,6 +183,63 @@ reads the cache. The cache can be stale.
 channels, subscription status and warning counts. Check Proxmox for source
 addresses and detailed warnings. A failed subscription read leaves the
 repository results visible. These views cannot change sources or packages.
+
+## Host updates
+
+Open **Hosts → select one host → Host updates → Review updates**.
+This refreshes APT indexes and computes the upgrade on that host.
+Check installed and candidate versions, including new dependencies.
+Type the host name and choose **Install updates** in the same session
+within ten minutes. Reopening the section shows the latest cluster job.
+Starting a new review replaces a previous unapproved plan.
+
+Package scripts can restart services and interrupt dashboard access.
+The worker never requests a reboot, updates guests, changes repositories,
+or runs cleanup. Check the reboot indicator and the running kernel separately.
+Both nodes must be online with quorum. Broken packages, removals, downgrades,
+untrusted candidates and changed plans block installation.
+The **Available updates** view remains a separate cached PVE report.
+
+### Enable host updates
+
+Use the signed SSH procedure in the root agent guide for each target.
+Deploy the console backend and assets first. Use one web process.
+The separate host workers need Debian 13, python3-apt, python3-urllib3,
+the PVE membership file and HTTPS access to the console address on 8765.
+Keep the direct worker route separate from the Pocket ID proxy.
+The web service can authorize a full host upgrade. Protect the owner account
+and the web service accordingly. No host shell credentials go on the console.
+
+For first installation, set CONSOLE to the verified NODE:CTID, ADDRESS to
+its IPv4 address, and FIRST and SECOND to the two verified node names.
+Set FIRST_IP and SECOND_IP to their source addresses as seen by the console.
+Run from the repository root with approved grants and no active console sessions.
+
+```sh
+set -eo pipefail
+proxmox/codex-ssh admin "$CONSOLE" 'install -m700 /dev/stdin /opt/nash-cloud/host_credentials.py' < console/host_credentials.py
+proxmox/codex-ssh admin "$CONSOLE" "umask 077 && python3 /opt/nash-cloud/host_credentials.py init $FIRST=$FIRST_IP $SECOND=$SECOND_IP"
+proxmox/codex-ssh admin "$CONSOLE" 'install -Dm644 /dev/stdin /etc/systemd/system/nash-cloud.service.d/host-updates.conf && systemctl daemon-reload && systemctl restart nash-cloud' < console/host-updates.conf
+for h in "$FIRST" "$SECOND"; do
+  proxmox/codex-ssh admin "$CONSOLE" "python3 /opt/nash-cloud/host_credentials.py export $h $ADDRESS" |
+    proxmox/codex-ssh admin "$h" 'install -d -m700 /etc/nash-host-updates && tar -xf - -C /etc/nash-host-updates worker.json tls.crt'
+  tar -C console -czf - host_worker.py nash-host-updates.service nash-host-updates.timer |
+    proxmox/codex-ssh admin "$h" 'set -e; install -d /usr/local/lib/nash-host-updates; cd /usr/local/lib/nash-host-updates; tar -xzf -; install -m644 nash-host-updates.* /etc/systemd/system/; systemctl daemon-reload; systemctl start nash-host-updates.service; systemctl enable --now nash-host-updates.timer'
+done
+```
+
+Never print or save an export on the workstation. Repeat only the export
+pipeline after rotating the pinned console TLS certificate. Check both
+timers and the service result on each host. Use **Review updates** to
+verify the package list without installing anything. Run
+`python3 test_host_updates.py` on Debian with Flask 3.1 and simulated installs.
+
+For a missing result, inspect the host service journal, APT and dpkg logs,
+and /var/lib/nash-host-updates/result.json. The timer retries delivery only.
+An unreported install blocks the queue across web restarts. Never reset
+/var/lib/nash-updates/job.json until an operator verifies the outcome on
+the affected node. To suspend polling, disable and stop the timers on
+both nodes. Let any active package operation finish.
 
 ## Host services
 
@@ -1669,7 +1726,7 @@ ansible-playbook -i ../terraform/proxmox/artifacts/deploy/nash-cloud/inventory.y
 
 Follow the [private proxy instructions](../proxmox/docs/local-services.md#nash-cloud).
 Verify systemd status and zero unexpected restarts. Repeat the playbook and check for zero changes.
-Run `python3 test_console.py` in an isolated Debian test directory with server.py and collect.py.
+Run `python3 test_console.py` in an isolated Debian test directory with server.py, host_updates.py and collect.py.
 This exercises Gunicorn over loopback with fake PVE data and no production credentials.
 Run `python3 test_server.py` with the Debian runtime dependencies or pipe the test via
 SSH to `cd /opt/nash-cloud && python3 -` on the guest. The test uses dummy credentials and a mocked power endpoint.

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for reviewed Nash Cloud host updates
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+StateDirectory=nash-host-updates
+StateDirectoryMode=0700
+Environment=DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nash-host-updates/host_worker.py
+TimeoutStartSec=infinity
