@@ -202,19 +202,72 @@ def occupied(slot):
     return (work / "claimed").exists() or (work / "terraform.tfstate").exists()
 
 
+def inventory(token, path):
+    try:
+        response = requests.get(cfg["endpoint"] + "api2/json/" + path,
+                                headers={"Authorization": "PVEAPIToken=" + token},
+                                verify=str(ROOT / "ca.pem"), timeout=10, allow_redirects=False)
+        response.raise_for_status()
+        rows = response.json()["data"]
+        require(response.status_code == 200 and isinstance(rows, list) and
+                all(isinstance(row, dict) for row in rows), f"Invalid inventory for {path}")
+        return rows
+    except (requests.RequestException, KeyError, TypeError, ValueError):
+        raise Refused(f"Cannot read {path} from Proxmox") from None
+
+
+def dashboard_access(vmid, token):
+    principal = cfg.get("dashboard_token_id", "")
+    require(re.fullmatch(r"[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+![A-Za-z0-9_.-]+", principal),
+            "Invalid dashboard token ID")
+    grants = {(row["type"], row["ugid"]) for row in inventory(token, "access/acl")
+              if row["path"] == f"/vms/{vmid}" and row["roleid"] == "NashCloudPower"}
+    require({("token", principal), ("user", principal.split("!")[0])} <= grants,
+            "Missing dashboard permissions on the reserved VMID. Check slot access.")
+
+
+def publish_guests():
+    guests = {}
+    for slot in cfg["slots"]:
+        directory = STATE / slot / "terraform/proxmox"
+        receipt = directory / "dashboard.json"
+        if receipt.is_file() and (directory / "claimed").is_file() and (directory / "terraform.tfstate").is_file():
+            guests[slot] = json.loads(receipt.read_text())
+    # Only the identity map is readable by the dashboard group. Keep Terraform state private.
+    temp = SOCKET.with_name("managed.tmp")
+    temp.write_text(json.dumps(guests))
+    temp.chmod(0o640)
+    temp.replace(SOCKET.with_name("managed.json"))
+
+
+def enroll(guest, token, work):
+    vmid = guest["id"]
+    kind = "qemu" if guest["kind"] == "vm" else "lxc"
+    # Cluster inventory can lag a successful create by a few seconds.
+    for attempt in range(6):
+        matches = [g for g in inventory(token, "cluster/resources?type=vm") if g.get("vmid") == vmid]
+        if matches or attempt == 5:
+            break
+        time.sleep(2)
+    require(len(matches) == 1 and not matches[0].get("template") and not matches[0].get("lock") and
+            (matches[0].get("type"), matches[0].get("name"), matches[0].get("node")) ==
+            (kind, guest["name"], guest["node"]) and (work / "terraform.tfstate").is_file(),
+            "Guest created. Cannot verify its identity for dashboard management. Check the slot.")
+    dashboard_access(vmid, token)
+    temp = work / "dashboard.tmp"
+    temp.write_text(json.dumps([kind, guest["name"]]))
+    temp.replace(work / "dashboard.json")
+    publish_guests()
+
+
 def launch_checks(guest, token, report):
     def read(path):
-        try:
-            response = requests.get(cfg["endpoint"] + "api2/json/" + path,
-                                    headers={"Authorization": "PVEAPIToken=" + token},
-                                    verify=str(ROOT / "ca.pem"), timeout=10, allow_redirects=False)
-            response.raise_for_status()
-            rows = response.json()["data"]
-            require(response.status_code == 200 and isinstance(rows, list) and
-                    all(isinstance(row, dict) for row in rows), f"Invalid inventory for {path}")
-            return rows
-        except (requests.RequestException, KeyError, TypeError, ValueError):
-            raise Refused(f"Cannot read {path} from Proxmox") from None
+        return inventory(token, path)
+
+    require(guest["name"] != "nc-controller" and not guest["name"].startswith("nc-recovery-"),
+            "Reserved infrastructure or recovery name")
+    dashboard_access(guest["id"], token)
+    report("Dashboard permissions verified · Automatic enrollment after creation")
 
     def one(rows, field, value):
         matches = [row for row in rows if row.get(field) == value]
@@ -308,6 +361,9 @@ def terraform(job, apply):
         marker.touch(exist_ok=False)
         run("apply", "-input=false", "-no-color", plan.name)
         plan.unlink()
+        event(job, "Guest created · Verifying dashboard enrollment")
+        enroll(inputs, token, work)
+        event(job, "Dashboard management enabled")
         return
     for name in ("main.tf", ".terraform.lock.hcl", "guest.tf"):
         shutil.copyfile(ROOT / "terraform/proxmox" / name, work / name)
@@ -480,6 +536,7 @@ if __name__ == "__main__":
         jobs = json.loads(HISTORY.read_text())
         if jobs and jobs[0]["status"] in ("checking", "review", "applying", "approved"):
             event(jobs[0], "Runner restarted. Verify state before retrying.", "interrupted")
+    publish_guests()
     SOCKET.unlink(missing_ok=True)
     with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
         SOCKET.chmod(0o660)

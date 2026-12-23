@@ -1058,9 +1058,9 @@ server repeats the checks and consumes the review before sending one write.
 Never retry an uncertain request until you inspect the task in Proxmox.
 
 Pause, resume, reset, force stop and snapshot deletion require an exact VMID, guest type and name
-in the private `MANAGED_GUESTS` map in cloud.json. Keys are decimal VMID
-strings. Values are arrays of the PVE type and name. Approve changes to
-this list separately. Protected IDs always take precedence. The dashboard
+in the private `MANAGED_GUESTS` map or the [runner enrollment registry](#dashboard-enrollment).
+Static keys are decimal VMID strings. Values are arrays of the PVE type and name.
+Approve changes to the static list separately. Protected IDs always take precedence. The dashboard
 also checks the current PVE permission. It never overrides locks or forces
 snapshot metadata removal. Refresh after a backup releases its lock.
 If PVE reports no local snapshot support, use **Back up now** for PBS.
@@ -1469,7 +1469,7 @@ PBS records before recovery. Never retry automatically or delete evidence.
 
 1. Choose **Terraform** to preview a new unprivileged Debian LXC or a VM with a Debian installer.
    Supply an Ed25519 public key for LXC root access. Complete VM setup through the direct node
-   console using the displayed address and gateway. No new power ACL is granted to the console.
+   console using the displayed address and gateway. The runner enrolls verified new guests automatically.
 2. Choose **Ansible** for LibreSpeed, Show Dashboard, Spot Dashboard or Shlink. Select the full application or
    just service enablement/start. Check mode estimates changes and may report downloads.
 3. Review the latest job and choose Apply or Discard within 15 minutes. Apply runs the saved
@@ -1491,6 +1491,26 @@ ID and name, the online host’s free RAM, storage type and available space
 the active bridge’s VLAN range. Changed launch inputs require a fresh preview.
 A failed check leaves the slot unclaimed. These checks do not reserve capacity,
 verify image contents or prove the assigned IP is unused.
+
+### Dashboard enrollment
+
+For new VM and LXC launches through the dedicated runner, the job checks
+the dashboard user and token for the guest-specific `NashCloudPower` role
+before preview and again before apply. This also applies to CLI slot launches.
+A missing assignment blocks creation before claiming the slot.
+
+After Terraform succeeds, the runner checks the live VMID, type, name, node,
+template flag, lock, local state and both role assignments. It writes an
+identity record under the claimed slot and publishes only IDs, types and
+names to `/run/nash-runner/managed.json`. Refresh inventory to see the guest.
+A runner restart regenerates that file from configured claims with state
+and a successful enrollment record. An enrollment failure after creation
+leaves the guest and claim intact. Inspect them before any recovery.
+
+Static identities take precedence. Protected IDs remain excluded. The
+controller, recovery copies, access services and guests created outside
+the slot workflow never enroll automatically. Check effective permissions
+and the exact identity separately before adding a preexisting guest.
 
 ### Follow automation jobs
 
@@ -1662,6 +1682,22 @@ PVEDatastoreUser on the destination datastore, PVESDNUser on the bridge VLAN and
 only on each reserved VMID. Deliver the full token ID, equals sign and secret over a protected
 channel to root-only /etc/nash-runner/provision on the guest. Never copy personal keys or HCP logins.
 Pin all target SSH host keys by address from a trusted management channel.
+
+For dashboard enrollment set `RUNNER_ENROLLMENT` to true in private cloud.json.
+Set `dashboard_token_id` in private runner.json to the dashboard token ID
+only, without the equals sign or secret. Deploy both configurations.
+Reserve each new slot as above. With a signed grant on the configured PVE
+node, run the following from the repository root for that approved empty VMID.
+
+```sh
+python3 console/slot_access.py "$VMID" --grant
+python3 console/slot_access.py "$VMID"
+```
+
+The first command assigns the management role to both dashboard principals
+on that reserved path only. The second checks the assignment. The runner
+cannot grant ACLs. Never reuse a reserved ID for a different guest. Revoke
+both sets of ACLs before retiring a slot. Do not erase claims or state.
 
 Add spot_dashboard and shlink to targets. Supply the existing private Spot and Shlink
 variable files in their deployment directories. The playbook selects the application

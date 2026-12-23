@@ -627,8 +627,30 @@ def collect(cfg):
     return data
 
 
+RUNNER_GUESTS = Path("/run/nash-runner/managed.json")
+
+
+def runner_guests(cfg):
+    if not cfg.get("RUNNER_ENROLLMENT"):
+        return {}
+    try:
+        records = json.loads(RUNNER_GUESTS.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(records, dict):
+        return {}
+    return {slot: value for slot, value in records.items()
+            if slot.isdecimal() and isinstance(value, list) and len(value) == 2 and value[0] in ("qemu", "lxc")
+            and isinstance(value[1], str) and re.fullmatch(r"nc-[a-z][a-z0-9-]{0,36}[a-z0-9]", value[1])
+            and value[1] != "nc-controller" and not value[1].startswith("nc-recovery-")
+            and int(slot) not in cfg.get("ACCESS_SERVICES", [])}
+
+
 def managed(cfg, guest):
-    identity = cfg.get("MANAGED_GUESTS", {}).get(str(guest["vmid"]))
+    slot = str(guest["vmid"])
+    identity = cfg.get("MANAGED_GUESTS", {}).get(slot)
+    if identity is None and not guest.get("template"):
+        identity = runner_guests(cfg).get(slot)
     return identity == [guest["type"], guest.get("name")] and guest["vmid"] not in cfg["PROTECTED"]
 
 

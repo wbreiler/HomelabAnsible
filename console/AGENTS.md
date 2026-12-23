@@ -334,6 +334,12 @@ of one local snapshot. Enforce MANAGED_GUESTS and live ACLs. Never force
 metadata removal, skip locks, delete a guest, or roll it back.
 Run check_guest_actions.py after guest control changes. Inspect all refusals.
 Reuse the runner's create-only workflow for both Instances launch forms.
+Prepare dashboard ACLs only for explicitly reserved unused VMIDs with
+slot_access.py. Never grant permission management to the runner. Verify
+both dashboard assignments before preview, apply and enrollment. Require
+successful creation, exact live identity, claim and state before publishing.
+Keep static identities, protected IDs and the controller exclusion intact.
+Never infer enrollment from tags, names, job history or existing state alone.
 Expose only slot occupancy and approved placement fields. Keep claimed
 or state-bearing slots unavailable at preview and apply. Never clear a claim.
 Keep launch estimates advisory. Match local storage and images to the

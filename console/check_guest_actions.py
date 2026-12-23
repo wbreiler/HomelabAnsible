@@ -62,7 +62,7 @@ if __name__ == "__main__":
     collect.api = lambda cfg, path: get(cfg, path)
     guests = collect.api(cfg, "/cluster/resources?type=vm")
     actual = {str(g["vmid"]) for g in guests if collect.managed(cfg, g)}
-    if not actual or actual != set(cfg["MANAGED_GUESTS"]):
+    if not actual or actual != set(cfg["MANAGED_GUESTS"]) | set(collect.runner_guests(cfg)):
         sys.exit("Managed guest identities changed. Review the private configuration.")
     access = set(cfg.get("ACCESS_SERVICES", []))
     if not {str(i) for i in access} <= actual:
