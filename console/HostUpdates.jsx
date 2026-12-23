@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Button, ExpandableSection, FormField, Input, Modal, SpaceBetween, Table } from "@cloudscape-design/components";
+import { Alert, Button, Checkbox, ExpandableSection, FormField, Input, Modal, SpaceBetween, Table } from "@cloudscape-design/components";
 
 const messages = {
+  planning: "Checking every active guest and combined destination capacity. No moves have started.",
+  blocked: "Evacuation blocked. Resolve all blockers and review again. No guests moved.",
+  draining: "Rechecking the approved guest list and destination capacity…",
+  submitting: "Submitting one migration. Check the activity log if interrupted.",
+  moving: "Waiting for Proxmox to finish the move and verify placement…",
+  between: "Checking the next guest…",
   queued: "Waiting for the host to check packages…",
   checking: "Refreshing package indexes and checking dependencies…",
   approved: "Waiting for the host to accept the approved plan…",
@@ -15,6 +21,36 @@ const messages = {
   expired: "The request expired. Start a new review.",
   current: "No package changes found at the last check.",
 };
+
+function Evacuation({ job, submit, sending }) {
+  const [accepted, setAccepted] = useState([]);
+  const services = job.moves.filter(m => m.access).map(m => m.spec.name);
+  const ready = job.status === "evacuation" && job.challenge && job.mine;
+  return <SpaceBetween size="s">
+    <strong>{job.moved} of {job.moves.length} guests moved from {job.moves[0]?.spec.host || "this host"} to {job.target}</strong>
+    {!!job.moves.length && <Table variant="embedded" wrapLines items={job.moves}
+      columnDefinitions={[
+        { id: "guest", header: "Guest", cell: m => m.spec.id + " · " + m.spec.name },
+        { id: "move", header: "Migration", cell: m => m.block || <ExpandableSection headerText={m.mode}>
+          {m.notes.map((note, i) => <div key={i}>{note}</div>)}</ExpandableSection> },
+      ]} />}
+    {job.moves.some(m => m.block) && <div>Capacity totals exclude blocked guests.</div>}
+    {job.totals.map(r => <div key={r.resource}>{r.resource} · {(r.required / 2 ** 30).toFixed(1)} GiB required
+      / {(r.free / 2 ** 30).toFixed(1)} GiB available {r.required > r.free && <strong> · Insufficient capacity</strong>}</div>)}
+    {ready && <>
+      <Alert type="warning">Containers restart during migration. Guests stay on {job.target}.
+        If any move fails, installation stops. Reboot requires separate confirmation.</Alert>
+      {services.map(name => <Checkbox key={name} checked={accepted.includes(name)}
+        onChange={e => setAccepted(old => e.detail.checked ? [...old, name] : old.filter(n => n !== name))}>
+        I can reach Proxmox independently if moving {name} disconnects me.
+      </Checkbox>)}
+      <Button variant="primary" disabled={sending || !job.online || !services.every(name => accepted.includes(name))}
+        onClick={() => submit({ action: "evacuate", id: job.id, challenge: job.challenge, access: services })}>
+        {job.moves.length ? "Move guests and install updates" : "Install updates on empty host"}
+      </Button>
+    </>}
+  </SpaceBetween>;
+}
 
 function Maintenance({ host }) {
   const [job, show] = useState(null);
@@ -79,6 +115,7 @@ function Maintenance({ host }) {
       {["installing", "rebooting"].includes(job.status) && Date.now() > job.until * 1000 && " Result pending. Check the worker before taking other action."}
     </Alert>}
     {job?.reboot && <Alert type="warning">The host reports that a reboot is required.</Alert>}
+    {job?.moves && <Evacuation key={job.id} job={job} submit={submit} sending={sending} />}
     {confirm && <>
       <Button onClick={() => dismiss("")}>Review reboot</Button>
       <Modal visible={dismissed !== job.challenge}
@@ -92,9 +129,8 @@ function Maintenance({ host }) {
           </Button></span>
         </SpaceBetween>}>
         {job.error && <Alert type="error">{job.error}</Alert>}
-        <Alert type="warning" header="This will interrupt running guests">
-          Virtual machines and containers on {host} may shut down. Nash Cloud and remote access may disconnect.
-          Move critical guests first. Confirmation expires at {new Date(job.until * 1000).toLocaleTimeString()}.
+        <Alert type="warning" header="This will take the host offline">
+          The worker will check that {host} is still empty. Host connections will drop. Confirmation expires at {new Date(job.until * 1000).toLocaleTimeString()}.
         </Alert>
       </Modal>
     </>}
@@ -119,7 +155,7 @@ function Maintenance({ host }) {
         <Button disabled={!job.online || sending || name !== host}
           onClick={() => submit({ action: "install-reboot", id: job.id, confirm: name })}>Update and reboot…</Button>
       </SpaceBetween>
-      <div>Update and reboot asks for confirmation after the packages install.</div>
+      <div>Update and reboot starts with an evacuation plan. Review all moves before installing. Stopped guests stay in place.</div>
     </>}
   </SpaceBetween>;
 }

@@ -1598,7 +1598,7 @@ def console_owner():
     return task_ref(cookie) if cookie else None
 
 
-host_updates.register(app, private, console_owner)
+host_updates.register(app, private, console_owner, cfg=cfg)
 
 
 def console_target(body):

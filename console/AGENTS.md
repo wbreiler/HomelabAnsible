@@ -3,13 +3,18 @@
 Follow the [deployment and test guide](README.md). Keep the collector read-only.
 Keep host package writes in the separate host worker. Require one session-bound
 review, typed host name, exact package plan, quorum and both hosts online.
+For Update and reboot only, require one session-bound evacuation plan before
+installing. Require separate acknowledgment for each access service. Exclude
+stopped guests. Block the entire plan on any refusal or aggregate shortfall.
+Recheck every move, serialize submissions and verify task and placement.
+Never repeat an uncertain submission. Recheck packages and the empty host.
 Only offer a reboot after a successful opted-in install. Require a separate
 single-use confirmation in the original session. Check both hosts for active
 tasks. Verify a changed boot ID, quorum and services before releasing the queue.
 Never replay a reboot or install, remove packages or update guests. Preserve
 the single web process, persistent queue and per-host HTTPS credentials.
 Run test_host_updates.py with simulated installation and reboot.
-Limit PVE API writes to managed guest console connections, power, reviewed single-guest migration, snapshot creation and deletion,
+Limit PVE API writes to managed guest console connections, power, reviewed single-guest migration, approved host evacuation, snapshot creation and deletion,
 one Mnemosyne backup, individually approved controller jobs and the separate
 worker's approved single-create plans.
 For interactive consoles require exact Origin, Pocket ID owner, running state,
@@ -421,7 +426,7 @@ the browser and return a nonzero exit code for incomplete or short capacity.
 Keep migration checks read-only. Use the same live review for each managed
 guest and known peer without issuing approval tokens or queuing tasks.
 Treat stale inventory and unavailable checks separately from refusals.
-A destination link may only preselect a peer. Preserve individual review,
+A destination link may only preselect a peer. Outside host evacuation, preserve individual review,
 access-service acknowledgment and confirmation.
 For host CPU VMs, run destination checks before offering shutdown guidance.
 Never issue a live migration review for a running host CPU VM. Keep offline

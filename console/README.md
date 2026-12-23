@@ -190,12 +190,32 @@ Open **Hosts → select one host → Host updates → Review updates**.
 This refreshes APT indexes and computes the upgrade on that host.
 Check installed and candidate versions, including new dependencies.
 Type the host name in the same session within ten minutes.
-Choose **Install updates** to leave the host running or **Update and reboot**
-to request a separate confirmation after installation succeeds. Starting a
-new review replaces a previous unapproved plan.
+Choose **Install updates** to update in place without a reboot.
+Choose **Update and reboot** to prepare a migration plan first.
+Starting a new review replaces the previous unapproved plan.
 
-**Warning** A reboot can shut down guests and disconnect Nash Cloud or
-remote access. Move critical guests first. Verify independent access.
+**Warning** Container migrations restart the containers. Moving the proxy,
+login, subnet router or Nash Cloud can disconnect you. Verify independent
+Proxmox access before approving. Stopped guests stay in place.
+
+1. Review the running guests, peer, migration modes and combined capacity.
+   A blocked guest or insufficient capacity stops the whole plan before any move.
+2. Acknowledge each access service separately. Choose **Move guests and
+   install updates** once. The empty-host option skips migration.
+3. Watch the verified count. The console moves one guest at a time, with
+   access services last. It checks each task and destination before continuing.
+   Guests stay on the destination. Review Terraform drift before the next apply.
+4. After evacuation the worker refreshes the package plan. Installation
+   requires the same packages and versions and no active local guests.
+   A new guest also blocks reboot. Check the activity log after a failed
+   move. Completed moves stay in place. No migration request is replayed.
+
+Approval starts a two-hour execution window. The host worker polls resume
+task verification when the console returns after its own migration.
+A lost submission response stops the plan. Inspect placement before retrying.
+The migration checks page remains read-only.
+
+After a successful installation, verify independent access again.
 Select **Reboot now** in the confirmation dialog for the named host.
 **Keep running** cancels the reboot. Escape closes the dialog. Use
 **Review reboot** to reopen it within ten minutes in the same session.

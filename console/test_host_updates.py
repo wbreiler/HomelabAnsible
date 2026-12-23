@@ -1,6 +1,7 @@
 """Run on Debian with Flask. No live package manager or network access."""
 import json
 import sys
+import time
 import tempfile
 from contextlib import nullcontext
 from pathlib import Path
@@ -19,7 +20,7 @@ with tempfile.TemporaryDirectory() as folder:
         h: dict(ip="127.0.0.1", token=h) for h in ("a", "b")
     }))
     user = "one"
-    host_updates.register(app, root, lambda: user, root / "job.json")
+    host_updates.register(app, root, lambda: user, root / "job.json", cfg=dict(MANAGED_GUESTS={"1": ["lxc", "login"]}, PROTECTED=[], ACCESS_SERVICES=[1]))
     client = app.test_client()
 
     def post(body, host="a"):
@@ -61,11 +62,72 @@ with tempfile.TemporaryDirectory() as folder:
     assert status()["status"] == "completed" and status()["reboot"] and post(install) == 409
 
     assert post(dict(install, action="reboot")) == 409
-    for outcome in ("skip", "failed", "reboot"):
+    def wait_for(state):
+        for _ in range(200):
+            if status().get("status") == state:
+                return
+            time.sleep(.01)
+        raise AssertionError(status()["status"])
+
+    guest = dict(vmid=1, name="login", node="a", type="lxc", status="running")
+    def fake_plan(cfg, spec, capacity=None):
+        if capacity is not None:
+            capacity.append(dict(resource="RAM", required=1, free=2))
+        return "/nodes/a/lxc/1/migrate", dict(target="b", restart=1), "digest", []
+
+    def fake_api(cfg, path, method="GET", data=None):
+        if method == "POST":
+            assert guest["node"] == "a" and data == dict(target="b", restart=1)
+            if outcome == "move-failed":
+                raise ValueError("uncertain submission")
+            guest["node"] = "b"
+            return "UPID:a:1"
+        if path.endswith("/status"):
+            return dict(upid="UPID:a:1", status="stopped", exitstatus="OK")
+        assert path == "/cluster/resources?type=vm"
+        return [guest]
+
+    first = dict(guest, vmid=2, name="ordinary")
+    last = dict(guest, vmid=3, name="other")
+    cfg = dict(PROTECTED=[], ACCESS_SERVICES=[1],
+               MANAGED_GUESTS={str(g["vmid"]): ["lxc", g["name"]] for g in [first, guest, last]})
+    with patch("collect.api", return_value=[guest, first, last, dict(guest, vmid=4, status="stopped")]), \
+            patch("collect.review", fake_plan):
+        plan = dict(host="a", target="b", status="planning")
+        host_updates.drain(cfg, plan, Mock())
+        assert plan["status"] == "blocked" and plan["totals"][0]["required"] == 3
+        assert [m["spec"]["id"] for m in plan["moves"]] == [2, 3, 1]
+
+    for outcome in ("skip", "failed", "reboot", "changed", "blocked", "move-failed"):
+        guest["node"] = "a"
+        guest["name"] = "excluded" if outcome == "blocked" else "login"
         assert post(review) == 202
         request = poll().json
         poll(dict(request, packages=rows, reboot=False))
-        assert post(dict(install, action="install-reboot", id=request["id"])) == 202
+        with patch("collect.api", fake_api), patch("collect.review", fake_plan), patch("collect.verify_placement") as verify:
+            assert post(dict(install, action="install-reboot", id=request["id"])) == 202
+            if outcome == "blocked":
+                wait_for("blocked")
+                assert guest["node"] == "a" and poll().status_code == 204
+                continue
+            wait_for("evacuation")
+            approve = dict(action="evacuate", id=request["id"], challenge=status()["challenge"], access=[])
+            assert post(approve) == 409 and guest["node"] == "a"
+            approve["access"] = ["login"]
+            assert post(approve) == 202 and post(approve) == 409
+            if outcome == "move-failed":
+                wait_for("failed")
+                assert poll().status_code == 204 and "challenge" not in status()
+                continue
+            wait_for("queued")
+            verify.assert_called_once()
+            assert guest["node"] == "b"
+        recheck = poll().json
+        assert recheck["action"] == "review"
+        poll(dict(recheck, packages=[] if outcome == "changed" else rows, reboot=False))
+        if outcome == "changed":
+            assert status()["status"] == "failed" and poll().status_code == 204
+            continue
         command = poll().json
         assert command["prompt"] and command["action"] == "install"
         if outcome == "failed":
@@ -123,7 +185,7 @@ with tempfile.TemporaryDirectory() as folder:
         cache.commit.assert_called_once_with(allow_unauthenticated=False)
     with patch.object(worker, "INSTALLED", root / "installed"), patch.object(worker, "RESULT", root / "result"), \
             patch.object(worker, "BOOT", root / "boot"), patch.object(worker, "healthy") as health, \
-            patch.object(worker, "idle") as idle, patch.object(worker.subprocess, "run") as run:
+            patch.object(worker, "empty", return_value=True) as empty, patch.object(worker, "idle") as idle, patch.object(worker.subprocess, "run") as run:
         worker.BOOT.write_text("before")
         assert worker.reboot("a", restart)["error"] == "reboot"
         worker.save(worker.INSTALLED, dict(id=restart["id"], boot="before", until=10**10))
@@ -134,6 +196,10 @@ with tempfile.TemporaryDirectory() as folder:
         health.return_value = False
         assert worker.reboot("a", restart)["error"] == "blocked"
         health.return_value = True
+        empty.return_value = False
+        health.return_value = True
+        assert worker.reboot("a", restart)["error"] == "blocked"
+        empty.return_value = True
         run.assert_not_called()
         run.return_value.returncode = 0
         assert worker.reboot("a", restart) is None

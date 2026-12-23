@@ -73,6 +73,8 @@ def execute(host, job):
                 return dict(error=error)
             if not healthy(host):
                 return dict(error="cluster")
+            if job.get("prompt") and not empty(host):
+                return dict(error="occupied")
             REVIEW.unlink()
             error = "install"
             if not cache.commit(allow_unauthenticated=False):
@@ -83,6 +85,15 @@ def execute(host, job):
     except Exception as exc:
         print(error, type(exc).__name__, file=sys.stderr)
         return dict(error=error)
+
+
+def empty(host):
+    for kind in ("lxc", "qemu"):
+        guests = json.loads(subprocess.check_output(
+            ["pvesh", "get", f"/nodes/{host}/{kind}", "--output-format", "json"], timeout=15))
+        if not isinstance(guests, list) or any(g.get("status") != "stopped" or g.get("lock") for g in guests):
+            return False
+    return True
 
 
 def idle():
@@ -100,7 +111,7 @@ def reboot(host, job):
             or time.time() >= installed["until"]):
         return dict(error="reboot")
     try:
-        if not healthy(host) or not idle() or not healthy(host):
+        if not healthy(host) or not idle() or not empty(host) or not healthy(host):
             return dict(error="blocked")
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         return dict(error="blocked")
