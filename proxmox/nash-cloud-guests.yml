@@ -71,7 +71,7 @@
         src: "../console/{{ item }}"
         dest: "/opt/nash-cloud/{{ item }}"
         mode: '0644'
-      loop: [collect.py, server.py]
+      loop: [collect.py, host_updates.py, server.py]
       notify: Restart Nash Cloud
 
     - name: Install compiled Cloudscape assets

@@ -1622,6 +1622,9 @@ The [Cloudscape console](../console/README.md) uses a dedicated LXC, Pocket ID,
 guest-scoped PVE power controls and audit-only PBS inventory. See the
 [private TLS route](docs/local-services.md#nash-cloud).
 
+For host package maintenance see [Host updates](../console/README.md#host-updates).
+The guest playbook ships the web module. Separate host timers require explicit enrollment.
+
 Use [the worker setup](../console/README.md#install-the-worker) for nash-runner.yml.
 LibreSpeed, Show Dashboard, Shlink and Spot Dashboard support the services tag.
 The runner uses host-encrypted settings and separate SSH keys for Shlink and Spot.
