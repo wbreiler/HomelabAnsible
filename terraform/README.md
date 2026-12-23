@@ -39,6 +39,12 @@ for its shared local input, stopped-guest plan, and Ansible entry point.
 
 ## Retired guests
 
+On 2026-12-23, the cluster retired Vex (VM 134) and both disks.
+The controller removed the VM, installer identity, readiness and PXE records.
+PBS removed the VM 134 backup groups from mneme and pbs-backup in the
+cluster-nash namespace. These groups included the earlier LANCache backups.
+The frozen HCP copy predates this retirement.
+
 On 2026-12-19, state-only cleanup retired the stale Qwen binding for CT 109
 and the absent iSCSI pilot VM 141. CT 109 belongs to Nash Cloud. Preserve the
 pilot installer identity, ISO and upload when excluding the retired VM and
@@ -48,8 +54,8 @@ On 2026-12-15, Terraform removed DotCord (CT 136) and its 8 GiB root volume.
 PBS retained the guest backups. Check current retention before recovery.
 
 On 2026-12-02, the cluster retired LANCache (VM 134), the Mineways Windows
-guest (VM 135), and the Windows RE workstation (VM 138). PBS retains their
-system backups. The LANCache data disk held rebuildable cache data and was
+guest (VM 135), and the Windows RE workstation (VM 138). PBS initially retained
+their system backups. The LANCache data disk held rebuildable cache data and was
 excluded from backup. The Windows RE connector and SSH workflow belonged to
 the retired VM. SABnzbd (CT 109) was also retired, with its PBS backup and
 shared NFS downloads retained.
@@ -744,10 +750,6 @@ are two CPU cores with a matching limit, 2 GiB memory, and one 24 GiB SCSI disk.
 Normal VMs enable host boot and backup of the system disk. Validation VMs
 explicitly disable both. The existing cluster backup policy determines coverage.
 No HA or replication policy is added automatically.
-
-The `vex` VM uses the Proxmox CPU type `host` (host CPU passthrough).
-The shared installer declares `x86-64-v2-AES`. When rebuilding `vex`, check
-that its CPU type is `host` before starting the VM.
 
 For a disposable game cache, set `cache_disk_gb` in the installation entry.
 Terraform attaches a separate `scsi1` disk on the selected datastore with

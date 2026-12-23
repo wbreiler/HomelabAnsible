@@ -50,6 +50,8 @@ a backend switch, state push or apply.
 Check the [retired guest record](README.md#retired-guests) before reusing old
 deployment notes. For current datastore IDs, media content types, and ownership
 rules, follow the [Erebus storage guide](README.md#erebus-storage).
+VM 134 previously belonged to LANCache and Vex. Exclude both retired guests
+when reconciling an older recovery copy. Verify any new owner separately.
 
 `scripts/deploy_guest.py PROFILE` applies infrastructure and runs Ansible.
 It is not a diagnostic command. Use it only within an authorized deployment.
