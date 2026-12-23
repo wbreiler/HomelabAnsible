@@ -2,6 +2,15 @@
 
 This file provides guidance to AI code assistants when working with code in this repository.
 
+## Codex SSH
+
+Follow the [Codex SSH procedure](README.md#codex-ssh) before direct SSH
+or live Ansible runs. Prefer a container grant over a node grant. Check
+the current node and CTID before each grant. Keep the CA private key on
+the operator Mac. Never add it to an SSH agent. Do not modify the shared
+PVE authorized keys file. Run `bash tests/test-codex-ssh.sh` from this
+directory after changes to the signer or forced command.
+
 ## Guest provisioning ownership
 
 The offsite observer defaults to console-only administration. For explicitly

@@ -1,0 +1,47 @@
+---
+- name: Install host-specific Codex SSH access
+  hosts: proxmox_cluster:pbs_nodes
+  gather_facts: false
+  vars:
+    read_key: "{{ lookup('ansible.builtin.file', '~/.ssh/codex-read.pub') }}"
+    ca_key: "{{ lookup('ansible.builtin.file', '~/.ssh/codex-admin-ca.pub') }}"
+  tasks:
+    - name: Validate the controller keys and certificate principal
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^[a-z0-9-]+$')
+          - read_key is match('^ssh-ed25519 [A-Za-z0-9+/]{68} codex-read$')
+          - ca_key is match('^ssh-ed25519 [A-Za-z0-9+/]{68} codex-admin-ca$')
+          - read_key.split()[1] != ca_key.split()[1]
+
+    - name: Verify the local key file and root SSH policy
+      ansible.builtin.shell: |
+        set -euo pipefail
+        test ! -L /root/.ssh/authorized_keys2
+        test "$(hostname -s)" = "{{ inventory_hostname }}"
+        /usr/sbin/sshd -T | grep -w '^authorizedkeysfile .*\.ssh/authorized_keys2'
+      args:
+        executable: /bin/bash
+      changed_when: false
+      check_mode: false
+
+    - name: Install the fixed read commands and deadline check
+      ansible.builtin.copy:
+        src: files/codex-command
+        dest: /usr/local/sbin/codex-command
+        owner: root
+        group: root
+        mode: "0755"
+        validate: /bin/bash -n %s
+
+    - name: Trust restricted reads and node-specific certificates locally
+      ansible.builtin.blockinfile:
+        path: /root/.ssh/authorized_keys2
+        marker: "# {mark} ANSIBLE CODEX SSH"
+        create: true
+        owner: root
+        group: root
+        mode: "0600"
+        block: |
+          restrict,command="/usr/local/sbin/codex-command read" {{ read_key }}
+          restrict,cert-authority,principals="codex-{{ inventory_hostname }}" {{ ca_key }}

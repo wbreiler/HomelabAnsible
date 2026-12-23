@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Use codex-ssh read|approve|admin NODE[:CTID] [COMMAND]."""
+import argparse
+import datetime
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("action", choices=["read", "approve", "admin"])
+parser.add_argument("target")
+parser.add_argument("command", nargs="?")
+args = parser.parse_args()
+if not re.fullmatch(r"(?:atlas|prometheus)(?::[1-9][0-9]{2,8})?|mnemosyne", args.target):
+    parser.error("Use atlas, prometheus or mnemosyne. Only PVE nodes accept :CTID.")
+node, _, guest = args.target.partition(":")
+directory = Path.home() / ".ssh"
+key = directory / ("codex-admin-" + args.target)
+if args.action == "approve":
+    if args.command is not None:
+        parser.error("Approval grants one hour of root access to the target, not one command.")
+    os.umask(0o077)
+    start = int(time.time())
+    end = start + 3600
+
+    def utc(epoch):
+        return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y%m%d%H%M%SZ")
+
+    print(f"Grant root on {args.target} until {utc(end)}? Enter the CA passphrase to sign.", flush=True)
+    # Generate a new key for each grant. Never sign a caller-supplied public key.
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        new = Path(tmp) / "key"
+        subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", new], check=True)
+        subprocess.run([
+            "/usr/bin/ssh-keygen", "-s", directory / "codex-admin-ca",
+            "-I", f"codex-{args.target}-{start}", "-z", str(start), "-n", f"codex-{node}",
+            "-V", f"{utc(start)}:{utc(end)}", "-O", "clear",
+            "-O", f"force-command=/usr/local/sbin/codex-command admin {end} {guest or 'host'}",
+            str(new) + ".pub",
+        ], check=True)
+        new.replace(key)
+        Path(tmp, "key-cert.pub").replace(str(key) + "-cert.pub")
+else:
+    if not args.command:
+        parser.error("Specify a command. Read checks are status, disk, memory, failed, guests and vms.")
+    command = args.command
+    if args.action == "read":
+        key = directory / "codex-read"
+        # Keep SSH from consuming the next target in a piped loop.
+        with open(os.devnull) as null:
+            os.dup2(null.fileno(), 0)
+        if guest:
+            command = guest + " " + command
+    elif not Path(str(key) + "-cert.pub").exists():
+        parser.error(f"Ask the operator to run proxmox/codex-ssh approve {args.target}")
+    config = subprocess.check_output(["/usr/bin/ssh", "-G", "-T", node + ".wbreiler.com"], text=True)
+    host = next(line.split()[1] for line in config.splitlines() if line.startswith("hostname "))
+    os.execv("/usr/bin/ssh", ["ssh", "-F", "/dev/null", "-S", "none", "-T", "-o", "BatchMode=yes",
+                             "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes",
+                             "-o", "StrictHostKeyChecking=yes", "-i", str(key), "root@" + host, command])

@@ -6,6 +6,63 @@ This Ansible project automates the setup of a Proxmox VE cluster with PBS backup
 **PBS Server**: mnemosyne (10.10.20.2, `pbs_nodes` inventory group)
 **Second play**: `site.yml` also applies network tuning to both proxmox_cluster and pbs_nodes groups
 
+## Codex SSH
+
+From the repository root, use the Mac aliases for `atlas`, `prometheus`
+and `mnemosyne`. The helper obtains the address from the corresponding
+`.wbreiler.com` alias. It requires a verified host key for that address.
+It disables connection sharing and the SSH agent.
+
+1. List containers with `proxmox/codex-ssh read atlas guests`.
+2. Check one with `proxmox/codex-ssh read atlas:124 status`.
+3. In your own Terminal, run `proxmox/codex-ssh approve atlas:124` and enter the CA passphrase.
+4. Verify the grant with `proxmox/codex-ssh admin atlas:124 'id -u'`.
+
+The permanent key accepts only `status`, `memory`, `disk`, and `failed`,
+plus `guests` and `vms` on PVE. The root forced command rejects other
+input. Containers use `pct exec` through their current node. This leaves
+guest SSH and firewalls unchanged. VM listing does not grant VM access.
+
+**A node grant gives full root access.** PVE root can control the cluster.
+Prefer a container target. The signed command binds it to the numeric ID
+on that node. Do not reuse that ID during the grant. Each approval creates
+a fresh key and a one-hour OpenSSH user certificate. The server checks the
+deadline on each command and applies a timeout. Root can create persistent
+access or background jobs. Expiration cannot undo changes. The helper
+supports noninteractive commands. Existing Ansible profiles do not use it.
+
+**Isolation limit.** Codex shares the operator's macOS identity. It can
+access other SSH sockets, credentials and writable scripts. The repository
+instructions govern that access. For enforced separation, run Codex under
+a separate OS identity without operator credentials or sockets. Keep the
+signer and CA under operator control. Never share the passphrase.
+
+### Operator installation and recovery
+
+On a new Mac, create the keys once. Use a unique, nonempty CA passphrase.
+Refuse overwrites. Keep both private keys out of the repository.
+
+```sh
+ssh-keygen -t ed25519 -a 100 -f ~/.ssh/codex-admin-ca -C codex-admin-ca
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/codex-read -C codex-read
+cd proxmox
+ansible-playbook codex-access.yml --check --diff
+ansible-playbook codex-access.yml
+bash tests/test-codex-ssh.sh
+```
+
+Use the operator inventory and verified SSH sessions for installation.
+Check a second dry run for zero changes. Confirm that `read atlas id`
+returns 126. Check the certificate with
+`ssh-keygen -L -f ~/.ssh/codex-admin-atlas:124-cert.pub`.
+Expired key files remain under `~/.ssh` until the next grant replaces them.
+
+To disable new logins, remove only the ANSIBLE CODEX SSH block from
+`/root/.ssh/authorized_keys2` on each host through an operator session.
+Terminate active sessions separately. Leave the shared cluster file alone.
+Remove `/usr/local/sbin/codex-command` only after removal of the trust block.
+Replace compromised keys before you run the installation play again.
+
 ## Private Genealib viewer
 
 Build the snapshot with `node build.cjs` in the genealogy workspace. Use a dedicated
