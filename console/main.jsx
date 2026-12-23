@@ -286,8 +286,10 @@ function Dashboard({ d, rows }) {
         >
           {stores.slice(0, 5).map((s) => (
             <div className="pool" key={s.node + s.storage}>
-              <div>
-                <Link href={"#storage/" + token("storage", { Pool: s.storage, Host: s.shared ? "Shared" : s.node })}>{s.storage}</Link> · {s.shared ? "Shared" : s.node}
+              <div className="pool-label">
+                <div>
+                  <Link href={"#storage/" + token("storage", { Pool: s.storage, Host: s.shared ? "Shared" : s.node })}>{s.storage}</Link> · {s.shared ? "Shared" : s.node}
+                </div>
                 <span>{pct(s.disk / s.maxdisk)}</span>
               </div>
               <meter

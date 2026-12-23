@@ -166,9 +166,16 @@ small {
   margin: 10px 0 16px;
   font-size: 14px;
 }
-.pool span {
-  float: right;
+.pool-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.pool-label > span {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 meter {
   width: 100%;
