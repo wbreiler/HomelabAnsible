@@ -4,10 +4,10 @@ Universal guidance for agents working in the `minecraft/` project.
 
 ## What this repo does
 
-Automates existing Minecraft server configuration and modpack updates for a Proxmox cluster (`cluster-nash`, nodes: Prometheus and Atlas). Two components:
+Automates existing Minecraft server configuration and modpack updates on standalone Atlas. Two components:
 
 1. **`update-script/`** — Modpack update script deployed to each Minecraft server LXC
-2. **`ansible/`** — Configures existing guests over SSH only. Terraform owns LXC provisioning and HA policy.
+2. **`ansible/`** — Configures existing guests over SSH only. Terraform owns LXC provisioning. HA is retired.
 
 The Ansible role deploys and invokes `update-script/update-modpack.sh`; the
 controller-side `apply-manual-pack.sh` is run separately for manually managed

@@ -188,11 +188,9 @@ Use `site.yml --tags timezone` for guest-only timezone configuration.
 
 ## HA placement
 
-Terraform owns the imported HA resources and affinity rules. `ha.yml` now fails
-before any API call. The old HA fields in `servers.yml` are historical reference,
-not active desired state. Existing node priorities, strictness, failback, and
-rebalancing settings remain unchanged. Review policy changes in
-[Terraform](../terraform/README.md). The PVE HA service retains runtime control.
+Atlas became standalone on 2026-12-24. HA and replication ended.
+Keep the hourly PBS job. The HA fields in `servers.yml` are historical.
+`ha.yml` fails before any API call.
 
 On 2026-12-02, Atlas ran Minecraft CTs 113, 115, 116, 120, and 124 on its local
 `helios` SSD pool. Proxmox replicated them to Prometheus every 15 minutes.
