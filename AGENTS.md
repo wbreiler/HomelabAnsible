@@ -123,8 +123,9 @@ Keep PBS offsite jobs separate.
 
 Verify live state before infrastructure changes. These addresses are references.
 
-- Cluster `cluster-nash`: prometheus (10.10.30.3) and atlas (10.10.30.9) —
-  PVE 9 / Debian trixie.
+- Atlas (10.10.30.9) runs standalone PVE 9 / Debian trixie.
+  Keep Prometheus offline and isolated from shared storage. Do not recreate
+  `cluster-nash` or its HA rules. See [standalone Atlas](proxmox/README.md#standalone-atlas).
 - PBS: mnemosyne (10.10.20.2), local-ZFS-backed `mneme` datastore (`MainStore` is a role default).
 - TrueNAS: erebus (10.10.10.7, SSH port 2747), key auth via the configured SSH agent.
 - SSH public-key selectors: `~/.ssh/cluster.pub` (PVE/PBS),

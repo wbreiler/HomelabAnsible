@@ -114,10 +114,12 @@ Before committing, run `git status` and confirm none of the above appear.
 
 | Resource | Address |
 |---|---|
-| Proxmox nodes | prometheus 10.10.30.3, atlas 10.10.30.9 |
+| Standalone Proxmox host | atlas 10.10.30.9 |
 | PBS (mnemosyne) | 10.10.20.2 |
 | TrueNAS (erebus) | 10.10.10.7 (SSH port 2747) |
 | Core switch (Arista) | 192.168.1.222 — SVI gateways 10.10.10.2 (VLAN 10 ipmi), 10.10.20.1 (VLAN 20 storage), 10.10.30.1 (VLAN 30 proxmox-hosts), 10.10.40.1 (VLAN 40 proxmox-guests) |
 | apt-cacher-ng | 10.10.40.175:3142 (VLAN 40) |
 | Guest network | 10.10.40.0/24 (VLAN 40, bridge `vmbr0`) |
-| Corosync ring1 | 10.10.50.0/24 |
+
+Atlas became [standalone](proxmox/README.md#standalone-atlas) on 2026-12-24.
+Keep Prometheus offline until you isolate it from shared storage and remove its old cluster configuration.
