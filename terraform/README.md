@@ -4,6 +4,14 @@
 
 ## Active state owner
 
+Atlas became standalone on 2026-12-24. The live cutover removed HA resources,
+affinity rules and replication jobs. CTs 107, 121, 127 and 129 now start at
+boot. VM 122 stays off. All guests reside on Atlas. The controller API endpoint
+moved to Atlas. The cutover did not rewrite Terraform state or declarations.
+Before applying a plan, reconcile placement, boot flags, retired HA objects,
+media and storage node lists with the controller. Reject guest replacements
+and any attempt to recreate the cluster. Preserve the PBS namespace.
+
 The 2026-12-21 cutover moved ownership to the dedicated Nash Cloud controller.
 The original HCP workspace is locked at serial 205 as a recovery copy. The
 controller holds separate locked local states for the PBS connection and

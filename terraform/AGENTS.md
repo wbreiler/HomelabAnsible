@@ -9,7 +9,7 @@ Run Terraform and module tests from `terraform/proxmox/`.
 Terraform owns guest creation, hardware, boot declarations, backup jobs, HA
 policy, the PVE-to-PBS connection, and cached media. Ansible configures hosts
 and existing guest software. Do not move these resource owners into Ansible.
-HA retains runtime placement/power decisions. The IP-tag service retains tags.
+Atlas runs standalone. Check the [cutover notes](README.md#active-state-owner) before any plan. Do not restore HA. The IP-tag service retains tags.
 
 `proxmox/main.tf` pins Terraform and the Proxmox provider and enables TLS
 verification. Preserve the provider lockfile. Review version and checksum
