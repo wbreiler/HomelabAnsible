@@ -728,7 +728,8 @@ Keep router and Proxmox network configuration unchanged.
   original documents and inventories outside the web root and Git. Check the
   contents of `records/` before copying. Allow only the private proxy and loopback
   at the origin. See the [viewer guide](README.md#private-genealib-viewer).
-* `local-services.yml` manages a separate NPM configuration with private-peer
+* `local-services.yml` targets Atlas by default. Verify the proxy location with
+  `--list-hosts`. It manages a separate NPM configuration with private-peer
   admission checks. Keep route data in ignored cluster variables. Never add
   duplicate UI-managed NPM hosts for these names. Keep the `.env` and `.git`
   rules aligned with Zipline guest ingress. Test each HTTPS listener in isolation.

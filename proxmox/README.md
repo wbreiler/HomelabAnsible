@@ -1403,6 +1403,9 @@ This playbook is provided as-is for managing Proxmox infrastructure.
 
 ### Speedtest Tracker
 
+If the [private HTTPS proxy](docs/local-services.md) returns 502, compare the
+guest address with the upstream in `local_services_routes` before changing DNS.
+
 Deploy only this service with:
 
 ```bash

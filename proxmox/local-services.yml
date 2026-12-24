@@ -1,6 +1,6 @@
 ---
 - name: Configure private HTTPS routes on the existing proxy
-  hosts: "{{ local_services_proxy_node | default('prometheus') }}"
+  hosts: "{{ local_services_proxy_node | default('atlas') }}"
   gather_facts: false
   tasks:
     - name: Validate local service configuration

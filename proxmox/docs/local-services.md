@@ -25,8 +25,9 @@ For a separate application on an existing private DNS name, add an entry to
 and private ingress rules. It preserves the port in the upstream Host header
 and strips cookies from the shared hostname.
 
-The default proxy node is `prometheus`. Override `local_services_proxy_node`
-when the guest moves. Terraform still owns the guest. These commands only
+The default proxy node is `atlas`. If the guest moves, pass
+`-e local_services_proxy_node=HOST` when running the playbook. Ansible selects
+the host before it loads host group variables. Terraform still owns the guest. These commands only
 configure software in an existing, running guest.
 
 Use an existing certificate that covers every name. The live deployment uses
