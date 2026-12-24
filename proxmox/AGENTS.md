@@ -722,6 +722,8 @@ Keep router and Proxmox network configuration unchanged.
 
 ### Local DNS and private web services
 
+* Check [Tailscale split DNS](docs/local-services.md#tailscale-split-dns)
+  against UniFi and the client system resolver before changing private records.
 * Run `genealogy-guests.yml` separately on one dedicated LXC. Keep exports,
   original documents and inventories outside the web root and Git. Check the
   contents of `records/` before copying. Allow only the private proxy and loopback

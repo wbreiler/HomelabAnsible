@@ -21,6 +21,8 @@ The PBS namespace retains its original name. See the
 **PBS Server**: mnemosyne (10.10.20.2, `pbs_nodes` inventory group)
 **Second play**: `site.yml` also applies network tuning to both proxmox_cluster and pbs_nodes groups
 
+For remote access to private web services, see [Tailscale split DNS](docs/local-services.md#tailscale-split-dns).
+
 ## Codex SSH
 
 From the repository root, use the Mac aliases for `atlas` and `mnemosyne`. The helper obtains the address from the corresponding

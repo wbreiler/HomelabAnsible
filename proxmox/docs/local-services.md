@@ -128,6 +128,27 @@ so clients can still resolve these names. These proxy routes cover web services.
 The ignored `local-services.urls.md` contains links for the current deployment.
 The HTTP `graf-nash` compatibility route remains owned by `centralized_logging`.
 
+## Tailscale split DNS
+
+LAN clients use UniFi DNS. Remote clients use the same records through the
+Tailscale subnet router. The router must advertise routes to both the UniFi
+resolver and the private proxy. Verify access from outside the LAN.
+
+1. In Tailscale DNS settings, add a custom nameserver for the UniFi resolver.
+   Enable **Restrict to domain** and enter the base domain without `*.`.
+   Leave the global override off. The current rule excludes exit node use.
+2. Enable **Use Tailscale DNS** on the client. Check `tailscale dns status`
+   for the restricted route.
+3. Compare `dig @"$resolver" "$host" A +short` with `tailscale dns query "$host"`.
+   Use a configured private hostname. Also check a public name in the same zone.
+4. On macOS, check `dscacheutil -q host -a name "$host"` and open the HTTPS
+   URL in the browser. A successful direct DNS query alone does not test the
+   system resolver. An HTTP 502 from the private proxy calls for a check of
+   the backend address and port.
+
+To reverse the change, remove only the restricted nameserver for this domain.
+Keep the UniFi records for LAN users.
+
 ## Application links and integrations
 
 Use the canonical HTTPS name for dashboard links, Pocket ID launch URLs,
