@@ -47,7 +47,9 @@ This project configures Proxmox hosts and existing guest software. It manages
 repositories, optional cluster formation, network tuning, monitoring, updates,
 and explicit recovery operations. Terraform owns guest and platform resources.
 
-**Target Environment**: Homelab infrastructure (2 Proxmox nodes: prometheus/10.10.30.3 and atlas/10.10.30.9) running PVE 9 / Debian trixie.
+Atlas runs [standalone](README.md#standalone-atlas). Keep Prometheus offline.
+Use Atlas for guest discovery even when historical defaults name Prometheus.
+Keep `setup_cluster` false. A missing Corosync configuration is expected.
 
 **PBS Server**: mnemosyne (10.10.20.2, `pbs_nodes` inventory group)
 

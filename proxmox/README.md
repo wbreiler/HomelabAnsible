@@ -2,14 +2,28 @@
 
 This Ansible project automates the setup of a Proxmox VE cluster with PBS backup integration, LXC container management, and system updates. Targets PVE 9 / Debian trixie.
 
-**Cluster**: prometheus (10.10.30.3), atlas (10.10.30.9)
+## Standalone Atlas
+
+On 2026-12-24, Atlas (10.10.30.9) became the only active PVE host.
+The inventory group retains the name `proxmox_cluster`. Keep `setup_cluster` false.
+Prometheus is retired. Its disks retain cluster credentials and shared storage
+configuration. Isolate it before any recovery boot. Never restore an old
+configuration database over the running host.
+
+Use `codex-ssh read atlas guests` and `codex-ssh read atlas vms` from this
+directory. With an Atlas grant, check `pvesh get /cluster/status` for one
+online node and no cluster entry. Check `pvesm status` and
+`pvesh get /cluster/backup` for storage and backup schedules.
+Standalone PVE still requires `pve-cluster` for its configuration filesystem.
+Corosync, the quorum device, replication and HA are retired.
+The PBS namespace retains its original name. See the
+[controller reconciliation notes](../terraform/README.md#active-state-owner).
 **PBS Server**: mnemosyne (10.10.20.2, `pbs_nodes` inventory group)
 **Second play**: `site.yml` also applies network tuning to both proxmox_cluster and pbs_nodes groups
 
 ## Codex SSH
 
-From the repository root, use the Mac aliases for `atlas`, `prometheus`
-and `mnemosyne`. The helper obtains the address from the corresponding
+From the repository root, use the Mac aliases for `atlas` and `mnemosyne`. The helper obtains the address from the corresponding
 `.wbreiler.com` alias. It requires a verified host key for that address.
 It disables connection sharing and the SSH agent.
 
