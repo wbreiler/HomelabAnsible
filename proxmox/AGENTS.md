@@ -816,32 +816,7 @@ The manager owns these workers. Do not introduce a second scheduler or place
 credentials and selected game IDs in tracked variables. See the automatic
 update procedure in the same guide.
 
-### Nash Cloud
+### Nash Cloud retirement
 
-Use `nash-cloud-guests.yml` on the dedicated Terraform inventory only.
-Follow the [console guide](../console/README.md) and [verified TLS proxy setup](docs/local-services.md#nash-cloud).
-Keep credentials private and power tests mocked.
-Preserve the WebSocket upgrade and verified TLS upstream for guest consoles.
-Use the packaged Debian WebSocket dependencies. Keep console tests isolated. Preserve direct PVE management access.
-Keep host update enrollment separate from guest provisioning and update_all.
-Follow the console host update guide. Never install packages during verification.
-Use nash-runner.yml only with that same inventory. Keep the web and runner
-credentials separate. Preserve identity checks with every approved application tag.
-Deploy packaged application changes to the worker only when idle. Test with checks and discard.
-Keep Shlink and Spot settings in encrypted systemd credentials on the runner.
-Never overwrite the guest-owned Spot environment when the preserve flag is set.
-Keep its existence and permissions check active for service-only runs.
-
-The nash-agent.yml staging play uses the dedicated Nash Cloud inventory.
-Leave the plan agent isolated from the web and runner accounts. Do not
-attach a workspace, enable automatic startup or submit a run during setup.
-
-### Dedicated Nash controller
-
-Use [nash-controller.yml](README.md#dedicated-nash-controller) only on the
-isolated nc-controller inventory. Keep the original slot state on the runner.
-Run the lock test as nash-controller with the public certificate only.
-Never copy the recovery key, Mac SSH keys, HCP login or .env to the guest.
-Keep private jobs on the existing controller until an approved cutover.
-Keep API access specific to the controller and the selected PVE host.
-Verify TLS and effective audit privileges before a temporary refresh plan.
+Atlas retired CTs 109 and 136 on 2026-12-25. Keep the dashboard route, host
+workers and queue offline. Use the [Mac Terraform workflow](../terraform/README.md#active-state-owner).

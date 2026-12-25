@@ -182,26 +182,7 @@ from the local desired list and rerun the playbook. Delete its matching DNS
 policy in UniFi after reviewing the recorded policy ID. The DNS helper never
 deletes or silently overwrites policies.
 
-## Nash Cloud
+## Nash Cloud retirement
 
-Use the dedicated [Nash Cloud guest](../../console/README.md). Copy only its public backend certificate
-to `/etc/nginx/nash-cloud.crt` on the proxy before enabling the route. Replace the pinned certificate
-when rotating the guest keypair. Add the following entry to the private route list with the assigned address.
-
-```yaml
-- name: console.example.org
-  address: 192.0.2.20
-  port: 8765
-  scheme: https
-  require_tls_upstream: true
-  verify_nash_cloud: true
-```
-
-Keep the HTTP/1.1 Upgrade and Connection headers for the authenticated
-`/console` WebSocket. Never publish a separate console port or exempt the
-viewer from the private ingress policy. See the [guest console guide](../../console/README.md#interactive-guest-console).
-
-The route verifies the upstream TLS certificate for the name nash-cloud and disables
-access logging for the OIDC callback. Publish a DNS-only A record for the private proxy address.
-The DNS record is publicly discoverable. The private ingress policy and Pocket ID control access.
-Do not enable public proxying. Keep the PVE client's exact direct management callbacks separate.
+Atlas retired CTs 109 and 136 on 2026-12-25. Keep the dashboard route, host
+workers and queue offline. Use the [Mac Terraform workflow](../../terraform/README.md#active-state-owner).
