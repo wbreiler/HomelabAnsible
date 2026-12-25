@@ -15,8 +15,7 @@ Historical audits, handoffs, and deployment counts describe their recorded dates
 
 | Directory | What it manages | Docs |
 |---|---|---|
-| [`console/`](console/) | Shared Nash Cloud workflows for the dashboard, CLI and Codex | [Guide](console/README.md#shared-workflows) |
-| [`terraform/`](terraform/) | Proxmox guests, backup jobs, HA policy, PBS storage connection, and media/templates with [controller-owned state](terraform/README.md#active-state-owner) | [README](terraform/README.md) |
+| [`terraform/`](terraform/) | Proxmox guests, backup jobs, HA policy, PBS storage connection, and media/templates with [Mac-owned state](terraform/README.md#active-state-owner) | [README](terraform/README.md) |
 | [`proxmox/`](proxmox/) | Proxmox host repositories, cluster bootstrap, guest software, updates, restores, monitoring, and network tuning | [README](proxmox/README.md) |
 | [`pbs/`](pbs/) | Existing Proxmox Backup Server: repository cleanup, local ZFS datastore, users, pull-style sync jobs, and Tailscale | [README](pbs/README.md) |
 | [`minecraft/`](minecraft/) | Existing Minecraft guest configuration and modpack updates. Terraform owns the LXCs and HA policy | [README](minecraft/README.md) |
