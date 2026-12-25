@@ -61,8 +61,9 @@ Collection ranges are in `requirements.yml`. Deprecation suppression is local
 to this project for the documented collection compatibility issue. Do not
 copy it into other projects. Reassess it when those collections change.
 
-The README's model, release, ports, and routes were checked on 2026-10-02.
-They are a historical reference, not a fresh drift comparison.
+The [rack labels](README.md#rack-labels) supersede the hostname and port
+descriptions in the October 2026 discovery record. Verify physical connections
+before using a port description to identify a server.
 
 ## Validation and approved application
 

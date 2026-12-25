@@ -19,7 +19,20 @@ retains password fallback.
 | Model | Arista DCS-7050SX-64 (48x SFP+ + 4x QSFP+) |
 | EOS | `4.28.12M` |
 | Auth | `admin` with agent-held cluster SSH key; password fallback retained |
-| Hostname | `arista-nash` (managed by `site.yml`) |
+| Hostname at discovery | `arista-nash` |
+
+## Rack labels
+
+The switch hostname is `iris`. The management address remains `192.168.1.222`.
+The local Ansible configuration assigns these ports to the planned rack positions.
+
+| Server | Data port | Management port |
+|---|---|---|
+| Hyperion | Et3 (`hyperion`) | Et8 (`hyperion-idrac`) |
+| Rhea | Et4 (`rhea`) | Et9 (`rhea-idrac`) |
+
+Check the connected device before moving a cable. Both management ports had
+active links when the labels changed.
 
 ## Status
 
