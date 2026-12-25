@@ -1,0 +1,36 @@
+#!/bin/bash
+# Run from terraform/proxmox. Keep HCP and the retired controller isolated.
+set -euo pipefail
+umask 077
+case ${1:-} in
+  config|pbs) root=$1 ;;
+  138) root=$1/terraform/proxmox ;;
+  *) echo "Select a local Terraform root" >&2; exit 2 ;;
+esac
+base=artifacts/atlas-local
+dir=$base/$root
+unset TF_DATA_DIR TF_WORKSPACE TF_CLI_ARGS TF_CLI_ARGS_apply TF_CLI_ARGS_plan
+set -a
+source .env
+set +a
+read -r PROXMOX_VE_ENDPOINT < "$base/endpoint"
+export PROXMOX_VE_ENDPOINT
+if [[ $root == config ]]; then
+    test -s "$base/terraform.tfstate"
+    grep -Fq 'path = "../terraform.tfstate"' "$dir/backend.tf"
+else
+    test -s "$dir/terraform.tfstate"
+fi
+case ${2:-} in
+  plan) exec "$TF_BIN" -chdir="$dir" plan -input=false -out=review.tfplan ;;
+  apply)
+    test -f "$dir/review.tfplan"
+    mkdir "$base/.applying"
+    trap 'rmdir "$base/.applying"' EXIT
+    bash scripts/atlas-backup.sh
+    result=0
+    "$TF_BIN" -chdir="$dir" apply -input=false review.tfplan || result=$?
+    bash scripts/atlas-backup.sh || { echo "Verify PBS recovery before any further writes" >&2; exit 1; }
+    exit "$result" ;;
+  *) echo "Select plan or apply" >&2; exit 2 ;;
+esac

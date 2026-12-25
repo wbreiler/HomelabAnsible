@@ -7,7 +7,7 @@ iso_installations = {
     datastore_id        = "your-vm-storage"
     os                  = "debian" # debian, ubuntu, or fedora
     boot_method         = "pxe"    # configure pxe_server first
-    # Omit runtime_boot_order during installation. Review any later change in Nash Cloud.
+    # Omit runtime_boot_order during installation. Review any later change in the Terraform plan.
     firmware            = "uefi"   # bios (default) or uefi; select before creation
     secure_boot         = true     # requires uefi; defaults to false
     iso_filename        = "debian-13.VERSION-amd64-netinst.iso"

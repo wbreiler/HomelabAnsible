@@ -24,7 +24,6 @@ APPS = {
     "librespeed": ("librespeed-guests.yml", "librespeed_guests"),
     "apt_cacher_ng": ("apt-cacher-ng-guests.yml", "apt_cacher_ng_guests"),
     "spot_dashboard": ("spot-dashboard-guests.yml", "spot_dashboard_guests"),
-    "nash_cloud": ("nash-cloud-guests.yml", "nash_cloud_guests"),
     "show_dashboard": ("show-dashboard-guests.yml", "show_dashboard_guests"),
     "shlink": ("shlink-guests.yml", "shlink_guests"),
     "qwen_server": ("qwen-server-guests.yml", "qwen_server_guests"),
@@ -160,9 +159,12 @@ def review_plan(plan, p, start=False):
         raise ValueError("Refusing updates, replacements, or deletion: " + r["address"])
 
 
-def dashboard_slots():
-    config = ROOT / "artifacts/deploy/nash-cloud/private/runner.json"
-    return json.loads(config.read_text())["slots"] if config.exists() else {}
+def independent_guests():
+    guests = {}
+    for path in (ROOT / "artifacts/atlas-local").glob("[0-9]*/terraform/proxmox/terraform.tfvars.json"):
+        guest = json.loads(path.read_text())["guest"]
+        guests[guest["id"]] = guest["address"]
+    return guests
 
 
 def reserved_vmids(exclude_installation=None):
@@ -172,7 +174,7 @@ def reserved_vmids(exclude_installation=None):
         for name, spec in json.loads(variables.read_text()).get("iso_installations", {}).items():
             if name != exclude_installation:
                 reserved.add(spec["vm_id"])
-    reserved.update(map(int, dashboard_slots()))
+    reserved.update(map(int, independent_guests()))
     return reserved
 
 
@@ -374,8 +376,8 @@ def deploy(args):
             if p["vm_id"] in reserved_vmids(p["name"] if p["kind"] == "vm" else None):
                 raise ValueError("VMID is reserved in a local deployment or retained installation profile")
             ip = ipaddress.ip_interface(p["ipv4_address"]).ip
-            if contains_ip(dashboard_slots(), ip):
-                raise ValueError("The IP address is reserved for a dashboard guest")
+            if contains_ip(independent_guests(), ip):
+                raise ValueError("The IP address is reserved for an independently managed guest")
             if any(contains_ip(r["values"], ip) for r in resources if r.get("type") in {"proxmox_virtual_environment_container", "proxmox_virtual_environment_vm"} and r["address"] != resource_address):
                 raise ValueError("The IP address already appears in Terraform state")
             try:
@@ -466,14 +468,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path, help="Private JSON guest profile, resolved from the caller's directory")
     parser.add_argument("--plan-only", action="store_true", help="Review the guarded creation plan without applying or configuring")
-    parser.add_argument("--nash", action="store_true", help="Preview a new profile through the shared Nash Cloud queue")
     parser.add_argument("--terraform", help="Terraform executable (defaults to TF_BIN or PATH)")
     args = parser.parse_args()
-    if args.nash:
-        if args.terraform:
-            parser.error("--nash uses the controller's pinned Terraform executable")
-        client = ROOT.parents[1] / "console" / "nash"
-        raise SystemExit(subprocess.call([sys.executable, str(client), "deploy", str(args.profile.resolve())]))
     try:
         deploy(args)
     except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:

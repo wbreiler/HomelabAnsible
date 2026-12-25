@@ -16,13 +16,10 @@ verification. Preserve the provider lockfile. Review version and checksum
 changes together. On macOS, follow the README's verified Keychain procedure
 instead of disabling TLS verification.
 
-The [Nash Cloud runner](../console/README.md#automation) is a separate local backend
-only for newly allocated dashboard slots. Never include HCP settings in its root or
-manage those slots from HCP. Keep private runner.json available for controller reservations.
-
-The dedicated controller owns the two locked states. See [active state owner](README.md#active-state-owner).
-Use console/nash for reviewed resizes. HCP is a frozen recovery copy.
-Keep it locked in Local mode. Do not run old HCP deployment commands,
+The operator Mac owns the main, PBS and genealogy states.
+Follow [active state owner](README.md#active-state-owner). Run `scripts/atlas`
+from terraform/proxmox. Never edit stale declarations for an active plan.
+Keep HCP locked in Local mode as a frozen recovery copy. Do not run old HCP deployment commands,
 bypass locking, or assume ignored Mac declarations are current. Use the configured SSH agent and
 public key selectors. Keep API credentials in the protected local environment.
 The discovery token and the scoped infrastructure token have different purposes.
@@ -53,16 +50,16 @@ rules, follow the [Erebus storage guide](README.md#erebus-storage).
 VM 134 previously belonged to LANCache and Vex. Exclude both retired guests
 when reconciling an older recovery copy. Verify any new owner separately.
 
+The following deployment instructions describe the old root. Do not use them
+against HCP or the private Mac roots.
+
 `scripts/deploy_guest.py PROFILE` applies infrastructure and runs Ansible.
 It is not a diagnostic command. Use it only within an authorized deployment.
 For a preview, use `python3 scripts/deploy_guest.py PROFILE --plan-only`.
-For a [shared controller preview](../console/README.md#shared-workflows), use
-`python3 scripts/deploy_guest.py NAME.profile.json --nash` with an explicit VMID.
-This submits only the preview. Apply requires separate approval in Nash Cloud.
 The preview still reads live state and creates protected local artifacts.
 It restores temporary definition edits and does not apply or run Ansible.
 
-- Supported applications are Cobalt, Gatus, Apt-Cacher NG, LibreSpeed, the Spot dashboard, Nash Cloud, and Shlink. The workflow
+- Supported applications are Cobalt, Gatus, Apt-Cacher NG, LibreSpeed, the Spot dashboard, and Shlink. The workflow
   supports Debian LXCs and Debian/Ubuntu PXE VMs with UEFI and Secure Boot.
   The PXE service must exist before library publication or guest deployment.
   Preserve legacy ISO inputs and caches. PXE does not authorize their deletion.
@@ -153,7 +150,7 @@ rule and disabled automatic rebalancing. Register a new HA resource as
 `ignored` until its rule exists, then activate it with a separate reviewed plan.
 
 Check identity as well as VMID before restoring profiles. Never restore the
-stale Qwen binding over Nash Cloud or drop retained installer media when
+stale Qwen binding for the retired dashboard or drop retained installer media when
 excluding retired guests from the private configuration.
 
 For offline agent preparation follow [HCP agent staging](README.md#hcp-agent-staging).

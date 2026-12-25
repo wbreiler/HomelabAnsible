@@ -26,20 +26,15 @@ def change(address, actions, before=None, after=None):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_nash_only_requests_preview(self):
-        with patch.object(deploy.sys, "argv", ["deploy_guest.py", "sample.profile.json", "--nash"]), \
-                patch.object(deploy.subprocess, "call", return_value=0) as submit, \
-                patch.object(deploy, "deploy") as direct, self.assertRaises(SystemExit) as result:
-            deploy.main()
-        self.assertEqual(result.exception.code, 0)
-        self.assertEqual(submit.call_args.args[0][-2:], ["deploy", str(Path("sample.profile.json").resolve())])
-        direct.assert_not_called()
-
-    def test_dashboard_reservations(self):
+    def test_independent_guest_reservations(self):
         import ipaddress
-        with patch.object(deploy, "dashboard_slots", return_value={"9998": "192.0.2.88/24"}):
+        with tempfile.TemporaryDirectory() as root, patch.object(deploy, "ROOT", Path(root)):
+            directory = Path(root) / "artifacts/atlas-local/9998/terraform/proxmox"
+            directory.mkdir(parents=True)
+            (directory / "terraform.tfvars.json").write_text(json.dumps(
+                {"guest": {"id": 9998, "address": "192.0.2.88/24"}}))
             self.assertIn(9998, deploy.reserved_vmids())
-            self.assertTrue(deploy.contains_ip(deploy.dashboard_slots(), ipaddress.ip_address("192.0.2.88")))
+            self.assertTrue(deploy.contains_ip(deploy.independent_guests(), ipaddress.ip_address("192.0.2.88")))
 
     def test_existing_guest_addresses_do_not_include_media_metadata(self):
         import ipaddress
@@ -105,13 +100,9 @@ class WorkflowTests(unittest.TestCase):
             variables.write_text(json.dumps({'apt_cacher_ng_port':3143}))
             with self.assertRaises(ValueError): deploy.validate(dict(p,app='gatus'))
 
-    def test_nash_cloud_targets_only_its_dedicated_guest(self):
-        p=deploy.validate(dict(example(),app='nash_cloud',name='nash-cloud'))
-        with tempfile.TemporaryDirectory() as d:
-            groups=deploy.inventory(p,Path(d))['all']['children']
-        self.assertEqual(set(groups),{'nash_cloud_guests'})
-        self.assertEqual(set(groups['nash_cloud_guests']['hosts']),{'nash_cloud'})
-        self.assertTrue((MODULE.parents[1]/'proxmox'/deploy.APPS['nash_cloud'][0]).is_file())
+    def test_retired_dashboard_is_unavailable(self):
+        with self.assertRaises(ValueError):
+            deploy.validate(dict(example(), app="nash_cloud", name="nash-cloud"))
 
     def test_cache_inventory_contains_only_the_selected_app_group(self):
         p=dict(example('vm'),app='apt_cacher_ng',vm_id=132)

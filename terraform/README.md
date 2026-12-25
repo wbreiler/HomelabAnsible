@@ -4,28 +4,36 @@
 
 ## Active state owner
 
-Atlas became standalone on 2026-12-24. The live cutover removed HA resources,
-affinity rules and replication jobs. CTs 107, 121, 127 and 129 now start at
-boot. VM 122 stays off. All guests reside on Atlas. The controller API endpoint
-moved to Atlas. The cutover did not rewrite Terraform state or declarations.
-Before applying a plan, reconcile placement, boot flags, retired HA objects,
-media and storage node lists with the controller. Reject guest replacements
-and any attempt to recreate the cluster. Preserve the PBS namespace.
+The operator Mac took ownership on 2026-12-25. Atlas runs standalone.
+Keep Prometheus offline. Do not restore HA or replication. Keep HCP locked
+at serial 205. The old HCP and deployment instructions below are historical.
+Do not run the original root or deploy_guest.py against HCP.
 
-The 2026-12-21 cutover moved ownership to the dedicated Nash Cloud controller.
-The original HCP workspace is locked at serial 205 as a recovery copy. The
-controller holds separate locked local states for the PBS connection and
-the remaining resources. Its reviewed configuration is authoritative.
-The Mac checkout and frozen HCP state can diverge after the first resize.
+From `terraform/proxmox/`, use the private `artifacts/atlas-local/` directory.
+Its `config/` root uses `../terraform.tfstate`. The PBS connection uses `pbs/`.
+Genealogy uses `138/terraform/proxmox/`. Preserve all three states separately.
+The private endpoint file selects Atlas instead of the old .env endpoint.
+Keep the protected .env, trusted Atlas TLS certificate and recovery key separate.
 
-Use the [shared resize queue](../console/README.md#resize-a-guest). The
-controller verifies an encrypted PBS backup before each apply and again
-after execution. See [recovery](../console/README.md#controller-installation-and-recovery).
-HCP provisioning, non-resize edits and direct Terraform runs against the
-old workspace are paused. The old HCP setup and apply instructions below
-are historical for this deployment. Never bypass the lock. Before any
-ownership reversal, stop writers and reconcile both current states and
-declarations against Proxmox. The separate new-guest runner is unchanged.
+1. Edit only the selected private root. Check the live VMID and hostname.
+2. Run `scripts/atlas config plan`. Substitute `pbs` or `138` for the other roots.
+3. Review every action. Reject unrelated changes and replacements.
+4. Obtain an Atlas grant for backup. Run `scripts/atlas config apply` only for the approved plan.
+5. Repeat the plan and require no changes.
+
+The wrapper encrypts all roots before and after apply, including failed applies.
+Atlas saves the archive to PBS under `host/atlas-terraform` in `cluster-nash`.
+It restores the ciphertext and compares bytes. Check `backup-receipts` for
+the SHA-256 and UTC snapshot time. If backup fails, stop writes and retry
+`bash scripts/atlas-backup.sh`. Check for a running writer before clearing a
+stale .applying directory. Never run two authoritative copies.
+
+For recovery, restore terraform.pxar to an empty private directory.
+Decrypt terraform.cms with the separately held key using OpenSSL CMS,
+binary DER input and RSA OAEP. Extract the gzip tar into an isolated directory.
+Exclude stale locks. Check state serials, lineages and the relative backend.
+Initialize each root with the pinned Terraform binary and `init -lockfile=readonly`.
+Validate and review live plans before choosing a single writer.
 
 ## Lifecycle
 
@@ -47,6 +55,9 @@ for its shared local input, stopped-guest plan, and Ansible entry point.
 
 ## Retired guests
 
+Atlas retired Nash Cloud CT 109 and controller CT 136 on 2026-12-25.
+The Mac retains the empty controller state and the independent CT 138 state.
+
 On 2026-12-23, the cluster retired Vex (VM 134) and both disks.
 The controller removed the VM, installer identity, readiness and PXE records.
 PBS removed the VM 134 backup groups from mneme and pbs-backup in the
@@ -54,7 +65,7 @@ cluster-nash namespace. These groups included the earlier LANCache backups.
 The frozen HCP copy predates this retirement.
 
 On 2026-12-19, state-only cleanup retired the stale Qwen binding for CT 109
-and the absent iSCSI pilot VM 141. CT 109 belongs to Nash Cloud. Preserve the
+and the absent iSCSI pilot VM 141. Nash Cloud later used CT 109. Preserve the
 pilot installer identity, ISO and upload when excluding the retired VM and
 readiness check. Verify current guest identity before reusing any old profile.
 
@@ -272,21 +283,6 @@ Supported applications use their existing Ansible roles:
 | `show_dashboard` | Echo Show desk dashboard | `proxmox/show-dashboard-guests.yml` |
 | `shlink` | Private URL shortener and web client | `proxmox/shlink-guests.yml` |
 | `qwen_server` | Qwen4 inference over an SSH tunnel | `proxmox/qwen-server-guests.yml` |
-
-For Nash Cloud, use `app: nash_cloud` with the dedicated Debian LXC named `nash-cloud`.
-Prepare the [console build and private inputs](../console/README.md#deploy) before application handoff.
-
-For an existing controller checkout with Nash Cloud installed, run
-`python3 scripts/deploy_guest.py NAME.profile.json --nash` in terraform/proxmox.
-This previews a new profile with an explicit VMID through the
-[shared workflow](../console/README.md#shared-workflows). Approve it separately.
-The helper retains the HCP backend and repeats its creation guard during execution.
-
-The [automation worker](../console/README.md#automation) copies only main.tf,
-.terraform.lock.hcl and runner/guest.tf to its own local directory per reserved VMID.
-The deploy helper excludes VMIDs and addresses from the private runner.json when present.
-Keep these reservations synchronized on all controllers. Direct Terraform runs bypass that helper.
-Never import existing resources into the worker or load its configuration in the HCP root.
 
 For Shlink, see the [private HTTPS and API key procedure](../proxmox/docs/shlink.md).
 
@@ -779,11 +775,10 @@ These runtime settings stay outside the installer specification.
 
 For the pilot, Minecraft router and installed VMs, optional `runtime_tags`
 stores user labels. Omitting it preserves each module's default labels.
-Keep numeric IP tags under iptag ownership. Use the [reviewed tag workflow](../console/README.md#guest-tags)
-to change one user tag at a time. Normal Terraform runs ignore tag changes.
+Keep numeric IP tags under iptag ownership. Normal Terraform runs ignore tag changes.
 Keep this field out of the original installer inputs.
 
-Nash Cloud can review root disk growth (`runtime_disk_gb`) and a startup
+Review root disk growth (`runtime_disk_gb`) and a startup
 flag (`runtime_on_boot`) for the pilot, Minecraft router and installed VMs.
 The two container modules also accept `runtime_memory_mb` in 128 MiB steps.
 Omit these options to keep the original defaults. Router startup follows
@@ -792,13 +787,12 @@ current power state, routing and firewall rules alone. For installed VMs,
 keep the original installation inputs intact. Never reduce a grown disk.
 Only a single included disk with a recent backup qualifies for growth.
 
-For an already installed VM, Nash Cloud can review a change to
+For an installed VM, review changes to
 `runtime_boot_order` in the private installation entry. The default is disk
 first, followed by `net0` for PXE or `ide2` for ISO. Only those same two
 devices may be reordered. Leave the field unset for a new deployment.
 Network or ISO priority can launch installation media on a future restart.
 Require a single in-place VM update and no changes to installer resources.
-See [reviewed guest settings](../console/README.md#hardware-startup-and-ha-policy).
 
 Pin a cache VM to its SSD node with a strict HA node-affinity rule in the
 ignored platform configuration. First register its HA resource as `ignored`
@@ -1076,9 +1070,10 @@ locking. A successful local PBS restore proves only the tested snapshot.
 
 ## HCP agent staging
 
+Historical only. The retirement removed the agent deployment playbook.
+
 Keep workspace execution Local and preserve HCP state. This preparation does
-not register an agent, upload configuration, plan or apply. See the
-[isolated agent service](../proxmox/README.md#staged-hcp-plan-agent).
+not register an agent, upload configuration, plan or apply.
 
 1. From terraform/proxmox/ run `python3 scripts/stage_agent.py`. Review the
    file list and source changes locally. Treat filenames and digests as private.
