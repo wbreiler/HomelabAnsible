@@ -18,6 +18,7 @@ import hmac
 import http.client
 import json
 import sys
+import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,20 +32,16 @@ def parse_kuma_status(payload):
     return "up" if payload.get("heartbeat", {}).get("status") == 1 else "down"
 
 
+def count_fresh(votes, sites, max_age, now, status):
+    return sum(vote == status and now - timestamp <= max_age
+               for site, (vote, timestamp) in votes.items() if site in sites)
+
+
 def tally(votes_for_monitor, known_sites, staleness_seconds, now):
     """votes_for_monitor: {site: (status, timestamp)}. A site with no vote,
     or a vote older than staleness_seconds, abstains rather than counting
     either way."""
-    down = 0
-    for site in known_sites:
-        entry = votes_for_monitor.get(site)
-        if entry is None:
-            continue
-        status, ts = entry
-        if now - ts > staleness_seconds:
-            continue
-        if status == "down":
-            down += 1
+    down = count_fresh(votes_for_monitor, known_sites, staleness_seconds, now, "down")
     majority = len(known_sites) // 2 + 1
     return "down" if down >= majority else "up"
 
@@ -54,23 +51,12 @@ class QuorumState:
         self.known_sites = known_sites
         self.staleness_seconds = staleness_seconds
         self.votes = {}  # monitor_name -> {site: (status, ts)}
+        self.locks = {}
         self.alerting = set()  # monitor_names currently paged as down
 
     def record(self, monitor_name, site, status, now):
         self.votes.setdefault(monitor_name, {})[site] = (status, now)
         return tally(self.votes[monitor_name], self.known_sites, self.staleness_seconds, now)
-
-    def transitioned(self, monitor_name, result):
-        """True only on a down/up state change -- so a monitor that stays
-        down doesn't re-page on every follow-up report."""
-        was_alerting = monitor_name in self.alerting
-        if result == "down" and not was_alerting:
-            self.alerting.add(monitor_name)
-            return True
-        if result == "up" and was_alerting:
-            self.alerting.discard(monitor_name)
-            return True
-        return False
 
 
 def post_json(url, body, timeout=10):
@@ -80,26 +66,27 @@ def post_json(url, body, timeout=10):
         resp.read()
 
 
-def post_discord(webhook_url, monitor_name, result, votes_for_monitor, known_sites):
+def post_discord(webhook_url, monitor_name, result, agree, total):
     verb = "DOWN" if result == "down" else "recovered (UP)"
-    agree = sum(1 for site in known_sites if votes_for_monitor.get(site, (None,))[0] == result)
     content = "[Quorum] {} is {} -- {}/{} sites agree".format(
-        monitor_name, verb, agree, len(known_sites)
+        monitor_name, verb, agree, total
     )
     post_json(webhook_url, {"content": content})
 
 
 def handle_report(config, state, report):
-    now = time.time()
-    result = state.record(report["monitor"], report["site"], report["status"], now)
-    if state.transitioned(report["monitor"], result):
-        post_discord(
-            config["discord_webhook_url"],
-            report["monitor"],
-            result,
-            state.votes[report["monitor"]],
-            config["known_sites"],
-        )
+    monitor = report["monitor"]
+    with state.locks.setdefault(monitor, threading.Lock()):
+        now = time.time()
+        result = state.record(monitor, report["site"], report["status"], now)
+        if (result == "down") == (monitor in state.alerting):
+            return
+        agree = count_fresh(state.votes[monitor], state.known_sites, state.staleness_seconds, now, result)
+        post_discord(config["discord_webhook_url"], monitor, result, agree, len(state.known_sites))
+        if result == "down":
+            state.alerting.add(monitor)
+        else:
+            state.alerting.remove(monitor)
 
 
 def make_handler(config, state):
@@ -148,7 +135,10 @@ def make_handler(config, state):
                 return self._respond(400)
             report = {"site": site, "monitor": monitor, "status": status}
             if config["is_primary"]:
-                handle_report(config, state, report)
+                try:
+                    handle_report(config, state, report)
+                except (OSError, http.client.HTTPException):
+                    return self._respond(502)
             else:
                 # Direct tailnet peer only. Never forward its credential to a redirect or HTTP proxy.
                 peer = http.client.HTTPConnection(config["primary_address"], config["port"], timeout=10)

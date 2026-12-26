@@ -7,8 +7,8 @@
         that:
           - uptime_kuma_location | default('') | length > 0
           - uptime_kuma_peers | length > 0
-          - uptime_kuma_peers | map(attribute='location', default='') | select('length', 'ge', 1) | list | length == uptime_kuma_peers | length
-          - uptime_kuma_peers | map(attribute='tailscale_ip', default='') | select('length', 'ge', 1) | list | length == uptime_kuma_peers | length
+          - uptime_kuma_peers | map(attribute='location', default='') | map('length') | select('ge', 1) | list | length == uptime_kuma_peers | length
+          - uptime_kuma_peers | map(attribute='tailscale_ip', default='') | map('length') | select('ge', 1) | list | length == uptime_kuma_peers | length
         fail_msg: >-
           Quorum relay needs uptime_kuma_location set and every
           uptime_kuma_peers entry to have both location and tailscale_ip --

@@ -35,12 +35,15 @@ do not refresh the Docker image. The deployment role handles image pulls.
 
 API reconciliation is additive. Preserve manually created monitors and groups
 and the existing separation of shared, site-specific, and peer monitors.
+Build monitor lists only when the optional 1.x API flag is enabled. Require
+explicit setup confirmation from the client before creating the administrator.
 Shared notifications use one designated primary. Site-specific and peer
 notifications remain independent.
 
 Quorum requires at least three sites and exactly one primary. There is no
 primary election or failover. Preserve stale-vote handling and transition-only
-notifications. The relay derives site identity from a per-site Vault
+notifications. Commit transitions only after delivery. A failed delivery
+remains eligible for retry on the next report. The relay derives site identity from a per-site Vault
 credential. Its local Kuma notification uses Docker's host gateway. Use the
 private setup tunnel before enabling remote access to a fresh Kuma database.
 See the [deployment guide](README.md) for both procedures.
@@ -57,6 +60,8 @@ Use their sanitized examples. `ansible.cfg` reads the vault password from
 it beside the encrypted vault or print it during validation.
 
 Preserve `no_log`, private generated configuration, and secret cleanup.
+Keep Tailscale login outside check mode. Require `NeedsLogin` before
+creating any temporary authentication file.
 `pve_backup` supplies the PBS password through an `expect` prompt with echo
 disabled. It installs `python3-pexpect` only for a missing storage target.
 Do not revert to a password value in argv. Keep the existing SSH

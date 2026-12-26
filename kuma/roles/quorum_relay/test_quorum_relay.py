@@ -2,6 +2,7 @@
 """Self-check for files/quorum_relay.py. Run directly: python3 test_quorum_relay.py
 Exercises vote tallying and request authorization without a network listener.
 """
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 from unittest.mock import MagicMock, patch
@@ -41,30 +42,51 @@ class TallyTests(unittest.TestCase):
 
 
 class QuorumStateTests(unittest.TestCase):
-    def test_pages_once_on_down_transition(self):
-        state = qr.QuorumState(["ms", "tx", "co"], 600)
-        result = state.record("svc", "ms", "down", 100)
-        self.assertFalse(state.transitioned("svc", result))  # 1/3, no majority yet
-        result = state.record("svc", "tx", "down", 100)
-        self.assertTrue(state.transitioned("svc", result))  # 2/3 now -- pages
-        result = state.record("svc", "co", "down", 100)
-        self.assertFalse(state.transitioned("svc", result))  # already alerting, no repage
+    def setUp(self):
+        self.state = qr.QuorumState(["ms", "tx", "co"], 600)
+        self.config = {"discord_webhook_url": "mock"}
 
-    def test_recovery_fires_as_soon_as_majority_clears(self):
-        # 3 known sites, majority 2. Escalation needs 2 down; de-escalation
-        # only needs down-votes to drop back below 2 -- it doesn't need
-        # every site to individually report up.
-        state = qr.QuorumState(["ms", "tx", "co"], 600)
-        state.record("svc", "ms", "down", 100)
-        result = state.record("svc", "tx", "down", 100)
-        self.assertTrue(state.transitioned("svc", result))  # 2/3 down -- pages
-        state.record("svc", "co", "down", 100)
+    def report(self, site, status="down"):
+        qr.handle_report(self.config, self.state, {"monitor": "svc", "site": site, "status": status})
 
-        result = state.record("svc", "ms", "up", 200)
-        self.assertFalse(state.transitioned("svc", result))  # still 2/3 down -- stays alerting
+    @patch.object(qr, "post_json")
+    def test_pages_once_per_transition(self, send):
+        self.report("ms")
+        send.assert_not_called()
+        self.report("tx")
+        self.report("co")
+        self.report("ms", "up")
+        send.assert_called_once()
+        self.report("tx", "up")
+        self.assertEqual(send.call_count, 2)
+        self.assertIn("recovered", send.call_args.args[1]["content"])
 
-        result = state.record("svc", "tx", "up", 200)
-        self.assertTrue(state.transitioned("svc", result))  # only 1/3 down now -- recovers
+    @patch.object(qr, "post_json")
+    def test_failed_delivery_retries_on_next_report(self, send):
+        self.report("ms")
+        send.side_effect = [OSError("unavailable"), None, OSError("unavailable"), None]
+        for status in ("down", "up"):
+            with self.assertRaises(OSError):
+                self.report("tx", status)
+            self.report("tx", status)
+            self.report("tx", status)
+        self.assertEqual(send.call_count, 4)
+        self.assertFalse(self.state.alerting)
+
+    @patch.object(qr, "post_json")
+    def test_concurrent_reports_do_not_duplicate_a_page(self, send):
+        self.report("ms")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(self.report, ["tx", "co"] * 4))
+        send.assert_called_once()
+
+    @patch.object(qr.time, "time", return_value=1000)
+    @patch.object(qr, "post_json")
+    def test_agreement_excludes_stale_sites(self, send, now):
+        self.state.record("svc", "co", "down", 1)
+        self.report("ms")
+        self.report("tx")
+        self.assertIn("2/3 sites agree", send.call_args.args[1]["content"])
 
 
 class RelayIdentityTests(unittest.TestCase):

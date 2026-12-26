@@ -23,7 +23,8 @@ hosts"; the roles don't care which architecture it's running on.
 
 - `apt_auto_update` — `apt update` now, plus `unattended-upgrades` for the OS
   going forward.
-- `tailscale` — installs and authenticates Tailscale.
+- `tailscale` — installs Tailscale. Authentication requires a live run,
+  an auth key and the `NeedsLogin` state.
 - `quorum_relay` — off by default; a small local relay service that lets 3+
   sites vote on shared-monitor outages. A single designated primary still
   receives votes and sends notifications. See "Three or more sites: quorum instead of static primary"
@@ -255,7 +256,9 @@ through Docker's host gateway. Adjust the port when using a custom relay port.
 For manual UI setup, use the Authorization header with the site's bearer token.
 The relay derives each vote's site from that credential. The primary pages
 Discord only when a majority of sites currently agree the target is down, and only once per down/up
-transition (not once per site's report). One flaky path on one site can no
+transition. The primary processes reports for each monitor in order and counts
+only fresh votes. Failed Discord delivery returns HTTP 502. The next report
+retries the transition if it still applies. One flaky path on one site can no
 longer page alone, and it can no longer stay silently wrong either — the
 other sites outvote it. The relay does not elect a replacement primary when
 the configured primary fails. An ignored local `HANDOFF.md`, when available,
@@ -356,7 +359,10 @@ diun_watch_images:
 
 The third-party `uptime_kuma_api` client used by the original role does not
 support Kuma 2, so automatic admin, notification, group, and monitor
-reconciliation is disabled by default. Complete initial configuration in the
+reconciliation is disabled by default. The optional API path requires a pinned
+1.x release. It creates an administrator only when the [v1 client](https://uptime-kuma-api.readthedocs.io/en/latest/api.html)
+confirms that setup is necessary. Login errors stop reconciliation.
+Complete initial configuration in the
 Kuma v2 UI through an SSH local forward to the host's loopback port 3001.
 Use the configured administrator name and Vault password. Rerun the Kuma role
 after setup. It checks the credentials against the running database before

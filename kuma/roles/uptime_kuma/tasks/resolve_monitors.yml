@@ -1,0 +1,62 @@
+---
+- name: Reset accumulated peer monitors
+  ansible.builtin.set_fact:
+    uptime_kuma_peer_monitors: []
+
+- name: Build a watchdog monitor per sibling Mini PC
+  ansible.builtin.set_fact:
+    uptime_kuma_peer_monitors: >-
+      {{
+        uptime_kuma_peer_monitors + [{
+          'name': item.name ~ ' (peer)',
+          'type': 'http',
+          'url': 'http://' ~ item.tailscale_ip ~ ':' ~ uptime_kuma_port,
+          'group': 'Peers',
+          'interval': 60,
+          'retries': uptime_kuma_peer_retries,
+          'retryInterval': uptime_kuma_peer_retry_interval
+        }]
+      }}
+  loop: "{{ uptime_kuma_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Reset resolved shared monitors
+  ansible.builtin.set_fact:
+    uptime_kuma_shared_monitors_resolved: []
+
+- name: Resolve each shared monitor's notification tier
+  ansible.builtin.set_fact:
+    uptime_kuma_shared_monitors_resolved: >-
+      {{
+        uptime_kuma_shared_monitors_resolved + [
+          item | combine({'notify': (
+            'Quorum Relay' if uptime_kuma_quorum_relay_enabled
+            else (
+              (uptime_kuma_notification_name if item.critical | default(true) else uptime_kuma_info_notification_name)
+              if uptime_kuma_is_primary_notifier else false
+            )
+          )})
+        ]
+      }}
+  loop: "{{ uptime_kuma_shared_monitors }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Reset resolved site-specific monitors
+  ansible.builtin.set_fact:
+    uptime_kuma_monitors_resolved: []
+
+- name: Resolve each site-specific monitor's notification tier
+  ansible.builtin.set_fact:
+    uptime_kuma_monitors_resolved: >-
+      {{
+        uptime_kuma_monitors_resolved + [
+          item | combine({'notify': (
+            uptime_kuma_notification_name if item.critical | default(true) else uptime_kuma_info_notification_name
+          )})
+        ]
+      }}
+  loop: "{{ uptime_kuma_monitors }}"
+  loop_control:
+    label: "{{ item.name }}"

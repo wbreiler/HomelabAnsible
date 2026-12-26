@@ -7,7 +7,6 @@ Depends on the third-party uptime_kuma_api client, not an official Kuma API.
 """
 import argparse
 import json
-import sys
 
 from uptime_kuma_api import UptimeKumaApi
 
@@ -20,11 +19,10 @@ def find_by_name(items, name):
 
 
 def ensure_admin(api, username, password, changed):
-    try:
-        api.login(username, password)
-    except Exception:
+    if api.need_setup() is True:
         api.setup(username, password)
         changed.append("admin user created")
+    api.login(username, password)
 
 
 def ensure_notifications(api, notifications_desired, changed):
@@ -46,7 +44,11 @@ def ensure_notifications(api, notifications_desired, changed):
             existing_list = api.get_notifications()
         else:
             ids[notif["name"]] = existing["id"]
-            if any(existing.get(key) != value for key, value in config.items()):
+            provider = existing.get("type")
+            is_default = existing.get("isDefault", False) in (True, "1", "true")
+            if (getattr(provider, "value", provider) != notif["type"]
+                    or is_default != notif.get("isDefault", False)
+                    or any(existing.get(key) != value for key, value in config.items())):
                 api.edit_notification(
                     existing["id"],
                     name=notif["name"],
@@ -87,7 +89,14 @@ def ensure_monitors(api, monitors_desired, monitors, group_ids, notification_ids
             api.add_monitor(**payload)
             changed.append("monitor {} created".format(mon["name"]))
             monitors = api.get_monitors()
-        elif any(existing.get(k) != v for k, v in payload.items() if k in existing):
+            continue
+        current = dict(existing)
+        current["type"] = getattr(current.get("type"), "value", current.get("type"))
+        # The v1 client returns a list, while the wire format is an ID map.
+        routes = current.get("notificationIDList") or {}
+        current["notificationIDList"] = {str(key): True for key in routes
+                                         if not isinstance(routes, dict) or routes[key]}
+        if any(current.get(k) != v for k, v in payload.items()):
             api.edit_monitor(existing["id"], **payload)
             changed.append("monitor {} updated".format(mon["name"]))
 

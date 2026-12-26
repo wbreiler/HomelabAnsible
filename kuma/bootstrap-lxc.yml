@@ -7,7 +7,7 @@
 # itself afterward, exactly like it configures a bare-metal site.
 - name: Bootstrap a Kuma LXC and its backup on a Proxmox host
   hosts: pve_hosts
-  gather_facts: false
+  gather_facts: true
   vars_files:
     - vault.yml
 
