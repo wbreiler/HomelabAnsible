@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import wave
+from functools import cache
 from pathlib import Path
 
 JOBS = Path("/jobs")
@@ -40,9 +41,8 @@ def submit(allow_openai, size):
     print(job.name)
 
 
-def local(audio, status, prefix=""):
+def local(audio, status, get_model, prefix=""):
     import sherpa_onnx as s
-    from faster_whisper import WhisperModel
     from huggingface_hub import hf_hub_download
 
     segmenter = hf_hub_download("csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
@@ -67,7 +67,7 @@ def local(audio, status, prefix=""):
         return 0
 
     turns = s.OfflineSpeakerDiarization(config).process(audio, callback=progress).sort_by_start_time()
-    model = WhisperModel("small", device="cuda", compute_type="float16", cpu_threads=4)
+    model = get_model()
     result = []
     first = 0
     # Bound Whisper feature memory while retaining one speaker map for the recording.
@@ -146,16 +146,22 @@ def notes(lines):
 
 
 def recognize(job, audio):
+    # Keep the model within this GPU job and skip loading it on a complete resume.
+    @cache
+    def get_model():
+        from faster_whisper import WhisperModel
+        return WhisperModel("small", device="cuda", compute_type="float16", cpu_threads=4)
+
     window = RATE * 300
     if len(audio) <= window:
-        return local(audio, job / "status")
+        return local(audio, job / "status", get_model)
     rows = []
     count = (len(audio) + window - 1) // window
     for part, offset in enumerate(range(0, len(audio), window), 1):
         checkpoint = job / f"local-{part:05}.json"
         if not checkpoint.exists():
             prefix = f"Part {part}/{count}: "
-            section = local(audio[offset:offset + window], job / "status", prefix)
+            section = local(audio[offset:offset + window], job / "status", get_model, prefix)
             for row in section:
                 row["start"] += offset / RATE
                 row["end"] += offset / RATE
