@@ -47,7 +47,7 @@ class ReleaseSelection(unittest.TestCase):
 
     def test_credentials_and_plain_http_are_not_downloaded(self):
         for url in ['http://example.com/release', 'https://user:secret@example.com/release', 'file:///tmp/release']:
-            with self.subTest(url=url), patch.object(updates.urllib.request, 'urlopen') as fetch, self.assertRaises(ValueError):
+            with self.subTest(url=url), patch.object(updates.OPENER, 'open') as fetch, self.assertRaises(ValueError):
                 updates.fetch(url)
             fetch.assert_not_called()
 
@@ -91,12 +91,55 @@ class Deployment(unittest.TestCase):
     def update(self, **kwargs):
         return updates.update_one('app', self.spec, {'vmid': 100}, self.config, 'node', **kwargs)
 
+    @patch.object(updates.subprocess, 'run')
+    def test_native_ports_reach_installer_and_verifier(self, run):
+        ports = {'homelable': 8081, 'librespeed': 8082}
+        artifact = {'name': 'test.tgz', 'url': 'https://example.org/test.tgz',
+                    'checksum': 'sha256:' + updates.hashlib.sha256(b'test').hexdigest()}
+        for app, port in ports.items():
+            with patch.object(updates, 'fetch', return_value=io.BytesIO(b'test')), patch.object(Path, 'read_text', return_value=''):
+                updates.install_native(app, '1.2.3', {'artifacts': [artifact]}, 100, ports)
+            calls = [call.args[0] for call in run.call_args_list if call.args[0][1] == 'exec']
+            self.assertEqual([args[-1] for args in calls], [str(port)] * (2 if app == 'homelable' else 1))
+            run.reset_mock()
+
     def test_package_age_survives_runs_and_resets_for_a_new_candidate(self):
         with patch.object(updates.time, 'time', return_value=100000):
             self.assertFalse(updates.package_ready(100, 'alloy', '1.2.3', self.config))
         with patch.object(updates.time, 'time', return_value=400000):
             self.assertTrue(updates.package_ready(100, 'alloy', '1.2.3', self.config))
+            self.assertFalse(updates.package_ready(100, 'alloy', None, self.config))
+            self.assertFalse(updates.package_ready(100, 'alloy', '1.2.3', self.config))
+        with patch.object(updates.time, 'time', return_value=700000):
             self.assertFalse(updates.package_ready(100, 'alloy', '1.2.4', self.config))
+
+    @patch.object(updates, 'backup')
+    @patch.object(updates.subprocess, 'run')
+    @patch.object(updates, 'run', return_value='1.0.0')
+    @patch.object(updates, 'apt_candidate', return_value='1.1.0')
+    @patch.object(updates, 'package_ready', return_value=True)
+    def test_failed_pin_write_blocks_unrelated_retry(self, ready, candidate, query, run, backup):
+        self.config['packages'] = ['alloy']
+        self.guest.side_effect = ['', 'old.service failed', '', '1.1.0', '', 'old.service    failed']
+        (self.state / 'centralized_logging-alloy.json').mkdir()
+        with self.assertRaises(IsADirectoryError):
+            updates.update_packages({'vmid': 100}, self.config, 'node', False, False)
+        failure = self.state / 'packages-100.failed.json'
+        self.assertEqual(json.loads(failure.read_text())['targets'], {'alloy': '1.1.0'})
+        self.guest.side_effect = None
+        for packages in ([], ['grafana']):
+            self.config['packages'] = packages
+            with self.assertRaisesRegex(RuntimeError, 'repair and verify health'):
+                updates.update_packages({'vmid': 100}, self.config, 'node', False, True)
+        backup.assert_called_once()
+
+    @patch.object(updates, 'backup')
+    @patch.object(updates.subprocess, 'run')
+    def test_new_failed_unit_rejects_app_update(self, run, backup):
+        self.current_version.side_effect = ['1.1.0', '1.2.0']
+        self.guest.side_effect = ['a.service failed', 'a.service failed\nb.service failed']
+        with self.assertRaisesRegex(RuntimeError, 'new failed'):
+            self.update(dry_run=False)
 
     @patch.object(updates, 'backup')
     @patch.object(updates.subprocess, 'run')
@@ -163,7 +206,7 @@ class Deployment(unittest.TestCase):
             with self.subTest(dry_run=dry_run), patch.object(updates, 'run', side_effect=lambda args, **kw: previous[args[-1]]), \
                     patch.object(updates, 'guest', side_effect=guest), patch.object(updates, 'backup') as backup, \
                     patch.object(updates, 'apt_candidate', side_effect=[*targets.values(), None]), \
-                    patch.object(updates, 'package_ready', return_value=True), patch.object(updates.subprocess, 'run') as run:
+                    patch.object(updates, 'package_ready', side_effect=lambda _, p, t, c: bool(t)), patch.object(updates.subprocess, 'run') as run:
                 result = updates.update_packages({'vmid': 100}, self.config, 'node', dry_run, False)
                 self.assertEqual(result, {
                     'app': 'packages', 'vmid': 100, 'status': 'planned' if dry_run else 'updated',
@@ -189,6 +232,25 @@ class Deployment(unittest.TestCase):
 
 
 class ArtifactResolution(unittest.TestCase):
+    def test_netboot_fallback_hashes_unsigned_payload_when_shim_managed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'netboot.xyz.efi').write_bytes(b'signed shim')
+            (root / 'netboot.xyz-unsigned.efi').write_bytes(b'payload')
+            (root / 'netboot-xyz-managed-shim').touch()
+
+            def guest(vmid, *args):
+                if args[0] == 'cat':
+                    raise subprocess.CalledProcessError(1, args)
+                command = args[-1].replace('/etc/', './').replace('/srv/tftp/', './')
+                return subprocess.check_output(['sh', '-c', command], cwd=root, text=True)
+
+            digest = 'sha256:' + updates.hashlib.sha256(b'payload').hexdigest()
+            releases = [release(assets=[{'name': 'netboot.xyz.efi', 'digest': digest}])]
+            with patch.object(updates, 'guest', side_effect=guest), patch.object(updates, 'json_url', return_value=releases):
+                self.assertEqual(updates.current_version('netboot_xyz', {}, 100), '1.2.0')
+
+
     def test_app_and_package_results_keep_guest_names_even_after_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

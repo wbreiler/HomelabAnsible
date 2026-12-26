@@ -60,7 +60,11 @@ def extract_source(source, root):
 
 def main():
     os.environ['PATH'] = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
-    app, version, archive = sys.argv[1:]
+    app, version, archive, *args = sys.argv[1:]
+    if app in ('homelable', 'librespeed'):
+        port, = args
+        if not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ValueError('invalid health check port')
     if app not in {'homelable', 'nginx_proxy_manager', 'sabnzbd', 'open_webui', 'netboot_xyz', 'librespeed'}:
         raise ValueError('unsupported native application')
     if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2,3}', version):
@@ -112,8 +116,14 @@ def main():
         replace_with_link(Path('/opt/homelable/app'), tree, version)
         replace_with_link(Path('/opt/homelable/venv'), venv, version)
         run('systemctl', 'start', 'homelable')
-        health('http://127.0.0.1:3000/api/v1/health')
-        run('runuser', '-u', 'homelable', '--', 'sh', '-c', 'printf "%s\\n" "$1" > /opt/homelable/.ansible-version', 'version', version)
+        health(f'http://127.0.0.1:{port}/api/v1/health')
+        run('runuser', '-u', 'homelable', '--', 'sh', '-ec', r"""
+            cd /opt/homelable
+            marker=$(mktemp .ansible-version.XXXXXX)
+            trap 'rm -f "$marker"' EXIT
+            printf '%s\n' "$1" > "$marker"
+            mv -fT "$marker" .ansible-version
+        """, 'version', version)
     elif app == 'sabnzbd':
         current = Path('/opt/sabnzbd')
         base_python = subprocess.check_output([str(current / 'venv/bin/python'), '-c', 'import sys; print(sys._base_executable)'], text=True).strip()
@@ -183,7 +193,7 @@ def main():
             raise
         run('systemctl', 'reload', 'nginx')
         for endpoint in ('/', '/speedtest.js', '/backend/empty.php'):
-            health('http://127.0.0.1' + endpoint)
+            health(f'http://127.0.0.1:{port}{endpoint}')
     else:
         raise ValueError('unsupported native application')
 

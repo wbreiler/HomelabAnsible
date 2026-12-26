@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - lxc_app_updates_backup_storage is match('^[a-zA-Z][a-zA-Z0-9_-]*$')
-      - lxc_app_updates_minimum_age_hours | int >= 0
+      - lxc_app_updates_minimum_age_hours | int >= 72
       - lxc_app_updates_native_guests.keys() | difference(['nginx_proxy_manager', 'sabnzbd', 'open_webui', 'librespeed', 'netboot_xyz']) | length == 0
       - lxc_app_updates_packages | difference(['alloy', 'loki', 'grafana', 'tailscale']) | length == 0
       - >-
@@ -55,7 +55,13 @@
     owner: root
     group: root
     mode: '0600'
-  loop: [create_lxc.yml, resolve_lxc_node.yml, service_directories.yml, app_update_pins.yml]
+  loop:
+    - create_lxc.yml
+    - resolve_lxc_node.yml
+    - service_directories.yml
+    - runtime_account.yml
+    - app_update_pins.yml
+    - zipline_snapshot_exports.yml
 
 - name: Install trusted directory helper
   ansible.builtin.copy:
@@ -91,6 +97,8 @@
           'exclude': lxc_app_updates_exclude,
           'roles': lxc_app_updates_roles,
           'native_guests': lxc_app_updates_native_guests,
+          'native_ports': {'homelable': homelable_port | default(3000) | int,
+                           'librespeed': librespeed_port | default(80) | int},
           'packages': lxc_app_updates_packages,
           'variables': hostvars[inventory_hostname] | dict2items |
             selectattr('key', 'match', '^(' ~ (lxc_app_updates_roles | join('|')) ~ ')_') |

@@ -28,9 +28,9 @@ is_community_script() {
 
 self_test() {
   is_vmid 108
-  ! is_vmid '108;reboot'
+  if is_vmid '108;reboot'; then return 1; fi
   is_skipped "{{ sonarr_vmid | default(110) }}"
-  ! is_skipped 999999
+  if is_skipped 999999; then return 1; fi
   echo "Self-test passed"
 }
 
@@ -50,7 +50,9 @@ declare -a TARGETS=()
 if [[ -v 'REQUESTED[0]' ]]; then
   CANDIDATES=("${REQUESTED[@]}")
 else
-  mapfile -t CANDIDATES < <(pct list | awk 'NR > 1 && $2 == "running" {print $1}')
+  running=$(pct list | awk 'NR > 1 && $2 == "running" {print $1}') || exit 1
+  CANDIDATES=()
+  if [[ -n "$running" ]]; then mapfile -t CANDIDATES <<<"$running"; fi
 fi
 
 for vmid in "${CANDIDATES[@]}"; do

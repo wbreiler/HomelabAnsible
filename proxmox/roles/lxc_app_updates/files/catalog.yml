@@ -17,10 +17,8 @@ homebridge:
   probe: dpkg-query -W -f='${Version}' homebridge
 sonarr:
   repository: Sonarr/Sonarr
-  probe: cat /opt/Sonarr/.ansible-version
 radarr:
   repository: Radarr/Radarr
-  probe: cat /opt/Radarr/.ansible-version
 seerr:
   repository: seerr-team/seerr
   probe: node -p 'require("/opt/seerr/package.json").version'
@@ -34,7 +32,6 @@ zipline:
   repository: diced/zipline
   image: ghcr.io/diced/zipline
   compose: /opt/zipline
-  service: zipline
 bambuddy:
   repository: maziggy/bambuddy
   probe: cat /opt/bambuddy/.ansible-version
@@ -45,7 +42,6 @@ speedtest_tracker:
   repository: linuxserver/docker-speedtest-tracker
   image: ghcr.io/linuxserver/speedtest-tracker
   compose: /opt/speedtest-tracker
-  service: speedtest-tracker
 homelable:
   native: true
   repository: Pouzor/homelable

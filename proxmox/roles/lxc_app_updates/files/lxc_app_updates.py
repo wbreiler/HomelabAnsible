@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Resolve stable releases, pin artifacts, back up, and run existing app roles."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
 import fcntl
 import functools
 import hashlib
@@ -139,7 +139,9 @@ def current_version(app, spec, vmid):
         try:
             return guest(vmid, 'cat', '/etc/netboot-xyz-version')
         except subprocess.CalledProcessError:
-            installed = guest(vmid, 'sha256sum', '/srv/tftp/netboot.xyz.efi').split()[0]
+            installed = guest(vmid, 'sh', '-c',
+                              'if test -e /etc/netboot-xyz-managed-shim; then sha256sum /srv/tftp/netboot.xyz-unsigned.efi; '
+                              'else sha256sum /srv/tftp/netboot.xyz.efi; fi').split()[0]
             releases = json_url('https://api.github.com/repos/netbootxyz/netboot.xyz/releases?per_page=100')
             for release in releases:
                 if any(a.get('name') == 'netboot.xyz.efi' and a.get('digest') == 'sha256:' + installed for a in release.get('assets', [])):
@@ -234,6 +236,9 @@ def apt_candidate(current, candidates):
 def package_ready(vmid, package, target, config):
     # Signed APT indexes do not provide per-package release dates.
     path = PINS / f'candidate-{vmid}-{package}.json'
+    if target is None:
+        path.unlink(missing_ok=True)
+        return False
     observed = json.loads(path.read_text()) if path.exists() else {}
     if observed.get('version') != target:
         observed = {'version': target, 'first_seen': time.time()}
@@ -254,7 +259,13 @@ def backup(vmid, config, node):
                    check=True, umask=0o022)
 
 
-def install_native(app, target, pins, vmid):
+def failed_units(vmid):
+    rows = guest(vmid, 'systemctl', '--failed', '--plain', '--no-legend', '--no-pager')
+    return {line.split()[0] for line in rows.splitlines() if line.strip()}
+
+
+def install_native(app, target, pins, vmid, ports):
+    port = [str(ports[app])] if app in ('homelable', 'librespeed') else []
     cache = '/var/cache/homelab-app-updates/' + app + '/' + target
     guest(vmid, 'install', '-d', '-m', '0700', cache)
     for artifact in pins['artifacts']:
@@ -272,9 +283,9 @@ def install_native(app, target, pins, vmid):
             subprocess.run(['pct', 'push', str(vmid), downloaded.name, cache + '/' + artifact['name'], '--perms', '0600'], check=True)
     subprocess.run(['pct', 'push', str(vmid), str(ROOT / 'native_apps.py'), '/root/homelab-native-app-update.py', '--perms', '0700'], check=True)
     subprocess.run(['pct', 'exec', str(vmid), '--', 'python3', '/root/homelab-native-app-update.py', app, target,
-                    cache + '/' + pins['artifacts'][0]['name']], check=True, umask=0o022)
+                    cache + '/' + pins['artifacts'][0]['name'], *port], check=True, umask=0o022)
     if app == 'homelable':
-        subprocess.run(['pct', 'exec', str(vmid), '--', '/opt/homelable/venv/bin/python', '-', '3000'],
+        subprocess.run(['pct', 'exec', str(vmid), '--', '/opt/homelable/venv/bin/python', '-', *port],
                        input=(ROOT / 'roles/homelable/files/verify.py').read_text(), text=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
 
@@ -295,29 +306,30 @@ def update_packages(row, config, node, dry_run, retry_failed):
             continue
         candidates = [line.split('|')[1].strip() for line in guest(vmid, 'apt-cache', 'madison', package).splitlines() if '|' in line]
         target = apt_candidate(current, candidates)
-        if target and package_ready(vmid, package, target, config):
+        if package_ready(vmid, package, target, config):
             changes[package] = target
             previous[package] = current
             print(f'{"PLAN" if dry_run else "UPDATE"} {vmid} {package}: {current} -> {target}', flush=True)
+    if failure.exists():
+        failed = json.loads(failure.read_text()).get('targets')
+        if not failed or failed.keys() - changes.keys():
+            raise RuntimeError('unresolved package failure; repair and verify health before removing its failure marker')
     if not changes or dry_run:
         return {'app': 'packages', 'vmid': vmid, 'status': 'planned' if changes else 'current', 'previous': previous, 'targets': changes}
     backup(vmid, config, node)
-    try:
-        before = guest(vmid, 'systemctl', '--failed', '--plain', '--no-legend', '--no-pager')
-        subprocess.run(['pct', 'exec', str(vmid), '--', 'env', 'DEBIAN_FRONTEND=noninteractive', 'NEEDRESTART_MODE=a',
-                        'apt-get', '-o', 'DPkg::Lock::Timeout=300', '--no-remove', '--allow-change-held-packages',
-                        '-y', 'install', *[p + '=' + v for p, v in changes.items()]], check=True, umask=0o022)
-        guest(vmid, 'apt-mark', 'hold', *changes)
-        for package, target in changes.items():
-            if guest(vmid, 'dpkg-query', '-W', '-f=${Version}', package) != target:
-                raise RuntimeError('installed package does not match selected version')
-            guest(vmid, 'systemctl', 'is-active', '--quiet', {'grafana': 'grafana-server', 'tailscale': 'tailscaled'}.get(package, package))
-        after = guest(vmid, 'systemctl', '--failed', '--plain', '--no-legend', '--no-pager')
-        if set(after.splitlines()) - set(before.splitlines()):
-            raise RuntimeError('new failed units after package updates')
-    except Exception:
-        save_json(failure, {'targets': changes, 'time': time.time()})
-        raise
+    before = failed_units(vmid)
+    # Keep the marker across interruptions and pin failures until every write succeeds.
+    save_json(failure, {'targets': changes, 'time': time.time()})
+    subprocess.run(['pct', 'exec', str(vmid), '--', 'env', 'DEBIAN_FRONTEND=noninteractive', 'NEEDRESTART_MODE=a',
+                    'apt-get', '-o', 'DPkg::Lock::Timeout=300', '--no-remove', '--allow-change-held-packages',
+                    '-y', 'install', *[p + '=' + v for p, v in changes.items()]], check=True, umask=0o022)
+    guest(vmid, 'apt-mark', 'hold', *changes)
+    for package, target in changes.items():
+        if guest(vmid, 'dpkg-query', '-W', '-f=${Version}', package) != target:
+            raise RuntimeError('installed package does not match selected version')
+        guest(vmid, 'systemctl', 'is-active', '--quiet', {'grafana': 'grafana-server', 'tailscale': 'tailscaled'}.get(package, package))
+    if failed_units(vmid) - before:
+        raise RuntimeError('new failed units after package updates')
     for package, target in changes.items():
         role, key = ('tailscale_router', 'tailscale_router_version') if package == 'tailscale' else ('centralized_logging', 'centralized_logging_' + package + '_version')
         save_json(PINS / f'{role}-{package}.json', {key: target})
@@ -333,7 +345,7 @@ def resolve_update(app, spec, row, config):
         versions = guest(vmid, 'apt-cache', 'madison', spec['package']).splitlines()
         candidates = [line.split('|')[1].strip() for line in versions if '|' in line]
         target = apt_candidate(current, candidates)
-        if target and not package_ready(vmid, spec['package'], target, config):
+        if not package_ready(vmid, spec['package'], target, config):
             target = None
         pins = {app + '_version': target} if target else None
     else:
@@ -361,13 +373,13 @@ def update_one(app, spec, row, config, node, dry_run, retry_failed=False):
     if dry_run:
         return {'app': app, 'vmid': vmid, 'current': current, 'target': target, 'status': 'planned'}
     backup(vmid, config, node)
-    before = guest(vmid, 'systemctl', '--failed', '--plain', '--no-legend', '--no-pager')
+    before = failed_units(vmid)
     variables = {**config['variables'], **pins, 'update_role': app,
-                 'lxc_app_updates_backup_complete': True, 'lxc_manage_ssh_key': False,
+                 'lxc_manage_ssh_key': False,
                  'lxc_app_updates_running': True, 'zipline_manage_proxy': False}
     try:
         if spec.get('native'):
-            install_native(app, target, pins, vmid)
+            install_native(app, target, pins, vmid, config.get('native_ports', {}))
         else:
             with tempfile.NamedTemporaryFile(mode='w', suffix='.json', dir=STATE) as var_file:
                 json.dump(variables, var_file)
@@ -378,8 +390,7 @@ def update_one(app, spec, row, config, node, dry_run, retry_failed=False):
         matches = installed == target if 'package' in spec else version(installed) == version(target)
         if not matches:
             raise RuntimeError('installed version does not match the selected release')
-        after = guest(vmid, 'systemctl', '--failed', '--plain', '--no-legend', '--no-pager')
-        if set(after.splitlines()) - set(before.splitlines()):
+        if failed_units(vmid) - before:
             raise RuntimeError('new failed guest units after application update')
         save_json(PINS / f'{app}.json', pins)
         if app == 'librespeed':

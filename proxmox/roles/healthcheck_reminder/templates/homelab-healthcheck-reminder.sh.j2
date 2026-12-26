@@ -32,7 +32,8 @@ for res in json.loads(raw):
     if rtype == "node":
         status = res.get("status", "unknown")
         if status != "online":
-            down.append(f"Node {res.get(\"node\", \"?\")}: {status}")
+            node = res.get("node", "?")
+            down.append(f"Node {node}: {status}")
     elif rtype in ("lxc", "qemu"):
         vmid = str(res.get("vmid", ""))
         if vmid in skip_vmids:
@@ -51,31 +52,20 @@ print("\n".join(sorted(down)))
 send_hermes_message() {
   local message="$1"
   local webhook_url="${HERMES_RELAY_URL}"
-  local payload_file
-  local curl_status
+  local payload
 
   unset HERMES_RELAY_URL
-  payload_file="$(mktemp)"
-  trap 'rm -f "${payload_file}"' RETURN
-
-  MESSAGE="${message}" python3 -c '
+  payload=$(MESSAGE="$message" python3 -c '
 import json
 import os
-
-message = os.environ["MESSAGE"]
-print(json.dumps({"content": message[:1900]}))
-' >"${payload_file}"
+print(json.dumps({"content": os.environ["MESSAGE"][:1900]}))
+') || return 1
 
   {
     printf 'url = "%s"\n' "${webhook_url}"
     printf '%s\n' 'fail' 'silent' 'show-error'
     printf '%s\n' 'header = "Content-Type: application/json"'
-  } | curl --config - --data-binary "@${payload_file}"
-  curl_status=$?
-
-  rm -f "${payload_file}"
-  trap - RETURN
-  return "${curl_status}"
+  } | curl --config - --data-binary @/dev/fd/3 3<<<"$payload"
 }
 
 main() {

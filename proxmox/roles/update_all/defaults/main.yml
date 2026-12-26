@@ -1,10 +1,5 @@
 ---
-# Default variables for system updates
-
-# Update Proxmox host nodes
 update_nodes: true  # noqa: var-naming[no-role-prefix]
-
-# Update LXC containers
 update_lxcs: true  # noqa: var-naming[no-role-prefix]
 
 # Automatically reboot nodes if kernel was updated

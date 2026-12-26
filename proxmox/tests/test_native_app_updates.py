@@ -17,6 +17,8 @@ class Preservation(unittest.TestCase):
     def test_archive_cannot_write_outside_release(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            root = root / 'release'
+            root.mkdir()
             source = root / 'source.tar.gz'
             with tarfile.open(source, 'w:gz') as archive:
                 member = tarfile.TarInfo('../../escape')
@@ -24,7 +26,7 @@ class Preservation(unittest.TestCase):
                 archive.addfile(member, io.BytesIO(b'x'))
             with self.assertRaises(tarfile.FilterError):
                 native.extract_source(source, root)
-            self.assertFalse((root / 'escape').exists())
+            self.assertFalse((root.parent / 'escape').exists())
 
     def test_release_swap_keeps_old_files_and_refuses_to_overwrite_backup(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -39,6 +41,7 @@ class Preservation(unittest.TestCase):
                 native.replace_with_link(app, target, '1.2.3')
             self.assertTrue(app.is_symlink())
 
+    @patch.dict(native.os.environ)
     def test_netboot_update_preserves_the_managed_signed_entry(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

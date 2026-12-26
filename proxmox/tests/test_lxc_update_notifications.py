@@ -3,10 +3,17 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import MagicMock, patch
 import urllib.error
+
+import jinja2
+import yaml
 
 SOURCE = Path(__file__).resolve().parents[1] / 'files/lxc-update-notify.py'
 SPEC = importlib.util.spec_from_file_location('notify', SOURCE)
@@ -189,7 +196,9 @@ class Notifications(unittest.TestCase):
         response = io.BytesIO(b'{"id":"123"}')
         response.status = 200
         opener = MagicMock()
-        opener.open.side_effect = [urllib.error.HTTPError(URL, 429, 'limited', {'Retry-After': '1'}, None), response]
+        limited = urllib.error.HTTPError(URL, 429, 'limited', {'Retry-After': '1'}, None)
+        self.addCleanup(limited.close)
+        opener.open.side_effect = [limited, response]
         with patch.object(notify.urllib.request, 'build_opener', return_value=opener), patch.object(notify.time, 'sleep') as sleep:
             notify.send(URL, {'description': 'test'})
         sleep.assert_called_once_with(1)
@@ -200,8 +209,84 @@ class Notifications(unittest.TestCase):
         with patch('sys.argv', ['notify', 'os', '--test']), patch.object(Path, 'read_text', return_value=json.dumps({'webhook_url': URL})), \
                 patch.object(notify, 'send', side_effect=urllib.error.URLError(URL)), contextlib.redirect_stdout(output):
             self.assertEqual(notify.main(), 1)
-        self.assertNotIn('example-test-token', output.getvalue())
+        self.assertNotIn(URL.rsplit('/', 1)[1], output.getvalue())
         self.assertIn('credentials omitted', output.getvalue())
+
+
+class UpdateScripts(unittest.TestCase):
+    roles = SOURCE.parents[1] / 'roles'
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.env = dict(os.environ, PATH=f'{self.root}:{os.environ["PATH"]}', HERMES_RELAY_URL=URL,
+                        HEALTHCHECK_STATE_DIR=temp.name, UPDATE_REMINDER_STATE_DIR=temp.name,
+                        PACKAGE_THRESHOLD='1', REPEAT_AFTER_SECONDS='60')
+        self.stub('logger', 'exit 0')
+        self.stub('pct', 'exit 1')
+        self.stub('curl', 'cat >/dev/null; cat <&3 > delivered')
+
+    def stub(self, name, command):
+        path = self.root / name
+        path.write_text('#!/bin/sh\n' + command + '\n')
+        path.chmod(0o700)
+
+    def shell(self, script, *args):
+        return subprocess.run(['bash', '-c', script, 'fixture', *args], cwd=self.root, env=self.env,
+                              capture_output=True, text=True)
+
+    def reminder(self, name):
+        path = self.roles / f'{name}_reminder/templates/homelab-{name}-reminder.sh.j2'
+        return self.shell(jinja2.Template(path.read_text()).render())
+
+    def test_reminders_validate_payload_and_record_only_success(self):
+        records = [{'type': 'node', 'node': 'example', 'status': 'offline'}, {'type': 'lxc', 'vmid': 123, 'status': 'running'}]
+        self.stub('apt-get', 'echo "Inst example"')
+        self.stub('pvesh', f"echo '{json.dumps(records)}'")
+        self.env['INCLUDE_LXCS'] = 'false'
+        stamp = self.root / 'last-notified'
+        delivered = self.root / 'delivered'
+        for name, expected in [('healthcheck', 'Node example: offline'), ('update', 'Host OS: 1')]:
+            with self.subTest(name=name):
+                self.stub('python3', 'if [ -n "$MESSAGE" ]; then exit 1; fi\nexec "' + sys.executable + '" "$@"')
+                self.assertNotEqual(self.reminder(name).returncode, 0)
+                self.assertFalse(stamp.exists())
+                self.assertFalse(delivered.exists())
+                (self.root / 'python3').unlink()
+                result = self.reminder(name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, json.loads(delivered.read_text())['content'])
+                stamp.unlink()
+                delivered.unlink()
+
+    def test_discovery_failure_keeps_cooldown_and_fails_automatic_selection(self):
+        stamp = self.root / 'last-notified'
+        stamp.write_text('123')
+        self.stub('apt-get', 'exit 0')
+        self.assertNotEqual(self.reminder('update').returncode, 0)
+        self.assertEqual(stamp.read_text(), '123')
+        template = self.roles / 'update_apps/templates/update-apps.sh.j2'
+        script = jinja2.Template(template.read_text()).render(update_apps_skip_vmids=[110])
+        self.assertNotEqual(self.shell(script, '--dry-run').returncode, 0)
+        self.assertEqual(self.shell(script, '--self-test').returncode, 0)
+        for predicate in ('is_vmid', 'is_skipped'):
+            broken = script.replace(predicate + '() {', predicate + '() { return 0;')
+            self.assertNotEqual(self.shell(broken, '--self-test').returncode, 0)
+
+    def test_manual_update_rejects_failed_upgrade_and_unknown_manager(self):
+        tasks = yaml.safe_load((self.roles / 'update_all/tasks/main.yml').read_text())[1]['block']
+        discovery, update = [task['ansible.builtin.shell']['cmd'] for task in tasks if 'ansible.builtin.shell' in task]
+        self.stub('pct', 'echo "100 stopped running-test"')
+        result = self.shell(discovery)
+        self.assertEqual((result.returncode, result.stdout), (0, ''))
+        self.stub('pct', 'shift 3; test "$1" = sh || exit 2; PATH="$PWD" /bin/sh "$2" "$3"')
+        script = jinja2.Template(update).render(vmid=100)
+        self.assertEqual(self.shell(script).returncode, 1)
+        self.stub('apt-get', '[ "$1" != dist-upgrade ] || exit 33')
+        self.assertEqual(self.shell(script).returncode, 33)
+        self.stub('apt-get', 'exit 0')
+        self.assertEqual(self.shell(script).returncode, 0)
 
 
 if __name__ == '__main__':

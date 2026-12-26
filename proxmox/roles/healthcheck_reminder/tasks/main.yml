@@ -4,7 +4,6 @@
 - name: Validate healthcheck reminder configuration
   ansible.builtin.assert:
     that:
-      - healthcheck_reminder_hermes_relay_url | length > 0
       - >-
         healthcheck_reminder_hermes_relay_url is
         match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
