@@ -1,6 +1,12 @@
 name: Offline tests
 
-on: [push, pull_request]
+on:
+  # Test the merge result for PRs. Use manual runs for branches without a PR.
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['**']
+  workflow_dispatch:
 
 permissions:
   contents: read
