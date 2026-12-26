@@ -4,6 +4,7 @@ import os
 import sys
 
 args = sys.argv[1:]
+os.umask(0o077)
 with open(os.environ["LXC_TEST_LOG"], "a", encoding="utf-8") as log:
     log.write(" ".join(args) + "\n")
 if args == ["list"]:

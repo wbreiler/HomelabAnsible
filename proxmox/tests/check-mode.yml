@@ -21,13 +21,6 @@
           loop_control:
             loop_var: ownership_case
 
-        - name: Clear running-guest fixture command log
-          ansible.builtin.copy:
-            dest: "{{ ownership_test_directory.path }}/commands.log"
-            content: ""
-            mode: '0600'
-          check_mode: false
-
         - name: Inspect an existing running guest with a mutation-rejecting fixture
           ansible.builtin.include_tasks: ../tasks/create_lxc.yml
           vars:
@@ -38,13 +31,8 @@
             apply:
               environment:
                 PATH: "{{ playbook_dir }}/fixtures/terraform-ownership:{{ lookup('env', 'PATH') }}"
-                LXC_TEST_LOG: "{{ ownership_test_directory.path }}/commands.log"
+                LXC_TEST_LOG: "{{ ownership_test_directory.path }}/running.log"
                 LXC_TEST_STATE: running
-
-        - name: Read running-guest fixture command log
-          ansible.builtin.slurp:
-            src: "{{ ownership_test_directory.path }}/commands.log"
-          register: check_mode_commands
 
         - name: Require actual discovery, status, and readiness without writes
           ansible.builtin.assert:
@@ -52,7 +40,7 @@
               - lxc_resolved_vmid == '9000'
               - _lxc_ready.stdout | trim == 'ok'
               - >-
-                check_mode_commands.content | b64decode ==
+                lookup('ansible.builtin.file', ownership_test_directory.path ~ '/running.log', rstrip=false) ==
                 'list\nstatus 9000\nexec 9000 -- echo ok\n'
       always:
         - name: Remove local check-mode fixture artifacts
