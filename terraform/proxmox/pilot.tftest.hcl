@@ -1,15 +1,15 @@
 mock_provider "proxmox" {}
 
 variables {
-  iso_installations = {}
+  pbs_storage_password = "mock-pbs-password"
+  iso_installations    = {}
 }
 
 run "discovery_only" {
   command = plan
 
   variables {
-    pilot                = null
-    pbs_storage_password = "mock-pbs-password"
+    pilot = null
   }
 
   assert {
@@ -22,7 +22,6 @@ run "isolated_pilot" {
   command = plan
 
   variables {
-    pbs_storage_password = "mock-pbs-password"
     pilot = {
       vm_id            = 100
       node_name        = "test-node"
@@ -55,7 +54,6 @@ run "edited_pilot" {
   command = plan
 
   variables {
-    pbs_storage_password = "mock-pbs-password"
     pilot = {
       runtime_tags      = ["demo", "terraform"]
       runtime_memory_mb = 1024

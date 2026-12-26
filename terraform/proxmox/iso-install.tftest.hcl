@@ -1,29 +1,17 @@
 mock_provider "proxmox" {}
 
-run "no_automatic_vms_by_default" {
-  command = plan
-  variables {
-    iso_installations    = {}
-    pbs_storage_password = "mock-pbs-password"
-  }
-  assert {
-    condition = (
-      length(proxmox_virtual_environment_vm.iso_installation) == 0 &&
-      length(proxmox_virtual_environment_file.install_media) == 0
-    )
-    error_message = "The automatic installer must not create VMs or media until configured."
+variables {
+  pbs_storage_password = "mock-pbs-password"
+  iso_library = {
+    base_url = "http://iso.example"
+    nodes    = ["test-node"]
+    files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
   }
 }
 
 run "automatic_vm_is_bounded_and_disk_first" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
-    iso_library = {
-      base_url = "http://iso.example"
-      nodes    = ["test-node"]
-      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    }
     iso_installations = {
       automated-test = {
         vm_id               = 999
@@ -61,12 +49,6 @@ run "automatic_vm_is_bounded_and_disk_first" {
 run "uefi_has_persistent_vars_and_no_secure_boot_keys" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
-    iso_library = {
-      base_url = "http://iso.example"
-      nodes    = ["test-node"]
-      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    }
     iso_installations = {
       automated-test = {
         vm_id               = 999
@@ -103,12 +85,6 @@ run "uefi_has_persistent_vars_and_no_secure_boot_keys" {
 run "secure_boot_enrolls_keys_and_sets_creation_policy" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
-    iso_library = {
-      base_url = "http://iso.example"
-      nodes    = ["test-node"]
-      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    }
     iso_installations = {
       automated-test = {
         vm_id               = 999
@@ -147,12 +123,6 @@ run "secure_boot_enrolls_keys_and_sets_creation_policy" {
 run "secure_boot_rejects_bios" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
-    iso_library = {
-      base_url = "http://iso.example"
-      nodes    = ["test-node"]
-      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    }
     iso_installations = {
       automated-test = {
         vm_id               = 999
@@ -179,8 +149,7 @@ run "secure_boot_rejects_bios" {
 run "pxe_has_no_cdrom_or_uploaded_private_iso" {
   command = plan
   variables {
-    pxe_server           = { host = "192.0.2.10", http_url = "http://192.0.2.10", ssh_public_key_file = "tests/install.pub" }
-    pbs_storage_password = "mock-pbs-password"
+    pxe_server = { host = "192.0.2.10", http_url = "http://192.0.2.10", ssh_public_key_file = "tests/install.pub" }
     iso_library = {
       base_url = "http://iso.example"
       nodes    = ["test-node", "second-node"]
@@ -239,8 +208,7 @@ run "pxe_has_no_cdrom_or_uploaded_private_iso" {
 run "reorder_installed_pxe_vm" {
   command = plan
   variables {
-    pxe_server           = { host = "192.0.2.10", http_url = "http://192.0.2.10", ssh_public_key_file = "tests/install.pub" }
-    pbs_storage_password = "mock-pbs-password"
+    pxe_server = { host = "192.0.2.10", http_url = "http://192.0.2.10", ssh_public_key_file = "tests/install.pub" }
     iso_library = {
       base_url = "http://iso.example"
       nodes    = ["test-node", "second-node"]
@@ -291,12 +259,6 @@ run "reorder_installed_pxe_vm" {
 run "reject_pxe_device_on_iso_vm" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
-    iso_library = {
-      base_url = "http://iso.example"
-      nodes    = ["test-node"]
-      files    = { "debian-test.iso" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    }
     iso_installations = {
       automated-test = {
         vm_id               = 999

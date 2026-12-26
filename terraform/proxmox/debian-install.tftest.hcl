@@ -1,14 +1,14 @@
 mock_provider "proxmox" {}
 
 variables {
-  iso_installations = {}
+  pbs_storage_password = "mock-pbs-password"
+  iso_installations    = {}
 }
 
 run "test_disabled" {
   command = plan
   variables {
-    debian_install_test  = null
-    pbs_storage_password = "mock-pbs-password"
+    debian_install_test = null
   }
   assert {
     condition     = length(proxmox_virtual_environment_vm.debian_install_test) == 0
@@ -19,7 +19,6 @@ run "test_disabled" {
 run "bounded_iso_vm" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
     debian_install_test = {
       vm_id             = 999
       node_name         = "test-node"
@@ -48,7 +47,6 @@ run "bounded_iso_vm" {
 run "installed_disk_boot" {
   command = plan
   variables {
-    pbs_storage_password = "mock-pbs-password"
     debian_install_test = {
       vm_id             = 999
       node_name         = "test-node"

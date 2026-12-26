@@ -1,16 +1,16 @@
 mock_provider "proxmox" {}
 
 variables {
-  iso_installations = {}
+  pbs_storage_password = "mock-pbs-password"
+  iso_installations    = {}
 }
 
 run "no_media_by_default" {
   command = plan
 
   variables {
-    iso_library          = null
-    pilot                = null
-    pbs_storage_password = "mock-pbs-password"
+    iso_library = null
+    pilot       = null
   }
 
   assert {
@@ -23,8 +23,7 @@ run "pinned_media_on_each_node" {
   command = plan
 
   variables {
-    pilot                = null
-    pbs_storage_password = "mock-pbs-password"
+    pilot = null
     iso_library = {
       base_url = "http://iso.example/"
       nodes    = ["first", "second"]
@@ -56,8 +55,7 @@ run "reject_unpinned_media" {
   command = plan
 
   variables {
-    pilot                = null
-    pbs_storage_password = "mock-pbs-password"
+    pilot = null
     iso_library = {
       base_url = "http://iso.example"
       nodes    = ["first"]
@@ -72,8 +70,7 @@ run "reject_path_traversal" {
   command = plan
 
   variables {
-    pilot                = null
-    pbs_storage_password = "mock-pbs-password"
+    pilot = null
     iso_library = {
       base_url = "http://iso.example"
       nodes    = ["first"]
@@ -82,4 +79,15 @@ run "reject_path_traversal" {
   }
 
   expect_failures = [var.iso_library]
+}
+
+run "no_automatic_vms_by_default" {
+  command = plan
+  assert {
+    condition = (
+      length(proxmox_virtual_environment_vm.iso_installation) == 0 &&
+      length(proxmox_virtual_environment_file.install_media) == 0
+    )
+    error_message = "The automatic installer must not create VMs or media until configured."
+  }
 }
