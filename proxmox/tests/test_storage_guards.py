@@ -8,7 +8,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import yaml
 
 ROOT = Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("disks", ROOT / "roles/cleanup_storage/files/disk_candidates.py")
@@ -58,9 +57,7 @@ class StorageGuards(unittest.TestCase):
             write.assert_not_called()
 
     def test_publish_removes_stale_files_and_bounds_history(self):
-        tasks = yaml.safe_load((ROOT / "genealogy-guests.yml").read_text())[0]["tasks"]
-        block = next(t for t in tasks if t["name"].startswith("Publish a complete"))
-        script = block["block"][1]["ansible.builtin.command"]["argv"][2]
+        script = (ROOT / "files/genealogy/publish.py").read_text()
         root = self.root / "viewer"
         previous = self.root / ".viewer.previous"
         stage = self.root / "stage"
