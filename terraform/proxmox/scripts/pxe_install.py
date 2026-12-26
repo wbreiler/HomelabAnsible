@@ -162,10 +162,17 @@ def assets(spec, root):
             raise ValueError('Incomplete network installer cache requires inspection')
         with tempfile.TemporaryDirectory(dir=published.parent) as temporary:
             directory = Path(temporary)
-            listing = iso.run(['xorriso', '-indev', str(source), '-find', '/', '-type', 'f', '-exec', 'echo', '--'])
+            listing = iso.run(['xorriso', '-indev', str(source), '-find', '/', '-type', 'f',
+                               '-name', '*64.[eE][fF][iI]', '-exec', 'echo', '--'])
             paths = re.findall(r"^'([^']+)'$", listing, re.M)
             shim = next(p for p in paths if p.lower() == '/efi/boot/bootx64.efi')
-            iso.run(['xorriso', '-osirrox', 'on', '-indev', str(source), '-extract', shim, str(directory / 'shim.efi')])
+            extract = ['xorriso', '-osirrox', 'on', '-indev', str(source), '-extract', shim, str(directory / 'shim.efi')]
+            if spec['os'] == 'ubuntu':
+                extract += ['-extract', '/casper/vmlinuz', str(directory / 'linux'),
+                            '-extract', '/casper/initrd', str(directory / 'initrd')]
+            elif spec['os'] == 'fedora':
+                extract += ['-extract', '/', str(directory / 'repo')]
+            iso.run(extract)
             if spec['os'] == 'debian':
                 if not spec['iso_filename'].startswith('debian-13.'):
                     raise ValueError('The pinned Debian network installer supports Debian 13 only')
@@ -175,11 +182,6 @@ def assets(spec, root):
                         shutil.copyfileobj(response, stream)
                     if iso.digest(target) != checksum:
                         raise ValueError('Debian network installer checksum mismatch')
-            elif spec['os'] == 'ubuntu':
-                for source_path, name in [('/casper/vmlinuz', 'linux'), ('/casper/initrd', 'initrd')]:
-                    iso.run(['xorriso', '-osirrox', 'on', '-indev', str(source), '-extract', source_path, str(directory / name)])
-            else:
-                iso.run(['xorriso', '-osirrox', 'on', '-indev', str(source), '-extract', '/', str(directory / 'repo')])
             checksums = {str(p.relative_to(directory)): iso.digest(p) for p in directory.rglob('*') if p.is_file()}
             (directory / '.complete').write_text(json.dumps(checksums, sort_keys=True) + '\n')
             directory.rename(published)
