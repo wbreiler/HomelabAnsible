@@ -519,3 +519,7 @@ Keep notification previews read-only. Use the Proxmox expression GET for
 legacy rules. Return only advertised exact fields, severity and logical
 operators. Treat unsupported conditions as unknown, including under negation.
 Never return destination details, raw expressions or send test messages.
+
+For retired console tests, use synthetic identities and loopback sockets only.
+Disk-check exit status reports inspection completion. Inspect blockers separately.
+Reject task downloads when the server reports truncated lines.

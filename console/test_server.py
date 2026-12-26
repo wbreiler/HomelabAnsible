@@ -15,6 +15,24 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.dict(os.environ, CREDENTIALS_DIRECTORY=tmp):
         import server
 
+
+def read_api(cfg, path, *, with_total=False):
+    """Restrict read-only route mocks to GET paths and optional pagination."""
+
+
+with patch.dict(server.cfg, PROTECTED=[101], ACCESS_SERVICES=[104],
+                MANAGED_GUESTS={"101": ["lxc", "demo"], "104": ["lxc", "demo"]}), patch(
+        "collect.api", return_value=[dict(vmid=n, name="demo", node="src", type="lxc", status="running")
+                                     for n in (101, 104)]), patch.object(server, "api") as permission_api:
+    for vmid, host, reason in [(101, "src", "Protected or invalid guest"), (104, "dst", "The guest changed")]:
+        try:
+            server.console_target(dict(id=vmid, name="demo", host=host, kind="lxc", accessConfirmation="demo"))
+            raise AssertionError("Unexpected console access")
+        except ValueError as error:
+            assert str(error).startswith(reason)
+    permission_api.assert_not_called()
+
+
 client = server.app.test_client()
 opts = dict(base_url=origin, environ_overrides={"REMOTE_ADDR": proxy})
 assert client.get("/inspect/guest/104/retention?job=night", **opts).status_code == 401
@@ -44,7 +62,7 @@ with patch.object(server.oidc, "authorize_access_token") as auth:
     auth.return_value = {"userinfo": {"sub": "owner", "iss": issuer}}
     assert client.get("/callback", **opts).status_code == 302
 with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmid=104)],
-                                    "nodes": [{"node": "src"}]}), patch.object(server, "api") as api:
+                                    "nodes": [{"node": "src"}]}), patch.object(server, "api", autospec=read_api) as api:
     for url in ("guest/104/config", "guest/104/interfaces", "guest/105/runtime", "host/dst/updates"):
         assert client.get("/inspect/" + url, **opts).status_code == 404
     assert client.get("/inspect/guest/104/history?period=all", **opts).status_code == 400
@@ -164,7 +182,6 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert client.get(url + "templates?node=src", **opts).json["catalog"] is None
         assert client.get(url + "templates?node=src", **opts).json["stored"] is None
         api.side_effect = None
-    api.reset_mock()
     api.return_value = [{"iface": "br0.20", "vlan-id": "20", "vlan-raw-device": "br0",
                          "mtu": 1500, "comments": "private", "options": ["hidden"]}]
     assert client.get("/inspect/host/src/network", **opts).json == [
@@ -216,7 +233,6 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert report["rows"][1]["Read"] == 0 and report["rows"][1]["Checksum"] == 2
     assert report["notice"] and not report["errors"] and "hidden" not in str(report) and "private" not in str(report)
     api.side_effect = None
-    api.reset_mock()
     with patch.object(server, "startup_overview", return_value={"guests": []}) as overview:
         assert client.get("/inspect/host/dst/startup", **opts).status_code == 404
         assert client.get("/inspect/guest/104/startup", **opts).status_code == 404
@@ -248,7 +264,6 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     assert report["starts"] == {"*/15": [now + 60]} and api.call_count == 4
     assert report["warnings"] == ["Guest selection unknown for daily."]
     assert [j["guests"] for j in report["jobs"]] == [None, [104]] and "hidden" not in str(report)
-    api.reset_mock(side_effect=True)
     api.side_effect = [[{"id": "lrm:src", "maintenance-requested": 0, "maintenance-request-queued": 1,
                          "comment": "hidden", "digest": "private"}]]
     assert client.get("/cluster/hastatus", **opts).json == [
@@ -480,7 +495,14 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         dict(key="cipassword", value="private", pending="private"), dict(key="private", delete=1),
     ]
     with patch.dict(server.state["data"]["guests"][0], name="vm"):
-        pending = client.get("/inspect/guest/104/pending", **opts).json
+        path = "/inspect/guest/104/pending"
+        settings = api.return_value
+        name = dict(key="name", value="vm")
+        for extra in ([], [name, name], [dict(name, value="renamed")]):
+            api.return_value = settings + extra
+            assert client.get(path, **opts).status_code == 409
+        api.return_value = settings + [name]
+        pending = client.get(path, **opts).json
         api.assert_called_with(server.cfg, "/nodes/src/qemu/104/pending")
         assert pending["id"] == 104 and pending["host"] == "src"
         changes = pending["changes"]
@@ -489,6 +511,7 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
         assert changes[1]["Change"] == "Add" and changes[1]["Current"] is None
         assert changes[2] == dict(Setting="net0", Change="Remove", Current="bridge=vmbr0", Pending=None)
         assert "16G" in changes[3]["Pending"] and changes[5]["Pending"] == "Hidden"
+        api.return_value = settings
         url = "/inspect/guest/104/components?node=src"
         assert client.get(url, **opts).status_code == 409
         api.return_value += [dict(key="name", value="vm"), dict(key="lock", value="backup"),
@@ -583,9 +606,8 @@ with patch.dict(server.state, data={"guests": [dict(type="qemu", node="src", vmi
     page = client.get("/inspect/guest/104/tasks?page=1", **opts).json
     api.assert_called_with(server.cfg, "/nodes/src/tasks?source=all&limit=51&start=50&vmid=104")
     assert page["more"] and len(page["rows"]) == 50 and "UPID:" not in str(page)
-    api.return_value = [dict(node="src", id="105")]
+    api.return_value = [dict(api.return_value[0], id="105")]
     assert client.get("/inspect/guest/104/tasks", **opts).status_code == 502
-    assert all(len(call.args) == 2 for call in api.call_args_list)
 
 with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
         "guests": [dict(type="lxc", name="example", node="src", vmid=104, status="running")]}), patch.dict(
@@ -625,7 +647,7 @@ with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}],
     assert client.get(url + "dst", **opts).status_code == 502
     assert not server.reviews and not server.tasks
 
-with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}]}), patch.object(server, "api") as api:
+with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}]}), patch.object(server, "api", autospec=read_api) as api:
     archive = "/activity/archive?"
     for param in ("host=other", "page=-1", "vmid=abc", "type=foo%26extra", "status=bogus",
                   "since=100&until=99", "until=bad", "source=active", "upid=foo"):
@@ -644,7 +666,7 @@ with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "dst"}]}
         api.return_value = [task | invalid]
         assert client.get(archive + "host=src&vmid=104", **opts).status_code == 502
 
-with patch.object(server, "api") as api:
+with patch.object(server, "api", autospec=read_api) as api:
     assert client.get("/activity/unknown", **opts).status_code == 404
     api.assert_not_called()
     upid = "UPID:src:0000:vzdump:104:owner@pve:"
@@ -665,9 +687,14 @@ with patch.object(server, "api") as api:
         api.side_effect = [dict(status="stopped", exitstatus=code), [dict(n=1, t=upid)]]
         page = client.get(url, **opts).json
         assert page["result"] == result and "UPID:" not in str(page) and "secret" not in str(page)
+    long_line = "x " * 2048
+    api.side_effect = [dict(status="running"), [dict(n=1, t=long_line), dict(n=2, t=long_line + "!"),
+                                               dict(n=3, t=long_line + "password")]]
+    assert client.get(url, **opts).json["lines"] == [
+        dict(n=1, text=long_line), dict(n=2, text=long_line, truncated=True),
+        dict(n=3, text="[sensitive line hidden]")]
     api.side_effect = [dict(status="unknown"), []]
     assert client.get(url, **opts).status_code == 502
-    assert all(len(call.args) == 2 for call in api.call_args_list)
 with patch("socket.socket") as sock:
     assert client.post("/automation", json={"action": "apply"}, **opts).status_code == 403
     sock.assert_not_called()
@@ -718,7 +745,7 @@ with patch.object(server, "api", return_value="UPID:src:test") as power, patch.o
         url = "/guest/task/" + result.json["task"]
         guest = dict(vmid=999, type="lxc", name="example", node="src", status=desired)
         done = dict(status="stopped", exitstatus="OK")
-        with patch.object(server, "api") as api:
+        with patch.object(server, "api", autospec=read_api) as api:
             api.side_effect = [dict(status="running"), dict(done, exitstatus="ERROR"), dict(done, exitstatus="WARNINGS: 1"),
                                done, [dict(guest, name="other")], done, [guest, guest], done, [dict(guest, node="dst")],
                                done, [dict(guest, status="unknown")], done, [guest]]
@@ -729,7 +756,6 @@ with patch.object(server, "api", return_value="UPID:src:test") as power, patch.o
             for _ in range(3):
                 assert client.get(url, **opts).json["desired"] == desired
             assert client.get(url, **opts).json == dict(status="completed", observed=dict(node="src", status=desired))
-            assert all(len(c.args) == 2 for c in api.call_args_list)
     assert power.call_count == 6
     with patch.dict(server.state, data={"nodes": [{"node": "src"}, {"node": "peer"}]}):
         power.return_value = "UPID:peer:test"
@@ -803,7 +829,7 @@ for action, verb, path, expected in (
     ("stop", "POST", "/nodes/src/lxc/104/status/stop", "example"),
     ("delete-snapshot", "DELETE", "/nodes/src/lxc/104/snapshot/old", "old"),
 ):
-    request = dict(spec, action=action, snapshot="old")
+    request = dict(spec, action=action, snapshot="old", kind="qemu" if action == "reset" else "lxc")
     if action == "delete-snapshot":
         assert submit("review", request).status_code == 409
         assert submit("review", dict(request, created=True)).status_code == 409
@@ -838,7 +864,7 @@ for action, verb, path, expected in (
             api.side_effect = [deleted, source, [dict(name="current")]]
         assert client.get(url, **opts).json["status"] == "completed"
 
-with patch.object(server, "api") as api:
+with patch.object(server, "api", autospec=read_api) as api:
     request = dict(spec, kind="qemu", action="snapshot", snapshot="before", memory=True)
     task = "UPID:src:private"
     with server.app.test_request_context("/"):
@@ -862,9 +888,8 @@ with patch.object(server, "api") as api:
         assert result.json["status"] == "unverified" and "private" not in result.text
     api.side_effect = reads
     assert client.get(url, **opts).json == dict(status="completed", snapshot="before", memory=True, created=100)
-    assert all(len(call.args) == 2 for call in api.call_args_list)
 
-with patch.object(server, "api") as api, patch.dict(server.cfg, PBS_STORE="store"):
+with patch.object(server, "api", autospec=read_api) as api, patch.dict(server.cfg, PBS_STORE="store"):
     with server.app.test_request_context("/"):
         url = "/guest/task/" + server.track_task(dict(spec, kind="qemu", action="backup"), task)[0].json["task"]
     stopped = dict(done, upid=task, node="src", type="vzdump", id="104", starttime=90)
@@ -893,7 +918,6 @@ with patch.object(server, "api") as api, patch.dict(server.cfg, PBS_STORE="store
     api.side_effect = [stopped, output[:200], output[200:], [point]]
     assert client.get(url, **opts).json == dict(status="completed", backup="store/vm/104/100", verified=True)
     assert api.call_args_list[-2].args[1].endswith("/log?start=200&limit=200")
-    assert all(len(call.args) == 2 for call in api.call_args_list)
 
 assert client.post("/logout", headers={"Origin": origin}, **opts).status_code == 200
 assert client.get("/api", **opts).status_code == 401

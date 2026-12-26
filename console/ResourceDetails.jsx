@@ -650,7 +650,7 @@ function Records({ rows, onDevice, onTask, onSet, pageSize, inspect, onGroup }) 
   let keys = [...new Set(rows.flatMap(Object.keys))];
   if (inspect) keys = keys.filter(k => k !== "ref");
   if (!keys.length) return "No entries or explicit overrides.";
-  if (!onTask && !inspect && !pageSize && rows.length === 1 && keys.length > 4) {
+  if (!onTask && !inspect && !onSet && !onDevice && !onGroup && !pageSize && rows.length === 1 && keys.length > 4) {
     rows = keys.map(key => ({ Field: key, Value: display(key, rows[0][key]) }));
     keys = ["Field", "Value"];
   }
@@ -910,7 +910,7 @@ export default function ResourceDetails({ nodes = [], pools = [], adapters = [],
         guest && view.value === "network" ? <GuestNetwork key={url} guest={item} rows={result.rows} hosts={nodes}
           live={views.some(v => v.value === "interfaces")} /> :
         guest && view.value === "disks" ? <SpaceBetween size="s">
-          <DiskSettings key={url} rows={result.rows} />
+          <DiskSettings key={"settings:" + url} rows={result.rows} />
           <Records key={url} rows={result.rows} />
         </SpaceBetween> :
         guest && view.value === "settings" ? <GuestOptions key={url} rows={result.rows} /> :

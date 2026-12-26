@@ -48,7 +48,7 @@ import {
   Select,
 } from "@cloudscape-design/components";
 import { applyMode, Mode } from "@cloudscape-design/global-styles";
-import { consoleTarget, haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
+import { compareTime, consoleTarget, haResource, instanceTags, instanceFields, instanceGroups, matchesInstance, guestKinds, usesImage, poolContents, reportedAddresses, clusterPages, instanceLink, inventory, labels, sections, pct, date, gib } from "./data";
 import { applyTheme } from "@cloudscape-design/components/theming";
 import "./style.css";
 
@@ -534,8 +534,6 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
     const collator = new Intl.Collator("en-US", { numeric: true });
     function compare(a, b) {
       if (a == null || b == null) return Number(a == null) - Number(b == null);
-      if (["Guest created", "Cluster registration", "Created", "Started", "Ended", "Latest backup", "Latest verified backup", "Last attempt", "Last success", "Next sync"].includes(key))
-        return Date.parse(String(a).split(" · ")[0]) - Date.parse(String(b).split(" · ")[0]);
       if (
         [
           "CPU",
@@ -556,6 +554,8 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
       return collator.compare(a, b);
     }
     filtered.sort((a, b) => {
+      const time = compareTime(a, b, key, sort.isDescending);
+      if (time !== null) return time;
       const score = compare(a[key], b[key]);
       return sort.isDescending ? -score : score;
     });
@@ -840,10 +840,6 @@ function Listing({ reportingHost, reviewPath, pinTask, id, restoreVolume, select
                             x.ISO || x.Storage,
                             x.Interface,
                             x.IPv4,
-                            x.Created,
-                            x.Verification,
-                            x.Timing,
-                            x.Snapshot,
                             x.Size,
                           ]
                             .filter(Boolean)

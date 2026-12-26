@@ -232,8 +232,12 @@ def task_log(ref):
     try:
         status = api(cfg, base + "/status")
         chunk = api(cfg, base + f"/log?start={int(start)}&limit=200")
-        lines = [{"n": line["n"], "text": "[sensitive line hidden]" if private_line.search(line["t"])
-                  else line["t"][:4096]} for line in chunk]
+        lines = []
+        for line in chunk:
+            text = "[sensitive line hidden]" if private_line.search(line["t"]) else line["t"]
+            lines.append(dict(n=line["n"], text=text[:4096]))
+            if len(text) > 4096:
+                lines[-1]["truncated"] = True
         if status["status"] not in ("running", "stopped"):
             raise ValueError("Unknown task state")
         result = None
@@ -1490,8 +1494,8 @@ def inspect_resource(kind, resource, view):
                             "time cpu mem maxmem memused memtotal diskread diskwrite netin netout iowait "
                             "disk maxdisk memhost arcsize loadavg rootused roottotal swapused swaptotal "
                             "pressurecpusome pressurecpufull pressureiosome pressureiofull pressurememorysome pressurememoryfull")
-        if guest and view == "components":
-            if request.args.getlist("node") != [row["node"]] or sum(
+        if guest and view in ("components", "pending"):
+            if (view == "components" and request.args.getlist("node") != [row["node"]]) or sum(
                     g["vmid"] == row["vmid"] for g in inventory["guests"]) != 1:
                 abort(409)
             entries = api(cfg, base + "/pending")
@@ -1499,13 +1503,11 @@ def inspect_resource(kind, resource, view):
             if (len({r["key"] for r in entries}) != len(entries) or
                     [r.get("value") for r in entries if r["key"] == name] != [row["name"]]):
                 return jsonify(error="Guest identity or configuration changed. Refresh inventory."), 409
-            return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
-                           locked=any(r["key"] == "lock" and r.get("value") for r in entries),
+            identity = dict(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"])
+            if view == "pending":
+                return jsonify(**identity, changes=pending_changes(entries))
+            return jsonify(**identity, locked=any(r["key"] == "lock" and r.get("value") for r in entries),
                            components=pending_changes(entries, include_current=True), disks=disk_rows(entries))
-        if guest and view == "pending":
-            entries = api(cfg, base + "/pending")
-            return jsonify(id=row["vmid"], host=row["node"], kind=row["type"], name=row["name"],
-                           changes=pending_changes(entries))
         if guest and view == "processors":
             return processor_report(row, base, inventory["nodes"])
         if guest and view == "settings":

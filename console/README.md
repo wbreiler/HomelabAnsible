@@ -400,7 +400,8 @@ On the controller, run
 `console/nash --json disk-check VMID KIND HOST NAME DEVICE TARGET_POOL`
 with the exact guest identity and `qemu` or `lxc`. The CLI uses the local
 dashboard credentials and the same read-only checks. Confirm the returned
-volume ID. No command changes the guest or queues a job.
+volume ID. Exit status zero means the inspection completed. Read the blockers before acting.
+No command changes the guest or queues a job.
 
 Under **Storage → Volumes**, search for a standard Proxmox disk ID and
 open its details. **References** checks the guest’s current configuration,

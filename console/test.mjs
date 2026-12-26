@@ -1,6 +1,6 @@
 import { keyboardRows, keyLabel, sendConsoleKey } from "./consoleKeys.js";
 import assert from "node:assert/strict";
-import { snapshotOverview, storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
+import { compareTime, snapshotOverview, storeReports, actionChoices, offlineLink, offlineStep, reviewLink, activeGuestTasks, activityRows, resourceTree, diskFields, attachmentBytes, diskCapacity, concurrentBackups, scheduledStarts, pciRows, hostSummary, archiveReview, clusterMembers, roleRows, roleComparison, identityRows, serviceStatus, guestOptions, hostNetwork, templateRows, guestIO, consoleLink, consoleTarget, bootSource, firewallAdapters, firewallRows, ruleReferences, guestUsage, adapterSettings, bridgeCheck, replicationOverview, haOverview, hostSequence, instanceGroups, matchesInstance, deletionLink, snapshotMatch, snapshotTree, usesImage, poolContents, reportedAddresses, matchesBackup, performanceWindow, performanceValue, nativeLinks, instanceLink, guestKinds, inventory, labels, clusterPages } from "./data.js";
 
 const recent = activityRows([
   { type: "vzdump", starttime: 100, status: "OK", ref: "completed" },
@@ -141,6 +141,15 @@ assert.equal(templateRows("local", catalog, null)[0].status, "Storage unknown");
 assert.equal(templateRows("local", catalog, files.concat(files))[0].status, "Duplicate records");
 assert.equal(templateRows("other", catalog, files)[0].status, "Catalog only");
 const rows = inventory(source);
+const days = [Date.UTC(2025, 3, 5) / 1000, Date.UTC(2025, 3, 17) / 1000];
+const dated = activityRows(days.concat(undefined).map(starttime => ({ starttime })));
+for (const row of dated) row.Started = row.start === days[0] ? "05/04/2025" : row.start ? "17/04/2025" : "—";
+assert.deepEqual(dated.toSorted((a, b) => compareTime(a, b, "Started", false)).map(r => r.start), [...days, undefined]);
+assert.deepEqual(dated.toSorted((a, b) => compareTime(a, b, "Started", true)).map(r => r.start), [days[1], days[0], undefined]);
+assert.equal(compareTime(dated[0], dated[1], "Task"), null);
+assert(!Object.keys(dated[0]).includes("times"));
+const datedBackups = inventory({ ...source, backups: days.map(ctime => ({ ctime })) }).backups;
+assert(compareTime(datedBackups[0], datedBackups[1], "Created", false) > 0);
 assert.deepEqual(inventory({ ...source, nodes: [{ node: "offline" }, { node: "new", uptime: 0 }] })
   .nodes.map(n => n["Uptime (days)"]), ["—", 0]);
 const vm = { ID: 4, Name: "machine", Host: "node" };
@@ -762,8 +771,8 @@ const worker = { slots: { 101: "192.0.2.1/24", 102: "192.0.2.2/24", 103: "192.0.
 const guests = { guests: [{ vmid: 102, name: "nc-used" }], networks: [{ ip: "192.0.2.3/32" }] };
 const choices = launchSlots(worker, guests);
 assert.deepEqual(choices.map(o => o.disabled), [true, true, true, false]);
-assert(launchSlots({ slots: worker.slots }, guests).every(o => o.disabled));
-assert(launchSlots(worker, null).every(o => o.disabled));
+assert.deepEqual(launchSlots({ slots: worker.slots }, guests).map(o => o.disabled), [true, true, true, true]);
+assert.deepEqual(launchSlots(worker, null).map(o => o.disabled), [true, true, true, true]);
 const form = { tool: "terraform", kind: "vm", slot: "104", name: "nc-demo", cores: "2", memory: "2048", disk: "24", key: "ignored" };
 const launchTarget = { node: "a", placement: { storage: "local", vm: "s:iso/os.iso", lxc: "s:vztmpl/os.tar" } };
 const launchInventory = {
@@ -780,9 +789,9 @@ const ctEstimate = launchCapacity({ ...form, kind: "lxc", disk: "8" }, launchTar
 assert.equal(ctEstimate.media, false);
 assert.equal(ctEstimate.rows[1].remaining, 16 * 2 ** 30);
 assert.equal(launchCapacity({ ...form, disk: "" }, launchTarget, launchInventory).rows[1].remaining, null);
-assert(launchCapacity(form, launchTarget, null).rows.every(r => r.remaining === null));
-assert(launchCapacity(form, launchTarget, { ...launchInventory, nodes: [], storage: launchInventory.storage.slice(0, 1) })
-  .rows.every(r => r.free === null));
+assert.deepEqual(launchCapacity(form, launchTarget, null).rows.map(r => r.remaining), [null, null]);
+assert.deepEqual(launchCapacity(form, launchTarget, { ...launchInventory, nodes: [], storage: launchInventory.storage.slice(0, 1) })
+  .rows.map(r => r.free), [null, null]);
 const launch = changes => launchReview({ ...form, ...changes }, choices, guests);
 assert.equal(launch({}).command, "console/nash plan vm 104 nc-demo --cores 2 --memory 2048 --disk 24");
 assert.equal(launch({}).spec.key, "");
@@ -963,6 +972,8 @@ assert.equal(await savedLog.text(), "1\t[sensitive line hidden]\n2\tsample · Δ
 for (const page of [{ lines: [] }, logPage(1), { ...logPage(0), more: false }])
   await assert.rejects(taskDownload(3, () => page, () => {}), /incomplete/);
 
+await assert.rejects(taskDownload(1, () => ({ lines: [{ n: 1, text: "partial", truncated: true }] }), () => {}), /truncated/);
+
 const storeConfig = { storage: "data", type: "dir", nodes: "a,b", content: "iso,images", shared: 0 };
 const liveStore = { ...storeConfig, content: "images,iso", enabled: 1, active: 1, total: 1024, avail: 0 };
 const reportStores = (rows, extra = {}) => storeReports([{ ...storeConfig, ...extra }], [["a", rows], ["b", null], ["c", []]]);
@@ -1012,6 +1023,9 @@ assert.equal(pendingHardware.find(r => r.Key === "net0").Pending, "Remove");
 const grow = (value, rows = [hwDisk], volumes = hwVolumes) => hardwareEdit(bootVm, "disk", rows, value, volumes);
 assert.equal(grow("40", [hwDisk, { State: "Current", Device: "ide2", media: "cdrom" }]).summary, "32 → 40 GiB (+8 GiB)");
 assert.equal(grow("30").valid, false);
+assert.equal(grow("1100", [{ ...hwDisk, size: "1T" }]).summary, "1024 → 1100 GiB (+76 GiB)");
+assert.equal(grow("1024", [{ ...hwDisk, size: "1T" }]).valid, false);
+assert.match(grow("1024", [{ ...hwDisk, size: "0.5T" }]).error, /verify/);
 assert.match(grow("40", [hwDisk], []).error, /inventory/);
 assert.match(grow("40", [hwDisk, hwDisk]).error, /one eligible/);
 assert.match(grow("40", [{ ...hwDisk, backup: "0" }]).error, /excluded/);

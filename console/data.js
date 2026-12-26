@@ -163,6 +163,19 @@ export function hostSummary(r) {
   };
 }
 export const date = (t) => (t ? new Date(t * 1000).toLocaleString() : "—");
+// Keep numeric timestamps out of display columns and text filters.
+function timed(row, times) {
+  return Object.defineProperty(row, "times", { value: times });
+}
+
+export function compareTime(a, b, key, descending) {
+  if (!Object.hasOwn(a.times || {}, key) && !Object.hasOwn(b.times || {}, key)) return null;
+  const x = a.times?.[key], y = b.times?.[key];
+  const missing = t => !Number.isFinite(t) || t <= 0;
+  if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
+  return descending ? y - x : x - y;
+}
+
 export function backupMember(job, guest) {
   return job.members?.find(m => m.vmid === guest.ID && m.type === guestKinds[guest.Type]);
 }
@@ -315,7 +328,8 @@ export function activityRows(records) {
       Ended: date(x.endtime),
       "Duration (s)": Number.isSafeInteger(x.endtime) && Number.isSafeInteger(x.starttime) &&
         x.endtime >= x.starttime ? x.endtime - x.starttime : "—",
-    }, { ref: { value: x.ref }, start: { value: x.starttime } }));
+    }, { ref: { value: x.ref }, start: { value: x.starttime },
+      times: { value: { Started: x.starttime, Ended: x.endtime } } }));
 }
 
 export function templateRows(pool, catalog, stored) {
@@ -341,7 +355,7 @@ export function templateRows(pool, catalog, stored) {
 export function inventory(d) {
   const guests = d.guests.filter((x) => !x.template);
   const name = (id) => guests.find((g) => g.vmid == id)?.name || "Guest " + id;
-  const compute = (x) => ({
+  const compute = (x) => timed({
     Name: x.name,
     ID: x.vmid,
     Type: x.type === "qemu" ? "VM" : "LXC",
@@ -365,7 +379,7 @@ export function inventory(d) {
     ...(x.onboot != null && { "Start at boot": x.onboot ? "Enabled" : "Disabled" }),
     Tags: x.tags,
     ...(x.pool && { Pool: x.pool }),
-  });
+  }, { "Guest created": x.created, "Cluster registration": x.registered });
   const types = {};
   for (const g of guests) {
     const key = g.maxcpu + " vCPU / " + g.maxmem / 2 ** 30 + " GiB";
@@ -412,7 +426,7 @@ export function inventory(d) {
     Project: p.split("/")[0],
     Path: p,
   });
-  const stored = (x) => ({
+  const stored = (x) => timed({
     Name: x.volid.split("/").pop(),
     Format: x.format,
     Storage: x.storage,
@@ -422,7 +436,7 @@ export function inventory(d) {
     Volume: x.volid,
     ...(x.content === "iso" && { "Configured drives": volumes.filter(v =>
       usesImage(v, { Volume: x.volid, Host: x.node, Storage: x.storage })).length }),
-  });
+  }, { Created: x.ctime });
   const instances = guests
     .filter((x) => Object.values(guestKinds).includes(x.type))
     .map(compute);
@@ -455,7 +469,7 @@ export function inventory(d) {
         invalid ?
           "Invalid backup identity" :
         x.verification === "failed" ? "Verification failed" : guest.Lock ? "Instance locked" : "Check destination";
-      return {
+      return timed({
         Guest: guest?.Name || "Guest " + x.vmid,
         ...(!invalid && created && x.ctime < created && { Timing: "Predates guest creation" }),
         ID: x.vmid,
@@ -470,7 +484,7 @@ export function inventory(d) {
           x.verification || "No result",
         Protected: x.protected == null ? "Unknown" : x.protected ? "Yes" : "No",
         Volume: x.volid,
-      };
+      }, { Created: x.ctime });
     });
   const enabled = d.jobs.filter(j => j.enabled);
   const missing = d.errors?.includes("/cluster/backup") || enabled.some(j => !j.members);
@@ -523,7 +537,7 @@ export function inventory(d) {
         Capacity: gib(x.maxdisk),
         Content: x.content,
       })),
-    snapshots: d.snapshots.map((x) => Object.defineProperty({
+    snapshots: d.snapshots.map((x) => Object.defineProperties({
       Snapshot: x.name,
       Contents: x.memory ? "Disk and memory" : "Disk only",
       Created: date(x.created),
@@ -531,7 +545,7 @@ export function inventory(d) {
       Guest: name(x.vmid),
       ID: x.vmid,
       Host: x.node,
-    }, "epoch", { value: x.created })),
+    }, { epoch: { value: x.created }, times: { value: { Created: x.created } } })),
     backups,
     coverage: instances.map(guest => {
       const points = backups.filter(b => matchesBackup(guest, b));
@@ -539,7 +553,7 @@ export function inventory(d) {
       const scheduled = enabled.filter(j => backupMember(j, guest));
       const disks = scheduled.flatMap(j => backupMember(j, guest).disks);
       const verified = points.find(b => b.Verification === "Verified");
-      return {
+      return timed({
         Guest: guest.Name, ID: guest.ID, Type: guest.Type, Host: guest.Host,
         Schedule: missing ? "Unknown" : scheduled.length ? scheduled.map(j => j.schedule || j.id).join(", ") : "No enabled job",
         Included: missing ? "Unknown" : [...new Set(disks.filter(d => d.included).map(d => d.device))].join(", ") || "None",
@@ -548,9 +562,12 @@ export function inventory(d) {
         "Latest backup": unavailable ? "Unavailable" : points[0] ? backupLabel(points[0]) : "None found",
         Verification: unavailable ? "Unavailable" : points[0]?.Verification || "—",
         "Latest verified backup": unavailable ? "Unavailable" : verified ? backupLabel(verified) : "None found",
-      };
+      }, {
+        "Latest backup": unavailable ? null : points[0]?.times.Created,
+        "Latest verified backup": unavailable ? null : verified?.times.Created,
+      });
     }),
-    jobs: d.jobs.map((x) => ({
+    jobs: d.jobs.map((x) => timed({
       Job: x.id,
       Guests: x.members?.length ?? "Unknown",
       State: x.enabled ? "Enabled" : "Disabled",
@@ -564,7 +581,7 @@ export function inventory(d) {
       Storage: x.storage,
       Mode: x.mode,
       Host: x.node || "All",
-    })),
+    }, { "Next run": x["next-run"] })),
     bridges: nics.filter(a => instances.some(g => g.ID === a.ID)),
     networks: nics.map(
       ({ Bridge, VLAN, Guest, Interface, MAC, Firewall, Host, ID }) => ({
@@ -908,7 +925,7 @@ export function replicationOverview(inventory, reports, history = []) {
       attempts.set(key, { key, job: Job, source: r.source, target: r.target, start: r.last_try,
         duration: r.duration, result: r.failed ? "Failed" : "Succeeded" });
     }
-    return {
+    return timed({
       Guest: verified ? guest.Name : saved?.Guest || Job, Job, Result: result,
       Source: r?.source, Target: r?.target ?? saved?.Target, ID: Number.isInteger(ID) ? ID : null,
       Schedule: r?.schedule || saved?.Schedule || "Default",
@@ -918,7 +935,7 @@ export function replicationOverview(inventory, reports, history = []) {
       "Duration (s)": r?.duration == null ? "—" : Number(r.duration.toFixed(2)),
       "Rate limit (MB/s)": r?.rate ?? "—",
       "Inventory state": saved?.State || "Unknown",
-    };
+    }, { "Last success": r?.last_sync, "Last attempt": r?.last_try, "Next sync": r?.disabled ? null : r?.next_sync });
   });
   return { rows, attempts: [...attempts.values()].sort((a, b) => b.start - a.start).slice(0, 50) };
 }
@@ -1419,7 +1436,8 @@ export function hardwareEdit(guest, field, rows, input, volumes) {
         v.Device === disk.Device && v.Role === "Attached" && v.Volume === disk.Volume).length !== 1)
       return { error: "Cannot match this disk to inventory. Refresh and check the device." };
     if (String(disk.backup) === "0") return { error: "This disk is excluded from PBS backups." };
-    current = /^(\d+)G$/.exec(disk.size)?.[1];
+    const size = /^(\d+)([GT])$/.exec(disk.size);
+    current = size && Number(size[1]) * (size[2] === "T" ? 1024 : 1);
     context = [disk.Device, disk.Storage].join(" · ");
     unit = "GiB";
     max = 16384;
