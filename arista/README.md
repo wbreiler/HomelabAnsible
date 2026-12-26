@@ -189,3 +189,6 @@ protected pre-change snapshot; preserve pre-existing leases and reservations.
 When switching SSH-agent settings, use a fresh
 `ANSIBLE_PERSISTENT_CONTROL_PATH_DIR` so libssh does not reuse a connection with
 the old environment. Preserve host-key checking and the configured SSH agent.
+
+The preflight validates IPv4 octets and route network boundaries.
+New DHCP scopes must be disjoint. Check existing scopes separately before any approved switch change.

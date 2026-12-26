@@ -83,3 +83,6 @@ Before applying, review the complete commands, affected links, and recovery
 path within the user's approved scope. Afterward, verify management access,
 VLAN/routing state, and affected clients. Repeat the scoped run to check
 idempotency. Do not infer service health from a successful configuration save.
+
+The preflight validates IPv4 octets and route network boundaries.
+New DHCP scopes must be disjoint. Check existing scopes separately before any approved switch change.

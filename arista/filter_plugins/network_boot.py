@@ -11,12 +11,16 @@ def network_boot_config(config):
     lines = ["dhcp server", f"   tftp server option 66 ipv4 {server}",
              f"   tftp server file ipv4 {filename}"]
     seen = set()
+    networks = []
     for scope in config.get("new_scopes", []):
         vlan = scope["vlan"]
         if not isinstance(vlan, int) or isinstance(vlan, bool) or vlan not in (20, 30) or vlan in seen:
             raise ValueError("New DHCP scopes are restricted to VLANs 20 and 30")
         seen.add(vlan)
         subnet = ipaddress.IPv4Network(scope["subnet"])
+        if any(subnet.overlaps(other) for other in networks):
+            raise ValueError("New DHCP scopes overlap")
+        networks.append(subnet)
         gateway = ipaddress.IPv4Address(scope["gateway"])
         dns = ipaddress.IPv4Address(scope["dns"])
         start, stop = map(ipaddress.IPv4Address, scope["range"])
@@ -32,6 +36,13 @@ def network_boot_config(config):
     return "\n".join(lines) + "\n"
 
 
+def validate_ipv4(value, kind):
+    # Keep the original syntax for the playbook's prefix and management checks.
+    {"interface": ipaddress.IPv4Interface, "destination": ipaddress.IPv4Network,
+     "gateway": ipaddress.IPv4Address}[kind](value)
+    return value
+
+
 class FilterModule:
     def filters(self):
-        return {"network_boot_config": network_boot_config}
+        return {"network_boot_config": network_boot_config, "validate_ipv4": validate_ipv4}

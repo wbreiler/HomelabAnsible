@@ -14,6 +14,19 @@ class NetworkBootTests(unittest.TestCase):
             {"vlan": 20, "subnet": "198.51.100.0/27", "range": ["198.51.100.24", "198.51.100.30"],
              "gateway": "198.51.100.1", "dns": "192.0.2.1"}]}
 
+    def test_overlapping_scopes(self):
+        first = self.config["new_scopes"][0]
+        for network in (first["subnet"], "198.51.100.0/24"):
+            self.config["new_scopes"] = [first, dict(first, vlan=30, subnet=network)]
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                boot.network_boot_config(self.config)
+
+    def test_octets(self):
+        filters = boot.FilterModule().filters()
+        for key in ("interface", "destination", "gateway"):
+            with self.assertRaises(ValueError):
+                filters["validate_ipv4"]("192.0.999.0" + ("" if key == "gateway" else "/24"), key)
+
     def test_only_adds_boot_options_and_selected_scope(self):
         class TaggedInt(int):
             pass
