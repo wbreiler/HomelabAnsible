@@ -108,8 +108,8 @@ transfer failures exercise normal exception cleanup, not recovery after a
 terminated process. Run the Windows suite before relying on its regression
 coverage. A static check on macOS cannot validate Windows file-handle semantics.
 
-`gaming_pc_install_approved_applications` is disabled, and the WinGet,
-interactive-user package, and optional-feature lists are empty. The role does
+`gaming_pc_install_approved_applications` is disabled, and the WinGet
+and optional-feature lists are empty. The role does
 not duplicate the ISO-owned software baseline. Windows/driver updates,
 motherboard-driver remediation, and the SMB mapping retain separate controls.
 
@@ -118,6 +118,9 @@ X870 EAGLE WIFI7 support page. Board revisions use either Realtek RTL8922AE or
 MediaTek wireless modules, so the role detects the installed hardware and
 refuses to guess when it cannot identify the module. The AMD chipset package
 also supplies the applicable X3D components.
+For MediaTek, set `gaming_pc_mediatek_device_id` in private inventory only
+after checking the four hexadecimal digits after `DEV_` against the wireless
+driver. Keep this value quoted. A vendor ID alone cannot select a package.
 
 Driver tasks verify the board and wireless vendor before installation. A
 package/version marker prevents repeat installation. They do not compare the
@@ -130,8 +133,7 @@ Center, ChatGPT, and iCloud are installed by the ISO in the normal desktop-user
 context. They are not installed over WinRM, which would attach user-scoped
 packages to the local `ansible` account.
 
-This desired state is AMD-specific: the interactive application list no longer
-includes Intel or NVIDIA GPU companion software. The full AMD companion
+The full AMD companion
 application is not treated as the driver source and is not silently installed.
 
 ## Managed hardware

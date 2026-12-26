@@ -2,6 +2,8 @@
 - name: Discover the motherboard model
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
       $board = Get-CimInstance -ClassName Win32_BaseBoard
       $Ansible.Result = @{
         manufacturer = $board.Manufacturer
@@ -29,13 +31,18 @@
 - name: Discover the Wi-Fi 7 hardware vendor
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string]$MediaTekDeviceId)
       $hardwareIds = Get-CimInstance -ClassName Win32_PnPEntity |
         Select-Object -ExpandProperty PNPDeviceID
 
-      if ($hardwareIds -match 'VEN_10EC&DEV_8922') {
+      $realtek = $hardwareIds -match '^PCI\\VEN_10EC&DEV_8922(&|\\)'
+      $mediatek = $MediaTekDeviceId -match '^[0-9A-F]{4}\z' -and
+        $hardwareIds -match "^PCI\\VEN_14C3&DEV_${MediaTekDeviceId}(&|\\)"
+      if ($realtek -and -not $mediatek) {
         $vendor = 'realtek'
       }
-      elseif ($hardwareIds -match 'VEN_14C3') {
+      elseif ($mediatek -and -not $realtek) {
         $vendor = 'mediatek'
       }
       else {
@@ -44,6 +51,8 @@
 
       $Ansible.Result = $vendor
       $Ansible.Changed = $false
+    parameters:
+      MediaTekDeviceId: "{{ gaming_pc_mediatek_device_id | default('') }}"
   register: gaming_pc_wireless_discovery
 
 - name: Require a supported X870 EAGLE WIFI7 wireless module
@@ -58,6 +67,7 @@
 - name: Install versioned X870 EAGLE WIFI7 drivers
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
       param(
         [string]$PackageName,
         [string]$PackageVersion,

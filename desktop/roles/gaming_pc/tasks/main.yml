@@ -13,6 +13,8 @@
 - name: Register the existing WinGet package for the automation account
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
       $ErrorActionPreference = 'Stop'
       $packageName = 'Microsoft.DesktopAppInstaller'
       $currentPackage = Get-AppxPackage -Name $packageName
@@ -42,6 +44,8 @@
 - name: Verify WinGet for the automation account
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
       $ErrorActionPreference = 'Stop'
       $package = Get-AppxPackage -Name Microsoft.DesktopAppInstaller |
         Sort-Object Version -Descending |
@@ -65,6 +69,7 @@
 - name: Install requested applications with WinGet
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
       param(
         [string]$PackageId,
         [string]$PackageSource
@@ -84,8 +89,9 @@
       }
       $winget = Join-Path $package.InstallLocation 'winget.exe'
 
+      $sourceOptions = if ($Ansible.CheckMode) { '--disable-interactivity' } else { '--accept-source-agreements' }
       $installed = & $winget list --id $PackageId --exact `
-        --source $PackageSource --accept-source-agreements 2>$null
+        --source $PackageSource $sourceOptions 2>$null
       if ($LASTEXITCODE -eq 0) {
         $Ansible.Changed = $false
         $Ansible.Result = "$PackageId is already installed"
@@ -197,6 +203,7 @@
 - name: Map the clips SMB share globally and persistently
   ansible.windows.win_powershell:
     script: |
+      [CmdletBinding(SupportsShouldProcess)]
       param(
         [string]$DriveLetter,
         [string]$RemotePath,
@@ -235,5 +242,4 @@
     sensitive_parameters:
       - name: SmbPassword
         value: "{{ gaming_pc_smb_password }}"
-        type: SecureString
   no_log: true

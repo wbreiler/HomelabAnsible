@@ -42,6 +42,9 @@ and the user's active session before applying changes.
 - Preserve the exact motherboard assertion and wireless-vendor detection.
   The recorded board is a Gigabyte X870 EAGLE WIFI7. Do not guess between
   Realtek and MediaTek packages when the detected hardware is unknown.
+  For MediaTek, set `gaming_pc_mediatek_device_id` in private inventory only
+  after checking the four hexadecimal digits after `DEV_` against the wireless
+  driver. Keep this value quoted. A vendor ID alone cannot select a package.
 - Bump each driver version, source URL, and SHA-256 together. Preserve the
   one-installer assertion, accepted exit codes, temporary cleanup, and
   reboot-required propagation. The marker records installation, not the loaded

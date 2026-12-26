@@ -268,9 +268,9 @@ try {
         [IO.File]::Copy($file, $target)
         $writer = [IO.FileStream]::new($file, 'Open', 'ReadWrite', 'ReadWrite')
         try {
-            $message = $null
-            try { Remove-VerifiedOriginal (Get-Item -LiteralPath $file) $target } catch { $message = $_.Exception.Message }
-            Assert ($null -ne $message) 'Verification accepted a concurrently writable source.'
+            $failure = $null
+            try { Remove-VerifiedOriginal (Get-Item -LiteralPath $file) $target } catch { $failure = $_.Exception.GetBaseException() }
+            Assert ($failure -is [IO.IOException] -and $failure.HResult -eq -2147024864) 'Expected ERROR_SHARING_VIOLATION. Verification accepted a concurrently writable source.'
         } finally { $writer.Dispose() }
         Assert-Content $file
     }
@@ -280,9 +280,9 @@ try {
         [IO.File]::Copy($file, $target)
         $reader = [IO.FileStream]::new($target, 'Open', 'Read', 'Read')
         try {
-            $message = $null
-            try { Remove-VerifiedOriginal (Get-Item -LiteralPath $file) $target } catch { $message = $_.Exception.Message }
-            Assert ($null -ne $message) 'Verification accepted a destination it cannot flush.'
+            $failure = $null
+            try { Remove-VerifiedOriginal (Get-Item -LiteralPath $file) $target } catch { $failure = $_.Exception.GetBaseException() }
+            Assert ($failure -is [IO.IOException] -and $failure.HResult -eq -2147024864) 'Expected ERROR_SHARING_VIOLATION. Verification accepted a destination it cannot flush.'
             Assert-Content $file
         } finally { $reader.Dispose() }
     }

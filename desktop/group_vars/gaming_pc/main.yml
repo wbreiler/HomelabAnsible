@@ -5,7 +5,6 @@
 # duplicated. 1Password is intentionally excluded after migration to Bitwarden.
 gaming_pc_install_approved_applications: false
 gaming_pc_winget_packages: []
-gaming_pc_interactive_user_packages: []
 
 gaming_pc_install_motherboard_drivers: true
 gaming_pc_expected_motherboard_manufacturer: Gigabyte Technology Co., Ltd.

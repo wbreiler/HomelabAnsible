@@ -43,4 +43,3 @@ New-ItemProperty -Path $policyPath -Name LocalAccountTokenFilterPolicy `
 Write-Host ''
 Write-Host 'WinRM bootstrap complete.'
 Write-Host "Ansible username: ${qualifiedName}"
-Write-Host 'The password was entered securely and was not written to disk.'

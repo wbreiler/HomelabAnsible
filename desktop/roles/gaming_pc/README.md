@@ -49,6 +49,9 @@ The motherboard-driver flag installs only after the role confirms the exact
 Gigabyte X870 EAGLE WIFI7 product string. It detects whether the board contains
 the Realtek or MediaTek wireless module and refuses to guess if neither known
 hardware ID is present.
+For MediaTek, set `gaming_pc_mediatek_device_id` in private inventory only
+after checking the four hexadecimal digits after `DEV_` against the wireless
+driver. Keep this value quoted. A vendor ID alone cannot select a package.
 
 ## 2. Bootstrap Windows once
 
