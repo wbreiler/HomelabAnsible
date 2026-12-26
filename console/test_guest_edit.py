@@ -365,6 +365,10 @@ class GuestEdit(unittest.TestCase):
             if field != "disk":
                 with patch.object(module, "api", side_effect=[conf, [dict(key="tags", pending="demo")], host]):
                     self.assertEqual(module.verify_live(spec)[2], int(conf[field]))
+                if field == "memory":
+                    with patch.dict(guest.return_value, status="stopped"), patch.object(
+                            module, "api", side_effect=[conf, [], host]), self.assertRaisesRegex(Blocked, "capacity"):
+                        module.verify_live(spec)
                 with patch.object(module, "api", side_effect=[conf, []]), self.assertRaises(Blocked):
                     module.verify_live(spec | dict(value=int(conf[field])))
 

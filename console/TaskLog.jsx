@@ -82,7 +82,7 @@ function LogLines({ lines, query, empty }) {
   if (!matches.length) return query ? "No matching lines in this view." : empty;
   return matches.map(line => {
     const level = /^(?:TASK )?(ERROR|WARN(?:ING|INGS)?|OK)\b/i.exec(line.text.trimStart())?.[1].toUpperCase();
-    return <div key={line.n} data-level={level}><span>{line.n}</span><code>{line.text}</code></div>;
+    return <div key={line.n} data-level={level}><span>{line.n}</span><code>{line.text}{line.truncated && " [truncated]"}</code></div>;
   });
 }
 
@@ -179,7 +179,8 @@ export default function TaskLog({ task, rows, onTransfer, backups }) {
         error: "Proxmox task failed" })[result] || "Task exit result unavailable"}
     </StatusIndicator>}
     <StatusIndicator type={error ? "warning" : done || paused ? "info" : "in-progress"}>
-      {error ? error + " Retrying in 5 seconds." : done ? "End of log" : paused ? "Paused" : "Live · every 2 seconds"}
+      {paused ? (error ? error + " Paused." : "Paused") :
+        error ? error + " Retrying in 5 seconds." : done ? "End of log" : "Live · every 2 seconds"}
       {" · "}{page ? "Browsing earlier output" : lines.length === 2000 ? "Last 2,000 lines" : lines.length + " lines"}
     </StatusIndicator>
     <TextFilter filteringText={query} filteringAriaLabel="Filter task output"

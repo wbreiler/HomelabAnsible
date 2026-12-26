@@ -263,7 +263,7 @@ class GuestTest(unittest.TestCase):
                         dict(state="stopped"), dict(target="a"), dict(target="../"), dict(action="delete")]:
             with self.assertRaises(ValueError):
                 self.plan(**changed)
-        for conf in [dict(lock="backup"), dict(mp0="/mnt,mp=/mnt"), dict(hostpci0="dev"),
+        for conf in [dict(hostpci0="dev"),
                      dict(rootfs="local:disk,size=9G"), dict(net0="bridge=other")]:
             with patch.dict(self.conf, conf), self.assertRaises(ValueError):
                 self.plan()

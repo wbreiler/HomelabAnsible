@@ -113,11 +113,13 @@ class Client(unittest.TestCase):
     @patch("collect.disk_check")
     @patch("guest_edit.dashboard_config", return_value={})
     def test_disk_check(self, config, check):
-        check.return_value = {"volume": "a:vm-101-disk-0", "blockers": [], "notes": []}
-        with patch("sys.argv", ["nash", "--json", "disk-check", "101", "qemu", "one", "demo", "scsi0", "b"]), patch("builtins.print") as output:
-            client["main"]()
-        self.assertEqual(check.call_args.args[2:], ("scsi0", "b"))
-        self.assertEqual(json.loads(output.call_args.args[0]), check.return_value)
+        argv = ["nash", "--json", "disk-check", "101", "qemu", "one", "demo", "scsi0", "b"]
+        for blockers in ([], ["Storage unavailable"]):
+            check.return_value = {"volume": "a:vm-101-disk-0", "blockers": blockers, "notes": []}
+            with patch("sys.argv", argv), patch("builtins.print") as output:
+                client["main"]()
+            self.assertEqual(check.call_args.args[2:], ("scsi0", "b"))
+            self.assertEqual(json.loads(output.call_args.args[0]), check.return_value)
 
     @patch("subprocess.run")
     def test_slot_listing(self, run):
@@ -175,30 +177,20 @@ class Client(unittest.TestCase):
         self.assertNotIn(job["id"], " ".join(run.call_args.args[0]))
 
     @patch("subprocess.run")
-    def test_tags_preview(self, run):
+    def test_edit_previews(self, run):
         run.return_value.stdout = json.dumps({"jobs": [job]})
-        with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "tag-add", "demo"]), patch.dict(
-                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
-            client["main"]()
-        self.assertEqual(json.loads(run.call_args.kwargs["input"])["spec"]["value"], "demo")
-
-    @patch("subprocess.run")
-    def test_order_preview(self, run):
-        run.return_value.stdout = json.dumps({"jobs": [job]})
-        with patch("sys.argv", ["nash", "edit", "115", "qemu", "node", "example", "boot_order", "net0,scsi0"]), patch.dict(
-                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
-            client["main"]()
-        self.assertEqual(json.loads(run.call_args.kwargs["input"])["spec"]["value"], ["net0", "scsi0"])
-
-    @patch("subprocess.run")
-    def test_boot_preview(self, run):
-        run.return_value.stdout = json.dumps({"jobs": [job]})
-        with patch("sys.argv", ["nash", "edit", "115", "lxc", "node", "example", "onboot", "1"]), patch.dict(
-                "os.environ", NASH_SSH="runner"), patch("builtins.print"):
-            client["main"]()
-        self.assertEqual(json.loads(run.call_args.kwargs["input"]), dict(action="preview", spec=dict(
-            id=115, kind="lxc", host="node", name="example", field="onboot", value=1,
-            tool="terraform", workflow="guest-edit")))
+        for kind, field, raw, expected in [("lxc", "tag-add", "demo", "demo"),
+                                           ("qemu", "boot_order", "net0,scsi0", ["net0", "scsi0"]),
+                                           ("lxc", "onboot", "1", 1)]:
+            argv = ["nash", "edit", "115", kind, "node", "example", field, raw]
+            with self.subTest(field=field), patch("sys.argv", argv), patch.dict(
+                    "os.environ", NASH_SSH="runner"), patch("builtins.print"):
+                run.reset_mock()
+                client["main"]()
+                run.assert_called_once()
+                self.assertEqual(json.loads(run.call_args.kwargs["input"]), dict(action="preview", spec=dict(
+                    id=115, kind=kind, host="node", name="example", field=field, value=expected,
+                    tool="terraform", workflow="guest-edit")))
 
     @patch("controller.work")
     @patch("time.sleep")

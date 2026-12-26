@@ -1,10 +1,28 @@
 import unittest
 from unittest.mock import patch
 
-from collect import guest_dates, snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, check_access
+from check_guest_actions import check_guest
+from collect import live_guest, guest_dates, snapshot_impact, retention_preview, disk_check, archive_files, startup_overview, startup_settings, backup_members, config, check_access
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_duplicate_identity_and_review_name(self):
+        cfg = dict(PROTECTED=[], MANAGED_GUESTS={"101": ["lxc", "demo"]})
+        guest = dict(vmid=101, node="one", type="lxc", name="demo", status="stopped")
+        spec = dict(id=101, host="one", name="demo", kind="lxc")
+        with patch("collect.api", return_value=[guest, guest]), self.assertRaisesRegex(ValueError, "guest changed"):
+            live_guest(cfg, spec)
+        points = [dict(name=name, snaptime=1) for name in ("review-check", "review-check-1")]
+        with patch("collect.api", return_value=points), patch("collect.review") as review:
+            self.assertEqual(check_guest(cfg, guest)["snapshot"], 1)
+            self.assertEqual(review.call_args_list[0].args[1]["snapshot"], "review-check-2")
+
+    def test_prefixed_storage(self):
+        for prefix in ("file=", "volume="):
+            data = dict(volumes=[], networks=[])
+            config(dict(node="one", vmid=101), data, dict(scsi0=prefix + "pool:disk,size=2G"))
+            self.assertEqual(data["volumes"][0]["storage"], "pool")
+
     def test_guest_dates(self):
         self.assertEqual(guest_dates(dict(meta="uid=private,rtime=1700000000999,ctime=1600000000")),
                          dict(created=1600000000, registered=1700000000))
@@ -126,9 +144,10 @@ class ConsoleTests(unittest.TestCase):
             startup_settings(dict(cfg, startup="up=-2"), "lxc")
         def get(_, path):
             return {
-                "/cluster/resources?type=vm": [dict(vmid=i, node="a", type="lxc", template=i == 4)
+                "/cluster/resources?type=vm": [dict(vmid=i, node="a", type="qemu" if i == 3 else "lxc", template=i == 4)
                                               for i in range(1, 5)],
-                "/cluster/ha/resources": [dict(sid="ct:1", state="stopped"), dict(sid="ct:2", state="ignored")],
+                "/cluster/ha/resources": [dict(sid="ct:1", state="stopped"), dict(sid="ct:2", state="ignored"),
+                                          dict(sid="vm:2"), dict(sid="ct:3")],
                 "/cluster/ha/status/manager_status": dict(manager_status=manager),
                 "/nodes/a/config": {"startall-onboot-delay": 5},
                 "/nodes/a/lxc/1/config?current=1": cfg,
@@ -142,6 +161,8 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(a["ha"], "stopped")
             self.assertTrue(b["ignored"] and b["order"] == 7 and b["up"] == 0)
             self.assertTrue(c["unavailable"])
+            self.assertIsNone(c["ha"])
+            self.assertFalse(c["ignored"])
             self.assertNotIn("private", str(overview))
             manager["disarm"] = {"mode": "ignore"}
             self.assertTrue(startup_overview({}, "a")["guests"][0]["ignored"])

@@ -9,6 +9,8 @@ export async function taskDownload(count, read, progress) {
         (!page.more && start + lines.length < count)) {
       throw Error("The log changed or is incomplete. Reopen the task and try again.");
     }
+    if (lines.some(line => line.truncated))
+      throw Error("Some lines were truncated. Open the full log in Proxmox.");
     const chunk = new Blob(lines.map(line => line.n + "\t" + line.text + "\n"));
     bytes += chunk.size;
     if (bytes > 32 * 1024 * 1024) throw Error("This log exceeds the 32 MiB browser download limit.");

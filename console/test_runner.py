@@ -203,7 +203,6 @@ class Policy(unittest.TestCase):
 
         get.side_effect = read
         job = dict(events=[], spec=self.spec, digest=hashlib.sha256(b"approved").hexdigest())
-        run.return_value.returncode = 0
         with patch.object(r, "STATE", root), patch.object(r, "creds", root, create=True):
             plan.write_bytes(b"changed")
             with self.assertRaises(r.Refused):

@@ -197,7 +197,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert worker.reboot("a", restart)["error"] == "blocked"
         health.return_value = True
         empty.return_value = False
-        health.return_value = True
         assert worker.reboot("a", restart)["error"] == "blocked"
         empty.return_value = True
         run.assert_not_called()

@@ -20,7 +20,7 @@ def test():
         origin = "https://" + host
         config = dict(SECRET_KEY="fake", CLIENT_ID="test", ISSUER="https://example.invalid",
                       PROXY="127.0.0.1", SUBJECT="demo", ORIGIN=origin, PROTECTED=[101], ACCESS_SERVICES=[104],
-                      MANAGED_GUESTS={"104": ["lxc", "demo"], "105": ["qemu", "vm"]},
+                      MANAGED_GUESTS={"101": ["lxc", "demo"], "104": ["lxc", "demo"], "105": ["qemu", "vm"]},
                       PVE_HOSTS=["example.invalid"], PVE_TOKEN="fake", CA="fake")
         Path(tmp, "cloud.json").write_text(json.dumps(config))
         os.environ["CREDENTIALS_DIRECTORY"] = tmp
@@ -34,9 +34,9 @@ from queue import Queue
 def api(cfg, path, method="GET", data=None):
     if path == "/cluster/resources?type=vm":
         return [dict(vmid=n, name=name, type=kind, node="src", status="running")
-                for n, name, kind in [(104,"demo","lxc"), (105,"vm","qemu"), (106,"other","lxc")]]
+                for n, name, kind in [(101,"demo","lxc"), (104,"demo","lxc"), (105,"vm","qemu"), (106,"other","lxc")]]
     if path == "/access/permissions":
-        return {f"/vms/{n}": {"VM.Console": 0} for n in [104,105,106]}
+        return {f"/vms/{n}": {"VM.Console": 0} for n in [101,104,105,106]}
     if path.endswith("/status/current"):
         return dict(name="vm" if "qemu" in path else "demo",status="running")
     assert path in ["/nodes/src/lxc/104/vncproxy","/nodes/src/qemu/105/vncproxy"]
@@ -83,7 +83,7 @@ websockets.sync.client.connect=connect
                 except InvalidStatus as exc:
                     assert exc.response.status_code == expected, exc.response.status_code
             body = dict(id=104, name="demo", host="src", kind="lxc")
-            for change in ({}, dict(accessConfirmation="other"), dict(id=101), dict(id=106, name="other"), dict(host="dst"), dict(path="/other")):
+            for change in ({}, dict(accessConfirmation="other"), dict(id=101), dict(id=106, name="other"), dict(host="dst", accessConfirmation="demo"), dict(path="/other")):
                 with dial() as ws:
                     ws.send(json.dumps(body | change))
                     try:

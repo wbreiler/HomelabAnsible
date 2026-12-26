@@ -30,8 +30,11 @@ def live_guest(cfg, body):
     vmid = body.get("id")
     if type(vmid) is not int or vmid in cfg["PROTECTED"]:
         raise ValueError("Protected or invalid guest")
-    guest = next((g for g in api(cfg, "/cluster/resources?type=vm") if g["vmid"] == vmid), None)
-    if not guest or guest.get("template") or guest["type"] not in ("lxc", "qemu") or (
+    matches = [g for g in api(cfg, "/cluster/resources?type=vm") if g["vmid"] == vmid]
+    if len(matches) != 1:
+        raise ValueError("The guest changed. Refresh before retrying.")
+    guest = matches[0]
+    if guest.get("template") or guest["type"] not in ("lxc", "qemu") or (
         guest["name"], guest["node"], guest["type"]
     ) != (body.get("name"), body.get("host"), body.get("kind")):
         raise ValueError("The guest changed. Refresh before retrying.")
@@ -160,11 +163,11 @@ def config(guest, data, options, *, inventory=False):
             if (unused or optical) and not inventory:
                 continue
             size = next((x[5:] for x in flags if x.startswith("size=")), None)
+            source = volume.removeprefix("file=").removeprefix("volume=")
             if not inventory:
                 data["volumes"].append(dict(vmid=vmid, node=node, device=key, size=size,
-                                            storage=volume.split(":")[0] if ":" in volume else "Bind mount"))
+                                            storage=source.split(":")[0] if ":" in source else "Bind mount"))
                 continue
-            source = volume.removeprefix("file=").removeprefix("volume=")
             store, sep, file = source.partition(":")
             managed_source = sep and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]*", store)
             if not managed_source:
@@ -482,12 +485,12 @@ def startup_overview(cfg, node):
         vmid, kind = guest["vmid"], guest["type"]
         if type(vmid) is not int or kind not in ("lxc", "qemu"):
             raise ValueError("Invalid guest")
-        targets = [services[key] for key in (f"ct:{vmid}", f"vm:{vmid}") if key in services]
+        service = services.get(f"ct:{vmid}" if kind == "lxc" else f"vm:{vmid}")
         row = pick(guest, "vmid name type status")
         row["managed"] = managed(cfg, guest)
         row["access"] = vmid in cfg.get("ACCESS_SERVICES", [])
-        row["ha"] = next((v for v in targets if v != "ignored"), None) if not ignored else None
-        row["ignored"] = bool(targets and not row["ha"])
+        row["ha"] = None if ignored or service == "ignored" else service
+        row["ignored"] = service is not None and not row["ha"]
         try:
             config = api(cfg, f"/nodes/{node}/{kind}/{vmid}/config?current=1")
             row.update(startup_settings(config, kind))

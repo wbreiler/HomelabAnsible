@@ -320,7 +320,8 @@ def verify_live(spec):
         check(current.isdecimal() and int(current) != spec["value"], "Choose a different explicit hardware value")
         node = api(cfg, f"/nodes/{spec['host']}/status")
         if spec["field"] == "memory":
-            check(spec["value"] % 128 == 0 and spec["value"] * 2**20 <= node["memory"]["free"] + guest["maxmem"],
+            allocated = guest["maxmem"] if guest["status"] == "running" else 0
+            check(spec["value"] % 128 == 0 and spec["value"] * 2**20 <= node["memory"]["free"] + allocated,
                   "Choose a multiple of 128 MiB within host capacity")
         else:
             check(spec["value"] * int(conf.get("sockets", 1)) <= node["cpuinfo"]["cpus"], "Too many cores for this host")

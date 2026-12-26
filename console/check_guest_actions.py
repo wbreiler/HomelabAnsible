@@ -13,7 +13,14 @@ def check_guest(cfg, guest):
                 state=guest["status"], kind=guest["type"])
     allowed = collect.managed(cfg, guest)
     base = "/nodes/{host}/{kind}/{id}".format(**spec)
-    checks = [("snapshot", "review-check"), ("backup", None)]
+    snapshots = collect.api(cfg, base + "/snapshot")
+    existing = {s["name"] for s in snapshots}
+    name = "review-check"
+    for index in range(1, len(existing) + 1):
+        if name not in existing:
+            break
+        name = f"review-check-{index}"
+    checks = [("snapshot", name), ("backup", None)]
     if spec["state"] == "running" or not allowed:
         checks.append(("stop", None))
     if allowed and spec["kind"] == "qemu" and spec["state"] == "running":
@@ -22,7 +29,6 @@ def check_guest(cfg, guest):
             checks.append(("reset", None))
         if not guest.get("hastate"):
             checks.append(("resume" if runtime == "paused" else "pause", None))
-    snapshots = collect.api(cfg, base + "/snapshot")
     checks.extend(("delete-snapshot", s["name"]) for s in snapshots if collect.user_snapshot(s["name"]))
     if not allowed:
         checks.append(("delete-snapshot", "review-check"))

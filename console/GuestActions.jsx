@@ -384,7 +384,7 @@ function GuestActions({ item, reviewPath, archives, restoreVolume, destination, 
           })}
         </SpaceBetween>
       )}
-      {!gated && managed && !protectedIds.includes(item.ID) && item.State === "running" && !item.Lock && !action && !task &&
+      {canEdit && item.State === "running" &&
         <GuestConsole item={item} accessConfirmation={accessConfirmation} />}
       {restoreVolume && !canEdit && !gated && <Alert type="warning">Restore selection unavailable. Check guest access, locks and active tasks.</Alert>}
       {canEdit ? <GuestSettings key={taskKey(item) + ":" + item.Host} restoreVolume={restoreVolume} item={item} inventory={inventory} accessConfirmation={accessConfirmation}
@@ -690,7 +690,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
   const adding = field?.value === "tag-add";
   const invalid = hardware ? !change?.valid : mode === "order" ? !order || value.join(" → ") === order : mode === "tags" ? (adding ?
     !/^[a-z0-9_][a-z0-9_.+-]{0,63}$/.test(value) || /^\d+(?:\.\d+)*$/.test(value) || tags.includes(value) :
-    !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && !ha);
+    !editable.includes(value)) : !/^\d+$/.test(value) || (mode === "ha" && (!ha || Number(value) > 10));
   function reset(next, component) {
     if (next !== mode) setRows(null);
     choose(next);
@@ -826,7 +826,7 @@ function GuestSettings({ item, inventory, accessConfirmation, history, remove, r
           )}
           <GuestControllerStatus resize={hardware} />
           {command && <FormField label="Queue this preview with CLI or Codex"
-            description="Use either interface to review the same resize.">
+            description="Use either interface to review the same change.">
             <CopyToClipboard variant="inline" wrapText textToCopy={command} copyButtonAriaLabel="Copy Terraform preview"
               copySuccessText="Command copied" copyErrorText="Select the command and copy it manually" />
           </FormField>}
