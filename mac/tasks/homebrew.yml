@@ -4,8 +4,10 @@
     path: "{{ homebrew_prefix }}/bin/brew"
   register: brew_stat
 - name: Install Homebrew
-  ansible.builtin.shell: >-
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  ansible.builtin.shell: |
+    installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || exit 1
+    test -n "$installer" || exit 1
+    /bin/bash -c "$installer"
   args:
     creates: "{{ homebrew_prefix }}/bin/brew"
   environment:

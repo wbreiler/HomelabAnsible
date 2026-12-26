@@ -12,7 +12,7 @@
     scope: global
 
 - name: Install git-lfs hooks
-  ansible.builtin.command: "{{ homebrew_prefix }}/bin/git-lfs install"
+  ansible.builtin.command: "{{ homebrew_prefix }}/bin/git-lfs install --skip-repo"
   changed_when: false
   environment:
     PATH: "{{ homebrew_prefix }}/bin:{{ ansible_facts.env.PATH }}"

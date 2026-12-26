@@ -138,3 +138,6 @@ VS Code configuration without a new request.
 The playbook does not restore private SSH or GPG keys and does not perform
 license activation. Applications absent from the Homebrew cask and MAS lists
 remain manual installs.
+
+Bootstrap stops on a failed installer download or a missing Command Line Tools label.
+The remote host playbook checks each executable before it skips extraction. Git LFS skips repository hooks.

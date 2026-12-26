@@ -6,7 +6,7 @@
   failed_when: false
 
 - name: Trigger Xcode CLT install (non-interactive, via softwareupdate)
-  when: xcode_clt_check.rc != 0
+  when: not ansible_check_mode and xcode_clt_check.rc != 0
   block:
     - name: Create softwareupdate trigger file
       ansible.builtin.file:
@@ -14,17 +14,32 @@
         state: touch
         mode: "0644"
 
-    - name: Find Xcode CLT package label # noqa risky-shell-pipe -- grep has no match until Apple offers CLT
-      ansible.builtin.shell: softwareupdate -l | grep -B1 "Command Line Tools" | awk -F"*" '/^\*/{print $2}' | sed 's/^ *//' | tail -1
-      register: xcode_clt_label
+    - name: List available developer tools
+      ansible.builtin.command: softwareupdate -l
+      register: xcode_clt_catalog
       changed_when: false
 
+    - name: Select the last advertised Command Line Tools label
+      ansible.builtin.set_fact:
+        xcode_clt_label: >-
+          {{ xcode_clt_catalog.stdout | regex_findall('(?m)^ *[*] *(?:Label: *)?(Command Line Tools[^\n]*)')
+             | last | default('') | trim }}
+
+    - name: Require an available installer
+      ansible.builtin.assert:
+        that: xcode_clt_label | length > 0
+
     - name: Install Xcode CLT via softwareupdate
-      ansible.builtin.command: softwareupdate -i "{{ xcode_clt_label.stdout }}" --verbose
-      when: xcode_clt_label.stdout != ""
+      ansible.builtin.command:
+        argv: [softwareupdate, -i, "{{ xcode_clt_label }}", --verbose]
       become: true
       changed_when: true
 
+    - name: Verify the active developer directory
+      ansible.builtin.command: xcode-select -p
+      changed_when: false
+
+  always:
     - name: Remove trigger file
       ansible.builtin.file:
         path: /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress

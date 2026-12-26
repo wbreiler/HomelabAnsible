@@ -97,13 +97,10 @@
 
     - name: Install isolated Ansible tools
       ansible.builtin.command:
-        argv:
-          - "{{ dev_bin }}/uv"
-          - tool
-          - install
-          - --python
-          - '3.13'
-          - "{{ 'ansible-core>=2.18,<2.22' if item == 'ansible-core' else item }}"
+        argv: >-
+          {{ [dev_bin ~ '/uv', 'tool', 'install', '--python', '3.13']
+             + (['--with', 'proxmoxer', '--with', 'requests', 'ansible-core>=2.18,<2.22']
+                if item == 'ansible-core' else [item]) }}
       loop: [ansible-core, ansible-lint]
       when: "not ansible_check_mode and item not in dev_python_tools.stdout"
       changed_when: true

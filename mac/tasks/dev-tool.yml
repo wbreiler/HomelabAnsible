@@ -12,6 +12,12 @@
     checksum: "sha256:{{ dev_tool.sha256 }}"
     mode: '0644'
 
+- name: Check each expected vendor executable
+  ansible.builtin.stat:
+    path: "{{ dev_tools }}/{{ dev_tool.name }}/{{ item.path }}"
+  loop: "{{ dev_tool.binaries }}"
+  register: dev_executables
+
 - name: Extract vendor archive
   ansible.builtin.command:
     argv:
@@ -22,7 +28,8 @@
       - "{{ dev_tools }}/{{ dev_tool.name }}"
       - --strip-components
       - "{{ dev_tool.strip | default(1) | string }}"
-    creates: "{{ dev_tools }}/{{ dev_tool.name }}/{{ dev_tool.binaries[0].path }}"
+  when: dev_executables.results | rejectattr('stat.exists') | list | length > 0
+  changed_when: true
 
 - name: Link user executables
   ansible.builtin.file:

@@ -5,8 +5,10 @@
   register: mac_dev_omz_stat
 
 - name: Install Oh My Zsh (unattended)
-  ansible.builtin.shell: >
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+  ansible.builtin.shell: |
+    installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" || exit 1
+    test -n "$installer" || exit 1
+    sh -c "$installer" "" --unattended
   args:
     creates: "{{ home_dir }}/.oh-my-zsh"
   when: not mac_dev_omz_stat.stat.exists

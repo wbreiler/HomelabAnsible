@@ -5,7 +5,6 @@
       "name": "uv-0.13.5",
       "url": "https://github.com/astral-sh/uv/releases/download/0.13.5/uv-x86_64-apple-darwin.tar.gz",
       "sha256": "b0f52b0e3945b4107d89024ea38e625683011fbfc05a0d98f9fa2d6dcee28c66",
-      "strip": 1,
       "binaries": [
         {
           "name": "uv",
@@ -21,7 +20,6 @@
       "name": "cli-v2.103.2",
       "url": "https://github.com/cli/cli/releases/download/v2.103.2/gh_2.103.2_macOS_amd64.zip",
       "sha256": "2dc7f1fc4761f96732995f6e4f4c6b4d705f2635da4126620c8b30eaa67b9c98",
-      "strip": 1,
       "binaries": [
         {
           "name": "gh",
@@ -33,7 +31,6 @@
       "name": "git-lfs-v3.8.1",
       "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-darwin-amd64-v3.8.1.zip",
       "sha256": "4292b3518e717e53c20a6c2c0696e2069a21e97500ad14b80b06bd52de8f3b72",
-      "strip": 1,
       "binaries": [
         {
           "name": "git-lfs",
@@ -45,7 +42,6 @@
       "name": "cmake-v4.4.4",
       "url": "https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-macos-universal.tar.gz",
       "sha256": "4b7b73704b1db9b374e5c9ab8e17ac6148b817b6396ee75cd94a852cbac9d305",
-      "strip": 1,
       "binaries": [
         {
           "name": "cmake",

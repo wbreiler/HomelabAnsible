@@ -1,7 +1,5 @@
 ---
-# macOS System Defaults
 # Many of these require a logout/reboot to fully take effect.
-# Finder and Dock are restarted at the end.
 
 # ============================================================
 # Global / NSGlobalDomain
@@ -213,7 +211,7 @@
     domain: com.apple.finder
     key: NewWindowTargetPath
     type: string
-    value: "file:///Users/wbreiler/Desktop/"
+    value: "file://{{ home_dir }}/Desktop/"
 
 - name: Set Finder preferred group by Date Created
   community.general.osx_defaults:

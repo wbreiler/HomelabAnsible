@@ -35,6 +35,19 @@
           - "'discord' not in mac_test_dev_packages.mac_dev_casks"
           - "'codex' not in mac_test_main_packages.mac_main_casks"
 
+    - name: Require the six read-only discovery commands
+      vars:
+        discovery: "{{ mac_test_remote[0].block | selectattr('check_mode', 'defined') | list }}"
+      ansible.builtin.assert:
+        that:
+          - discovery | length == 6
+          - discovery[0]['ansible.builtin.command'].argv[0:3] == ['/usr/bin/dscl', '.', '-read']
+          - discovery[1]['ansible.builtin.command'].argv[0:3] == ['/usr/sbin/dseditgroup', '-o', 'checkmember']
+          - discovery[2]['ansible.builtin.command'] == '/usr/sbin/systemsetup -getremotelogin'
+          - discovery[3]['ansible.builtin.command'] == '/bin/launchctl print-disabled system'
+          - discovery[4]['ansible.builtin.command'] == '/bin/launchctl print system/com.apple.screensharing'
+          - discovery[5]['ansible.builtin.command'] == '/usr/bin/pmset -g custom'
+
     - name: Verify check mode only executes remote access discovery commands
       ansible.builtin.assert:
         that:

@@ -199,3 +199,6 @@ guide supplies the external checks and separate restart/cold-boot procedures.
 Retired package entries no longer install Docker completion, Claude, Claude Code,
 VS Code, rar, OrbStack, MarkEdit, or TimeMachineStatus. Existing installations
 and editor settings remain untouched. 1Password replaces Bitwarden in both profiles.
+
+Bootstrap stops on a failed installer download or a missing Command Line Tools label.
+The remote host playbook checks each executable before it skips extraction. Git LFS skips repository hooks.
