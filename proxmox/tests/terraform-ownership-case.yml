@@ -1,15 +1,8 @@
 ---
-- name: Clear test command log
-  ansible.builtin.copy:
-    dest: "{{ ownership_test_directory.path }}/commands.log"
-    content: ""
-    mode: '0600'
-  check_mode: false
-
 - name: Reject an absent or stopped guest before application configuration
   environment:
     PATH: "{{ playbook_dir }}/fixtures/terraform-ownership:{{ lookup('env', 'PATH') }}"
-    LXC_TEST_LOG: "{{ ownership_test_directory.path }}/commands.log"
+    LXC_TEST_LOG: "{{ ownership_test_directory.path }}/{{ ownership_case }}.log"
     LXC_TEST_STATE: "{{ ownership_case }}"
   block:
     - name: Exercise the shared LXC configuration entry point
@@ -29,14 +22,9 @@
             ('Require an existing Terraform-provisioned container' if ownership_case == 'missing'
             else 'Require the existing container to be running')
 
-- name: Read fixture command log
-  ansible.builtin.slurp:
-    src: "{{ ownership_test_directory.path }}/commands.log"
-  register: ownership_commands
-
 - name: Verify only guest discovery and status checks ran
   ansible.builtin.assert:
     that:
       - >-
-        ownership_commands.content | b64decode ==
+        lookup('ansible.builtin.file', ownership_test_directory.path ~ '/' ~ ownership_case ~ '.log', rstrip=false) ==
         ('list\n' if ownership_case == 'missing' else 'list\nstatus 9000\n')
