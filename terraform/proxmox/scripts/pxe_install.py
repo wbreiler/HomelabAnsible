@@ -195,7 +195,7 @@ def upload(spec, directory, destination):
                     str(directory) + '/', 'root@' + spec['pxe_server']['host'] + ':' + destination + '/'], check=True)
 
 
-def build(spec):
+def build(spec, *, rearm=False):
     validate(spec)
     root = Path(spec['output_iso']).parent.parent.parent / 'pxe'
     root.mkdir(parents=True, exist_ok=True)
@@ -219,10 +219,14 @@ def build(spec):
     upload(spec, directory, f'/srv/pxe/install/{spec["uuid"]}')
     # Publish the entry point last. A partial upload must never start an installation.
     identifier = spec['uuid']
-    remote(spec, f'cat > /srv/pxe/boot/{identifier}.tmp && '
-           f'if test -e /srv/pxe/install/{identifier}/.installed; then '
-           f'rm -f /srv/pxe/boot/{identifier}.tmp /srv/pxe/boot/{identifier}.ipxe; else '
-           f'chmod 644 /srv/pxe/boot/{identifier}.tmp && mv /srv/pxe/boot/{identifier}.tmp /srv/pxe/boot/{identifier}.ipxe; fi', script)
+    entry = f'/srv/pxe/boot/{identifier}'
+    marker = f'/srv/pxe/install/{identifier}/.installed'
+    publish = f'chmod 644 {entry}.tmp && mv {entry}.tmp {entry}.ipxe'
+    if rearm:
+        publish += f' && (rm -f {marker} || {{ rm -f {entry}.ipxe; exit 1; }})'
+    else:
+        publish = f'if test -e {marker}; then rm -f {entry}.tmp {entry}.ipxe; else {publish}; fi'
+    remote(spec, f'cat > {entry}.tmp && {publish}', script)
     print(f'Published unattended {spec["os"]} PXE installer for {spec["name"]}', flush=True)
 
 
@@ -235,9 +239,7 @@ def wait(spec):
 
 
 def rearm(spec):
-    validate(spec)
-    remote(spec, f'rm -f /srv/pxe/install/{spec["uuid"]}/.installed')
-    build(spec)
+    build(spec, rearm=True)
 
 
 if __name__ == '__main__':

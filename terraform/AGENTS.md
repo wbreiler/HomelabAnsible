@@ -18,7 +18,7 @@ instead of disabling TLS verification.
 
 The operator Mac owns the main, PBS and genealogy states.
 Follow [active state owner](README.md#active-state-owner). Run `scripts/atlas`
-from terraform/proxmox. Never edit stale declarations for an active plan.
+from terraform/proxmox. Supply the printed plan ID to apply. Both operations share the .applying lock. Never edit stale declarations for an active plan.
 Keep HCP locked in Local mode as a frozen recovery copy. Do not run old HCP deployment commands,
 bypass locking, or assume ignored Mac declarations are current. Use the configured SSH agent and
 public key selectors. Keep API credentials in the protected local environment.

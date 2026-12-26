@@ -22,15 +22,26 @@ else
     test -s "$dir/terraform.tfstate"
 fi
 case ${2:-} in
-  plan) exec "$TF_BIN" -chdir="$dir" plan -input=false -out=review.tfplan ;;
-  apply)
-    test -f "$dir/review.tfplan"
-    mkdir "$base/.applying"
-    trap 'rmdir "$base/.applying"' EXIT
-    bash scripts/atlas-backup.sh
-    result=0
-    "$TF_BIN" -chdir="$dir" apply -input=false review.tfplan || result=$?
-    bash scripts/atlas-backup.sh || { echo "Verify PBS recovery before any further writes" >&2; exit 1; }
-    exit "$result" ;;
+  plan|apply) ;;
   *) echo "Select plan or apply" >&2; exit 2 ;;
 esac
+mkdir "$base/.applying" || { echo "Another Atlas operation holds the lock" >&2; exit 1; }
+trap 'rmdir "$base/.applying"' EXIT
+if [[ $2 == plan ]]; then
+    "$TF_BIN" -chdir="$dir" plan -input=false -out=pending.tfplan
+    digest=$(shasum -a 256 "$dir/pending.tfplan")
+    digest=${digest%% *}
+    mv "$dir/pending.tfplan" "$dir/$digest.tfplan"
+    echo "Plan ID: $digest"
+    exit 0
+fi
+[[ ${3:-} =~ ^[a-f0-9]{64}$ ]] || { echo "Supply the reviewed plan ID" >&2; exit 2; }
+plan=$3.tfplan
+test -f "$dir/$plan" && ! test -L "$dir/$plan" || exit 1
+bash scripts/atlas-backup.sh
+digest=$(shasum -a 256 "$dir/$plan")
+[[ ${digest%% *} == "$3" ]] || { echo "Plan changed. Review a new plan." >&2; exit 1; }
+result=0
+"$TF_BIN" -chdir="$dir" apply -input=false "$plan" || result=$?
+bash scripts/atlas-backup.sh || { echo "Verify PBS recovery before any further writes" >&2; exit 1; }
+exit "$result"

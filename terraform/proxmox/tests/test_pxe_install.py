@@ -122,6 +122,10 @@ class PxeTests(unittest.TestCase):
                 def remote(_spec, command, data=None):
                     pxe.subprocess.run(['sh', '-c', command.replace('/srv/pxe', str(server))], input=data, text=True, check=True)
                 with patch.object(pxe, 'assets', return_value=('image', image)), patch.object(pxe, 'upload'), patch.object(pxe, 'remote', side_effect=remote):
+                    if completed:
+                        with patch.object(pxe, 'upload', side_effect=OSError), self.assertRaises(OSError):
+                            pxe.rearm(spec)
+                        self.assertTrue((install / '.installed').exists())
                     pxe.build(spec)
                 self.assertEqual(entry.exists(), not completed)
                 self.assertEqual((install / '.installed').exists(), completed)

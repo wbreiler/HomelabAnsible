@@ -17,8 +17,8 @@ Keep the protected .env, trusted Atlas TLS certificate and recovery key separate
 
 1. Edit only the selected private root. Check the live VMID and hostname.
 2. Run `scripts/atlas config plan`. Substitute `pbs` or `138` for the other roots.
-3. Review every action. Reject unrelated changes and replacements.
-4. Obtain an Atlas grant for backup. Run `scripts/atlas config apply` only for the approved plan.
+3. Save the printed plan ID. Review every action. Reject unrelated changes and replacements.
+4. Obtain an Atlas grant for backup. Run `scripts/atlas config apply PLAN_ID` only for the approved plan.
 5. Repeat the plan and require no changes.
 
 The wrapper encrypts all roots before and after apply, including failed applies.

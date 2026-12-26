@@ -120,40 +120,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(calls[-1][-1],'apt-cacher-ng-guests.yml')
         self.assertEqual(json.loads((d/'complete.json').read_text())['app'],'apt_cacher_ng')
 
-    def test_spot_dashboard_routes_only_to_its_guest_playbook(self):
-        root,p,d,calls,execute=self.harness(app='spot_dashboard')
-        execute()
-        self.assertEqual(calls[-1][-1], 'spot-dashboard-guests.yml')
-        groups = deploy.inventory(dict(p, vm_id=132), d)['all']['children']
-        self.assertEqual(set(groups), {'spot_dashboard_guests'})
+    def test_application_routes(self):
+        for app, playbook, group in [
+            ('spot_dashboard', 'spot-dashboard-guests.yml', 'spot_dashboard_guests'),
+            ('cobalt', 'cobalt-guests.yml', 'cobalt_guests'),
+            ('shlink', 'shlink-guests.yml', 'shlink_guests'),
+            ('show_dashboard', 'show-dashboard-guests.yml', 'show_dashboard_guests'),
+            ('qwen_server', 'qwen-server-guests.yml', 'qwen_server_guests'),
+        ]:
+            with self.subTest(app=app):
+                _, profile, directory, calls, execute = self.harness(app=app)
+                execute()
+                self.assertEqual(calls[-1][-1], playbook)
+                self.assertEqual(set(deploy.inventory(profile, directory)['all']['children']), {group})
 
-    def test_cobalt_routes_only_to_its_guest_playbook(self):
-        _, profile, directory, calls, execute = self.harness(app='cobalt')
-        execute()
-        self.assertEqual(calls[-1][-1], 'cobalt-guests.yml')
-        groups = deploy.inventory(profile, directory)['all']['children']
-        self.assertEqual(set(groups), {'cobalt_guests'})
-
-    def test_shlink_routes_only_to_its_guest_playbook(self):
-        _, profile, directory, calls, execute = self.harness(app='shlink')
-        execute()
-        self.assertEqual(calls[-1][-1], 'shlink-guests.yml')
-        groups = deploy.inventory(profile, directory)['all']['children']
-        self.assertEqual(set(groups), {'shlink_guests'})
-
-    def test_show_dashboard_routes_only_to_its_guest_playbook(self):
-        _, profile, directory, calls, execute = self.harness(app='show_dashboard')
-        execute()
-        self.assertEqual(calls[-1][-1], 'show-dashboard-guests.yml')
-        groups = deploy.inventory(profile, directory)['all']['children']
-        self.assertEqual(set(groups), {'show_dashboard_guests'})
-
-    def test_qwen_server_routes_only_to_its_guest_playbook(self):
-        _, profile, directory, calls, execute = self.harness(app='qwen_server')
-        execute()
-        self.assertEqual(calls[-1][-1], 'qwen-server-guests.yml')
-        groups = deploy.inventory(profile, directory)['all']['children']
-        self.assertEqual(set(groups), {'qwen_server_guests'})
+    def test_owned_guest_create_is_rejected(self):
+        for kind in ('vm', 'lxc'):
+            with self.subTest(kind=kind):
+                *_, execute = self.harness(kind, owned=True, plan_only=True)
+                with self.assertRaisesRegex(ValueError, 'recreate an owned guest'):
+                    execute()
 
     def test_native_vlan_uses_an_untagged_interface(self):
         profile = deploy.validate(dict(example(), vlan_id=0))

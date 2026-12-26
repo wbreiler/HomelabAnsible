@@ -14,6 +14,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import uuid
 
@@ -39,7 +40,7 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def validate(profile):
+def validate(profile, app_vars=None):
     if not isinstance(profile, dict):
         raise ValueError("The profile must be a JSON object")
     allowed = {"name", "kind", "app", "vm_id", "node_name", "datastore_id", "template_file_id",
@@ -95,6 +96,8 @@ def validate(profile):
         variables = json.loads(Path(p["app_vars_file"]).read_text())
         if not isinstance(variables, dict) or any(not k.startswith(p["app"] + "_") or k == p["app"] + "_guest_ssh" for k in variables):
             raise ValueError("Application variables must be a JSON object containing only settings for the selected application")
+        if app_vars is not None:
+            app_vars.update(variables)
     return p
 
 
@@ -246,9 +249,9 @@ def grant_new_guest_access(p):
     code = """import json,subprocess,sys
 p=json.loads(sys.stdin.readline())
 guests=json.loads(subprocess.check_output(['pvesh','get','/cluster/resources','--type','vm','--output-format','json'],text=True))
-assert all(g['vmid']!=p['vm_id'] for g in guests)
+if not (all(g['vmid']!=p['vm_id'] for g in guests)): raise SystemExit("Guest precondition or readback failed")
 roles=json.loads(subprocess.check_output(['pveum','role','list','--output-format','json'],text=True))
-assert any(r['roleid']=='TerraformGuest' and 'VM.Allocate' in r['privs'] for r in roles)
+if not (any(r['roleid']=='TerraformGuest' and 'VM.Allocate' in r['privs'] for r in roles)): raise SystemExit("Guest precondition or readback failed")
 path='/vms/'+str(p['vm_id'])
 for flag,identity in [('--users',p['identity'].split('!')[0]),('--tokens',p['identity'])]:
  subprocess.run(['pveum','acl','modify',path,flag,identity,'--roles','TerraformGuest','--propagate','0'],check=True)
@@ -260,7 +263,8 @@ for flag,identity in [('--users',p['identity'].split('!')[0]),('--tokens',p['ide
 
 def bootstrap_lxc():
     p = validate(json.loads(os.environ["APPLICATION_GUEST"]))
-    assert p["kind"] == "lxc"
+    if p["kind"] != "lxc":
+        raise ValueError("Only LXC bootstrap is supported")
     # Values travel on stdin. The fixed remote program validates identity before its one narrow write.
     code = '''import json,subprocess,sys
 p=json.loads(sys.stdin.readline())
@@ -268,10 +272,10 @@ def api(*args):
  return json.loads(subprocess.check_output(['pvesh',*args,'--output-format','json'],text=True))
 path='/nodes/'+p['node_name']+'/lxc/'+str(p['vm_id'])
 c=api('get',path+'/config')
-assert c['hostname']==p['name'] and c['unprivileged']==1
-assert api('get',path+'/status/current')['status']=='stopped'
+if not (c['hostname']==p['name'] and c['unprivileged']==1): raise SystemExit("Guest precondition or readback failed")
+if not (api('get',path+'/status/current')['status']=='stopped'): raise SystemExit("Guest precondition or readback failed")
 subprocess.run(['pvesh','set',path+'/config','--features','nesting=1'],check=True)
-assert api('get',path+'/config')['features']=='nesting=1'
+if not (api('get',path+'/config')['features']=='nesting=1'): raise SystemExit("Guest precondition or readback failed")
 '''
     command = "python3 -c " + shlex.quote(code)
     subprocess.run(ssh_args() + [command], input=json.dumps(p) + "\n", text=True, check=True)
@@ -295,7 +299,7 @@ def prime_lxc_network(p):
 p=json.loads(sys.stdin.readline())
 path='/nodes/'+p['node_name']+'/lxc/'+str(p['vm_id'])
 c=json.loads(subprocess.check_output(['pvesh','get',path+'/config','--output-format','json'],text=True))
-assert c['hostname']==p['name'] and c['unprivileged']==1
+if not (c['hostname']==p['name'] and c['unprivileged']==1): raise SystemExit("Guest precondition or readback failed")
 command=['pct','exec',str(p['vm_id']),'--','ping','-c','1','-W','2',p['gateway']]
 if platform.node().split('.')[0]!=p['node_name']:
  command=['ssh','-o','BatchMode=yes','root@'+p['node_name'],shlex.join(command)]
@@ -328,7 +332,8 @@ def deploy(args):
     os.umask(0o077)
     source = args.profile.resolve()
     profile = json.loads(source.read_text())
-    p = validate(profile)
+    app_vars = {}
+    p = validate(profile, app_vars)
     load_environment()
     terraform = args.terraform or os.environ.get("TF_BIN") or shutil.which("terraform")
     if not terraform or not shutil.which("ansible-playbook"):
@@ -418,6 +423,9 @@ def deploy(args):
                 run([terraform, "show", "-json", str(plan)], label + "-plan", suffix=".json")
                 data = json.loads((directory / (label + "-plan.json")).read_text())
                 review_plan(data, p, start=start)
+                if owned and any(r["address"] == resource_address and "create" in r["change"]["actions"]
+                                 for r in data.get("resource_changes", [])):
+                    raise ValueError("Refusing to recreate an owned guest")
                 if not owned and not start and not any(r["address"] == resource_address and r["change"]["actions"] == ["create"]
                                                        for r in data.get("resource_changes", [])):
                     raise ValueError("The configuration did not declare the requested new guest")
@@ -431,7 +439,6 @@ def deploy(args):
                     nonlocal applied
                     applied = True
                     run([terraform, "apply", "-no-color", "-parallelism=2", str(plan)], label + "-apply")
-                return data
 
             resuming_start = bool(owned and p["kind"] == "lxc" and not owned["values"]["started"])
             plan_and_apply("create", start=resuming_start)
@@ -447,10 +454,13 @@ def deploy(args):
             write_json(directory / "inventory.yml", inventory(p, directory))
             fcntl.flock(lock, fcntl.LOCK_UN)
             command = ["ansible-playbook", "-i", str(directory / "inventory.yml"), APPS[p["app"]][0]]
-            if p.get("app_vars_file"):
-                command += ["--extra-vars", "@" + p["app_vars_file"]]
-            print(f"Terraform is converged. Waiting for SSH and configuring {p['app']} with Ansible.", flush=True)
-            run(command, "ansible", ROOT.parents[1] / "proxmox")
+            print(f"Terraform is converged. Configuring {p['app']} with Ansible.", flush=True)
+            with tempfile.TemporaryDirectory(dir=directory) as temp:
+                if p.get("app_vars_file"):
+                    snapshot = Path(temp) / "app.json"
+                    write_json(snapshot, app_vars)
+                    command += ["--extra-vars", "@" + str(snapshot)]
+                run(command, "ansible", ROOT.parents[1] / "proxmox")
             write_json(directory / "complete.json", {"name": p["name"], "kind": p["kind"], "vm_id": p["vm_id"], "app": p["app"], "status": "configured"})
             print(f"Complete: {p['name']} ({p['vm_id']}). Evidence: {directory}")
         finally:
