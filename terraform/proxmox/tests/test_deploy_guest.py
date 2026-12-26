@@ -251,6 +251,30 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(any('apply' in c or c[0]=='ansible-playbook' for c in calls))
         self.assertFalse((d/'profile.json').exists())
 
+    def test_ansible_receives_private_snapshot_even_if_input_changes(self):
+        root, p, _, calls, execute = self.harness()
+        source = root / 'settings.json'
+        approved = {'gatus_fixture': 'reviewed'}
+        deploy.write_json(source, approved)
+        deploy.write_json(root / 'profile.json', dict(p, app_vars_file=str(source)))
+        write = deploy.write_json
+
+        def during_deploy(path, data):
+            write(path, data)
+            if path.name == 'inventory.yml':
+                source.write_text('{"gatus_fixture": "replaced"}')
+            if path.name == 'app.json':
+                self.assertEqual(json.loads(path.read_text()), approved)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+        with patch.object(deploy, 'write_json', side_effect=during_deploy):
+            execute()
+        self.assertEqual(calls[-1][-2], '--extra-vars')
+        snapshot = Path(calls[-1][-1].removeprefix('@'))
+        self.assertNotEqual(snapshot, source)
+        self.assertFalse(snapshot.exists())
+        self.assertEqual(json.loads(source.read_text())['gatus_fixture'], 'replaced')
+
     def test_two_stage_lxc_then_ansible(self):
         root,p,d,calls,execute=self.harness()
         execute()
