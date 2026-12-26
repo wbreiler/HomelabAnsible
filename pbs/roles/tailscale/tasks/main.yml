@@ -41,8 +41,18 @@
     state: started
     enabled: true
 
+- name: Check Tailscale login state
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+  no_log: true
+  when: tailscale_auth_key | default('') | length > 0 and not ansible_check_mode
+
 - name: Authenticate Tailscale
-  when: tailscale_auth_key is defined and tailscale_auth_key != ""
+  when:
+    - tailscale_auth_key | default('') | length > 0
+    - not ansible_check_mode
+    - (tailscale_status.stdout | from_json).BackendState == 'NeedsLogin'
   no_log: true
   block:
     - name: Create temporary Tailscale auth key file

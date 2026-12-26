@@ -1,5 +1,4 @@
 ---
-# Main playbook to set up Proxmox Backup Server
 - name: Setup Proxmox Backup Server
   hosts: pbs_servers
   gather_facts: true
@@ -18,8 +17,3 @@
 
     - role: users
       tags: ['users', 'setup']
-
-  post_tasks:
-    - name: Display completion message
-      ansible.builtin.debug:
-        msg: "PBS server {{ inventory_hostname }} setup completed successfully!"

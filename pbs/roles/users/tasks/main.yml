@@ -14,7 +14,8 @@
       - item.name | length > 0
       - item.password is defined
       - item.password | length > 0
-      - item.password not in ['changeme', 'CHANGE_ME', 'CHANGE_ME_password']
+      - item.password | lower != 'changeme'
+      - not item.password.upper().startswith('CHANGE_ME')
     fail_msg: "Each PBS user must have a name and a non-placeholder password."
   loop: "{{ users_pbs_users }}"
   loop_control:
@@ -35,7 +36,7 @@
   changed_when: users_pbs_user_result.rc == 0
   failed_when:
     - users_pbs_user_result.rc != 0
-    - "'already exists' not in users_pbs_user_result.stderr"
+    - "'already exists' not in (users_pbs_user_result.stdout | default(''))"
   no_log: true
 
 - name: Grant DatastoreAdmin privileges to PBS users
@@ -47,8 +48,9 @@
       - /datastore
       - DatastoreAdmin
       - --auth-id
-      - "{{ item.name }}@pbs"
-  loop: "{{ users_pbs_users }}"
+      - "{{ item }}@pbs"
+  loop: "{{ users_pbs_users | map(attribute='name') | list }}"
+  no_log: true
   register: users_pbs_acl_result
   changed_when: users_pbs_acl_result.rc == 0
   failed_when: users_pbs_acl_result.rc != 0

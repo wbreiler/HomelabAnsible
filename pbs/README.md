@@ -408,3 +408,10 @@ This configuration is provided as-is for homelab and personal use.
 
 - [Cloud backup preparation and restore test](CLOUD-BACKUP.md)
 - [`../proxmox/`](../proxmox/) - Proxmox VE cluster configuration
+
+## Registration checks
+
+The storage role requires the exact active ZFS mount and verifies the PBS path after registration.
+An existing directory cannot substitute for a mounted dataset.
+The ACL loop accepts only account names. Keep its output private.
+Tailscale uses the auth key only when the daemon reports `NeedsLogin`.

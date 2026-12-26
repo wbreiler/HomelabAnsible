@@ -74,3 +74,10 @@ For an authorized host change, review the selected role and use
 Command-based PBS/ZFS tasks can limit check-mode results. Verify datastore
 health and the affected service afterward. Verify actual restored contents
 before claiming recovery, not merely backup presence or a successful command.
+
+## Registration checks
+
+The storage role requires the exact active ZFS mount and verifies the PBS path after registration.
+An existing directory cannot substitute for a mounted dataset.
+The ACL loop accepts only account names. Keep its output private.
+Tailscale uses the auth key only when the daemon reports `NeedsLogin`.

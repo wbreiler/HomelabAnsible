@@ -31,7 +31,6 @@
       - -o
       - name
       - "{{ pbs_zfs_pool }}"
-  register: pbs_zfs_pool_check
   changed_when: false
 
 - name: Check whether the datastore ZFS dataset exists
@@ -96,16 +95,17 @@
       {{ pbs_datastore_path }}. Set the variables to the existing mount point
       or change the dataset mountpoint explicitly before rerunning.
 
-- name: Check if datastore already exists
+- name: Verify the active ZFS mount before registering storage
   ansible.builtin.command:
-    argv:
-      - proxmox-backup-manager
-      - datastore
-      - show
-      - "{{ pbs_datastore_name }}"
-  register: pbs_datastore_check
+    argv: [findmnt, -n, -o, SOURCE, -t, zfs, --mountpoint, "{{ pbs_datastore_path }}"]
+  register: pbs_active_mount
   changed_when: false
-  failed_when: false
+  failed_when: pbs_active_mount.rc != 0 or pbs_active_mount.stdout | trim != pbs_zfs_dataset
+
+- name: Read registered datastores
+  ansible.builtin.command: proxmox-backup-manager datastore list --output-format json
+  register: pbs_datastores
+  changed_when: false
 
 - name: Create PBS datastore
   ansible.builtin.command:
@@ -115,13 +115,15 @@
       - create
       - "{{ pbs_datastore_name }}"
       - "{{ pbs_datastore_path }}"
-  when: pbs_datastore_check.rc != 0
-  register: pbs_datastore_result
-  changed_when: pbs_datastore_result.rc == 0
-  failed_when:
-    - pbs_datastore_result.rc != 0
-    - "'already exists' not in pbs_datastore_result.stderr"
-    - "'not empty' not in pbs_datastore_result.stderr"
+  when: pbs_datastore_name not in (pbs_datastores.stdout | from_json | map(attribute='name') | list)
+  changed_when: true
+
+- name: Verify the registered datastore path before creating namespaces
+  ansible.builtin.command:
+    argv: [proxmox-backup-manager, datastore, show, "{{ pbs_datastore_name }}", --output-format, json]
+  register: pbs_registration
+  changed_when: false
+  failed_when: pbs_registration.rc != 0 or (pbs_registration.stdout | from_json).path != pbs_datastore_path
 
 - name: Validate namespace password
   ansible.builtin.assert:
@@ -166,7 +168,7 @@
   changed_when: pbs_remote_result.rc == 0
   failed_when:
     - pbs_remote_result.rc != 0
-    - "'already exists' not in pbs_remote_result.stderr"
+    - "'already exists' not in (pbs_remote_result.stdout | default(''))"
   no_log: true
 
 - name: Create sync job
