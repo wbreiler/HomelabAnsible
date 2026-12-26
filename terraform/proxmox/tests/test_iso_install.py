@@ -1,5 +1,6 @@
 import copy
 import gzip
+import hashlib
 import importlib.util
 import io
 import json
@@ -97,6 +98,34 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
                     install.source_iso(example(), Path(directory))
             self.assertFalse(list(Path(directory).rglob("*.iso")))
+
+    def test_source_hashes_once_per_fetch_and_rechecks_cached_media(self):
+        image = b"installer"
+        spec = dict(example(), source_sha256=hashlib.sha256(image).hexdigest())
+        with tempfile.TemporaryDirectory() as directory, patch.object(install, "digest", wraps=install.digest) as digest:
+            root = Path(directory)
+            with patch.object(install.urllib.request, "urlopen", return_value=io.BytesIO(image)) as download:
+                cached = install.source_iso(spec, root)
+                digest.assert_called_once()
+                self.assertEqual(cached.read_bytes(), image)
+                cached.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Cached source ISO SHA256 mismatch"):
+                    install.source_iso(spec, root)
+                download.assert_called_once()
+
+    def test_source_rejects_changes_during_publication(self):
+        image = b"installer"
+        spec = dict(example(), source_sha256=hashlib.sha256(image).hexdigest())
+        rename = Path.rename
+
+        def changed(source, destination):
+            rename(source, destination)
+            destination.write_bytes(b"changed")
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(Path, "rename", changed):
+            with patch.object(install.urllib.request, "urlopen", return_value=io.BytesIO(image)):
+                with self.assertRaisesRegex(ValueError, "changed during publication"):
+                    install.source_iso(spec, Path(directory))
 
     def test_waiter_refuses_another_machine(self):
         spec = self.wait_spec()
