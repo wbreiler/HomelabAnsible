@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
 
+LXC_CONFIG_DIR = Path("/etc/pve/lxc")
 DEFAULT_CONFIG_PATH = Path("/opt/iptag/iptag.conf")
 IPV4_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 MAC_PATTERN = re.compile(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b")
@@ -315,6 +316,20 @@ def reconcile_guest(
     neighbors: dict[str, ipaddress.IPv4Address],
     settings: Settings,
 ) -> bool:
+    if guest_type == "lxc":
+        if status != "running":
+            return False
+        # Local files can prove a no-op. Always use pct before a write.
+        try:
+            local = (LXC_CONFIG_DIR / f"{vmid}.conf").read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            local = ""
+        if local and not re.search(r"(?m)^\s*\[", local):
+            static = parse_static_lxc_addresses(local)
+            tags = parse_current_tags(local)
+            if static and desired_tags(tags, static, settings) == tags:
+                return False
+
     config = get_guest_config(guest_type, vmid, settings)
     current_tags = parse_current_tags(config)
 

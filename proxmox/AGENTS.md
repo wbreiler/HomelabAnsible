@@ -611,6 +611,7 @@ Keep router and Proxmox network configuration unchanged.
 * Manages the runtime, configuration, manual `iptag-run` command, and systemd unit directly with Ansible.
 * Migrates existing installs from `/lib/systemd/system/iptag.service` to an Ansible-managed unit in `/etc/systemd/system`.
 * Configurable with `iptag_tag_format_choice`, `iptag_loop_interval`, `iptag_allowed_cidrs`, `iptag_debug`, and `iptag_command_timeout`.
+* Use local LXC files only to skip unchanged static tags. Always read `pct config` before changing tags. Preserve VM handling.
 
 ### download_templates
 
