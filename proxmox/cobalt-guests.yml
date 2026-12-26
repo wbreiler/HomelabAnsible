@@ -99,7 +99,6 @@
     - name: Verify frontend, API and loopback session helper
       ansible.builtin.uri:
         url: '{{ item }}'
-        status_code: 200
       loop:
         - http://127.0.0.1:9001/
         - http://127.0.0.1:9000/

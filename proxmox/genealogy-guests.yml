@@ -59,37 +59,71 @@
           }
       notify: Reload private site
 
-    - name: Prepare the private web root
-      ansible.builtin.file:
-        path: "{{ genealogy_root }}"
-        state: directory
-        owner: root
-        group: www-data
-        mode: "0750"
-
-    - name: Publish only viewer assets and records
+    - name: Reject linked records before the controller follows any source paths
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - |
+            import pathlib, sys
+            records = pathlib.Path(sys.argv[1])
+            if records.is_symlink() or not records.is_dir() or any(p.is_symlink() for p in records.rglob('*')):
+                sys.exit('Expected a records directory without symbolic links')
+          - "{{ genealogy_source }}/records"
+      delegate_to: localhost
+      changed_when: false
+      check_mode: false
       no_log: true
-      ansible.builtin.copy:
-        src: "{{ genealogy_source }}/{{ item }}"
-        dest: "{{ genealogy_root }}/"
-        owner: root
-        group: www-data
-        mode: "0640"
-        directory_mode: "0750"
-      loop:
-        - records
-        - archive.html
-        - research.html
-        - experience.css
-        - world.svg
-        - app.js
-        - ancestry.js
-        - charts.js
-        - experience.js
-        - family.js
-        - imports.js
-        - leads.js
-        - index.html
+
+    - name: Prepare a private sibling directory for the complete snapshot
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ genealogy_root | dirname }}"
+        prefix: .genealib-
+      register: genealogy_stage
+      when: not ansible_check_mode
+
+    - name: Publish a complete snapshot and discard any failed stage
+      when: not ansible_check_mode
+      block:
+        - name: Publish only viewer assets and records
+          no_log: true
+          ansible.builtin.copy:
+            src: "{{ genealogy_source }}/{{ item }}"
+            dest: "{{ genealogy_stage.path }}/"
+            owner: root
+            group: www-data
+            mode: "0640"
+            directory_mode: "0750"
+          loop:
+            - records
+            - archive.html
+            - research.html
+            - experience.css
+            - world.svg
+            - app.js
+            - ancestry.js
+            - charts.js
+            - experience.js
+            - family.js
+            - imports.js
+            - leads.js
+            - index.html
+
+        - name: Replace the published tree and retain the prior snapshot outside the web root
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -c
+              - "{{ lookup('file', 'genealogy/publish.py') }}"
+              - "{{ genealogy_stage.path }}"
+              - "{{ genealogy_root }}"
+          changed_when: true
+      always:
+        - name: Remove unpublished viewer files
+          ansible.builtin.file:
+            path: "{{ genealogy_stage.path }}"
+            state: absent
 
     - name: Activate validated configuration
       ansible.builtin.meta: flush_handlers
