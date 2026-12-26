@@ -22,6 +22,12 @@ SPEC.loader.exec_module(IPTAG)
 
 class IPTagRuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
+        configs = tempfile.TemporaryDirectory()
+        self.addCleanup(configs.cleanup)
+        self.local = Path(configs.name) / "100.conf"
+        patch = mock.patch.object(IPTAG, "LXC_CONFIG_DIR", self.local.parent)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.settings = IPTAG.Settings(
             networks=(ipaddress.ip_network("10.0.0.0/8"),),
             tag_format="last_octet",
@@ -136,10 +142,22 @@ net0: name=eth0,bridge=vmbr0,ip=10.10.30.42/24
             self.settings,
         )
 
+    def test_only_plain_current_static_config_skips_pct(self) -> None:
+        current = "net0: name=eth0,ip=10.0.0.42/24\ntags: 42;web\n"
+        for local in (current, current + "[PENDING]\n", current + "[snapshot]\n",
+                      current.replace("42;web", "41;web"), "net0: ip=dhcp\n"):
+            with self.subTest(config=local), mock.patch.object(
+                IPTAG, "get_guest_config", return_value=current
+            ) as read, mock.patch.object(IPTAG, "set_guest_tags") as write:
+                self.local.write_text(local)
+                self.assertFalse(IPTAG.reconcile_guest("lxc", "100", "running", {}, self.settings))
+                self.assertEqual(read.call_count, int(local != current))
+                write.assert_not_called()
+
     def test_reconcile_stopped_lxc_preserves_tags(self) -> None:
         config = "tags: 42;monitoring\n"
         with (
-            mock.patch.object(IPTAG, "get_guest_config", return_value=config),
+            mock.patch.object(IPTAG, "get_guest_config", return_value=config) as read,
             mock.patch.object(IPTAG, "set_guest_tags") as set_guest_tags,
         ):
             changed = IPTAG.reconcile_guest(
@@ -150,6 +168,7 @@ net0: name=eth0,bridge=vmbr0,ip=10.10.30.42/24
                 self.settings,
             )
 
+        read.assert_not_called()
         self.assertFalse(changed)
         set_guest_tags.assert_not_called()
 

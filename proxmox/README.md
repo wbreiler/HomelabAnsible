@@ -1094,6 +1094,8 @@ pbs_restore_storage: "helios"
 
 The `iptag` role installs a repository-owned Python systemd service that tags LXC containers and VMs with their IP addresses in the Proxmox UI. Enabled by default (`install_iptag: true`).
 
+The service skips stopped containers. For running containers, it reads the local LXC configuration each cycle. It skips `pct config` when a static address already has the expected tags. Snapshots, pending sections, DHCP-only configurations and unreadable files use the normal CLI path.
+
 The role manages the runtime, configuration, `iptag-run` command, and systemd unit directly with Ansible. Existing installations are migrated from the legacy `/lib/systemd/system/iptag.service` unit to `/etc/systemd/system/iptag.service`.
 
 ```yaml
