@@ -37,17 +37,12 @@ module.exports = async (args) => {
       `Dynamic HDR detected (${dynamicFormats.join(', ')}); `
         + 'copying video and remuxing retained audio/subtitles only',
     );
-    return {
-      outputFileObj: args.inputFileObj,
-      outputNumber: 1,
-      variables: args.variables,
-    };
+  } else {
+    args.jobLog('No dynamic HDR detected; continuing through the AV1 encode path');
   }
-
-  args.jobLog('No dynamic HDR detected; continuing through the AV1 encode path');
   return {
     outputFileObj: args.inputFileObj,
-    outputNumber: 2,
+    outputNumber: dynamicFormats.length ? 1 : 2,
     variables: args.variables,
   };
 };

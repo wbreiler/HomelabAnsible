@@ -12,7 +12,6 @@
         rejectattr('key', 'in', truenas_entity_omit | default(['match', 'state'])) |
         items2dict
       }}
-  changed_when: false
 
 - name: "Report drift for {{ truenas_entity_label }}"
   ansible.builtin.debug:

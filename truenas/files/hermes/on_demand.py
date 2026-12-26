@@ -17,9 +17,12 @@ from relay_events import post, safe_message
 FAILURES = (OSError, ValueError, KeyError, TypeError, http.client.HTTPException)
 
 
+REQUEST_ID = re.compile(r'\brequest\s*#?\s*([1-9][0-9]{0,8})\b', re.I)
+
+
 def intent(text):
     s = text.casefold()
-    if re.search(r'\b(?:download |seerr |media )?request\s*#?\d+', s):
+    if REQUEST_ID.search(s):
         return 'download'
     if re.search(r'\b(download|torrent|import|seerr)\b', s) and re.search(r'stuck|blocked|why|trace|request|stall',s):
         return 'download'
@@ -174,14 +177,18 @@ def plex(config):
     events = []
     since = time.time()-7*86400
     incidents = []
-    with (STATE_DIR/'incidents.jsonl').open() as f:
-        for line in f:
-            r=json.loads(line)
-            if r.get('type')!='transition' or not re.search(r'(:plex$|:plex\.)',r.get('check',''),re.I):
-                continue
-            t=iso(r['time'])
-            if t>=since and r.get('message'):
-                incidents.append((t,r['check'],r['state']))
+    history_available = True
+    try:
+        with (STATE_DIR/'incidents.jsonl').open() as f:
+            for line in f:
+                r=json.loads(line)
+                if r.get('type')!='transition' or not re.search(r'(:plex$|:plex\.)',r.get('check',''),re.I):
+                    continue
+                t=iso(r['time'])
+                if t>=since and r.get('message'):
+                    incidents.append((t,r['check'],r['state']))
+    except FileNotFoundError:
+        history_available = False
     events.extend((t, 'Plex check '+state) for t,_,state in incidents)
     events.extend((t,label) for t,label in (rows['lifecycle'] or {}).get('events',[]) if t>=since)
     for number,t in rows['updates'] or []:
@@ -216,7 +223,8 @@ def plex(config):
         after=sorted(set(e for e in events if e[0]>=onset))[:4]
         shown=prior+after
     else:
-        lines.append('No failed Plex check recorded in the last 7 days.')
+        lines.append('No failed Plex check recorded in the last 7 days.' if history_available
+                     else 'Plex incident history is unavailable.')
         shown=sorted(set(events))[-5:]
     lines.extend(stamp(t)+' · '+label for t,label in shown)
     if rows['lifecycle'] is None or rows['updates'] is None or rows['logs'] is None or log.get('coverage') in ('unavailable','partial','not_collected'):
@@ -226,7 +234,7 @@ def plex(config):
 
 def diagnose(kind,text,config):
     if kind=='download':
-        match=re.search(r'(?:#\s*|\brequest\s+)([1-9][0-9]{0,8})\b',text,re.I)
+        match=REQUEST_ID.search(text) or re.search(r'#\s*([1-9][0-9]{0,8})\b', text)
         path='/diagnostics/download'+('/'+match[1] if match else '')
         result=json.loads(post(config['relay'],path))
     elif kind=='minecraft':

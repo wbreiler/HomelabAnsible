@@ -49,6 +49,7 @@ async def check_queue():
     task = web_search.DOWNLOAD_TASKS[url]
     assert url in progress.progress_tracker.songs and not task.done()
     response = [event async for event in web_search.queue_download(signals)]
+    assert 'Already in progress' in str(response)
     assert web_search.DOWNLOAD_TASKS[url] is task, 'Duplicate job'
     gate.set()
     await task
@@ -93,8 +94,11 @@ async def check():
             raise AssertionError("Timed-out worker survived")
         except ProcessLookupError:
             pass
+        pid_file.unlink()
         task = asyncio.create_task(run_worker(command, {}))
-        await asyncio.sleep(0.2)
+        async with asyncio.timeout(5):
+            while not pid_file.exists() or not pid_file.read_text():
+                await asyncio.sleep(0.01)
         task.cancel()
         try:
             await task

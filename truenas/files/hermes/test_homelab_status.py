@@ -12,6 +12,14 @@ spec.loader.exec_module(status)
 
 
 class HomelabStatusTest(unittest.TestCase):
+    def test_unverified_checks_are_separate_from_healthy(self):
+        sample = {'time': 1, 'checks': {
+            'app:' + state: dict(label=state, state='healthy', observed=state)
+            for state in ['responsive', 'running_unverified']}}
+        reply = status.format_report(sample, 'homelab')
+        self.assertIn('0/2 healthy · 1 responsive · 1 running_unverified', reply)
+
+
     def test_minecraft_group_question_lists_every_configured_listener(self):
         sample = {'time': 1000, 'checks': {
             'tcp:Minecraft ATM10': {'label': 'Minecraft ATM10', 'state': 'healthy', 'detail': 'TCP port reachable'},

@@ -5,10 +5,14 @@
   check_mode: false
   register: truenas_config_schema_version
   failed_when: truenas_config_schema_version.rc != 0 or 'TrueNAS-' not in truenas_config_schema_version.stdout
-  tags: [system, security, shares, access]
+  tags: &domains
+    [system, security, shares, access, network, identity, services, notifications, reporting, storage, virtualization]
 
 - name: Reconcile singleton configuration
-  ansible.builtin.include_tasks: singleton.yml
+  ansible.builtin.include_tasks:
+    file: singleton.yml
+    apply:
+      tags: ["{{ singleton.tag }}"]
   no_log: true
   loop: >-
     {{ truenas_singleton_configs | map('truenas_singleton_schema',
@@ -16,15 +20,12 @@
   loop_control:
     loop_var: singleton
     label: "{{ singleton.name }}"
-  tags:
-    - system
-    - security
-    - shares
-    - access
+  tags: *domains
 
 - name: Query service enablement
   ansible.builtin.raw: midclt call service.query
   changed_when: false
+  check_mode: false
   register: truenas_config_service_query
   tags:
     - services
@@ -33,12 +34,14 @@
   ansible.builtin.set_fact:
     truenas_config_current_services: >-
       {{ truenas_config_service_query.stdout | from_json }}
-  changed_when: false
   tags:
     - services
 
 - name: Reconcile service enablement
-  ansible.builtin.include_tasks: service.yml
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: [services]
   loop: "{{ truenas_services | dict2items(key_name='service', value_name='enable') }}"
   loop_control:
     loop_var: desired_service

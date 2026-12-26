@@ -143,7 +143,7 @@ class EditorTest(unittest.TestCase):
             (cloud / "comparison.json").write_text('{"references":[]}')
             for job, marker in ((local, "local-web-ready"), (cloud, "cloud-ready")):
                 (job / (marker + ".paused")).touch()
-            with patch.object(editor, "JOBS", root), patch.object(editor, "RESUME_INBOX", root):
+            with patch.object(editor, "JOBS", root), patch.object(editor, "INBOX", root):
                 client = editor.app.test_client()
                 url = "/jobs/job-local/resume"
                 self.assertEqual(client.post(url).status_code, 403)

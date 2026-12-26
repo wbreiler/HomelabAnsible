@@ -2,6 +2,7 @@
 - name: Query datasets
   ansible.builtin.raw: midclt call pool.dataset.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_dataset_query
   tags: [storage]
 
@@ -9,7 +10,6 @@
   ansible.builtin.set_fact:
     truenas_entities_datasets: >-
       {{ truenas_entities_dataset_query.stdout | from_json }}
-  changed_when: false
   tags: [storage]
 
 - name: Reconcile datasets
@@ -27,6 +27,7 @@
 - name: Query SMB shares
   ansible.builtin.raw: midclt call sharing.smb.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_smb_query
   tags: [shares]
 
@@ -34,14 +35,21 @@
   ansible.builtin.set_fact:
     truenas_entities_smb_shares: >-
       {{ truenas_entities_smb_query.stdout | from_json }}
-  changed_when: false
   tags: [shares]
 
 - name: Reconcile SMB shares
   ansible.builtin.include_tasks:
-    file: smb.yml
+    file: keyed_entity.yml
     apply:
       tags: [shares]
+  vars:
+    truenas_entity_desired: "{{ desired_smb }}"
+    truenas_entity_current: "{{ truenas_entities_smb_shares }}"
+    truenas_entity_match: {name: "{{ desired_smb.name }}"}
+    truenas_entity_state: "{{ desired_smb.state }}"
+    truenas_entity_method: sharing.smb
+    truenas_entity_label: "SMB share {{ desired_smb.name }}"
+    truenas_entity_omit: [state]
   loop: "{{ truenas_smb_shares }}"
   loop_control:
     loop_var: desired_smb
@@ -51,6 +59,7 @@
 - name: Query NFS shares
   ansible.builtin.raw: midclt call sharing.nfs.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_nfs_query
   tags: [shares]
 
@@ -58,14 +67,21 @@
   ansible.builtin.set_fact:
     truenas_entities_nfs_shares: >-
       {{ truenas_entities_nfs_query.stdout | from_json }}
-  changed_when: false
   tags: [shares]
 
 - name: Reconcile NFS shares
   ansible.builtin.include_tasks:
-    file: nfs.yml
+    file: keyed_entity.yml
     apply:
       tags: [shares]
+  vars:
+    truenas_entity_desired: "{{ desired_nfs }}"
+    truenas_entity_current: "{{ truenas_entities_nfs_shares }}"
+    truenas_entity_match: {path: "{{ desired_nfs.path }}"}
+    truenas_entity_state: "{{ desired_nfs.state }}"
+    truenas_entity_method: sharing.nfs
+    truenas_entity_label: "NFS share {{ desired_nfs.path }}"
+    truenas_entity_omit: [state]
   loop: "{{ truenas_nfs_shares }}"
   loop_control:
     loop_var: desired_nfs
@@ -75,18 +91,22 @@
 - name: Query network interfaces
   ansible.builtin.raw: midclt call interface.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_interface_query
   tags: [network]
 
 - name: Parse network interfaces
   ansible.builtin.set_fact:
+    truenas_entities_interfaces_staged: false
     truenas_entities_interfaces: >-
       {{ truenas_entities_interface_query.stdout | from_json }}
-  changed_when: false
   tags: [network]
 
 - name: Reconcile network interfaces
-  ansible.builtin.include_tasks: interface.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [network]
+    file: interface.yml
   loop: "{{ truenas_interfaces }}"
   loop_control:
     loop_var: desired_interface
@@ -95,7 +115,7 @@
 
 - name: Commit and check in staged interface changes
   when:
-    - truenas_entities_interface_update is changed
+    - truenas_entities_interfaces_staged
     - not ansible_check_mode
     - not truenas_entities_audit_only | default(false)
   tags: [network]
@@ -117,17 +137,20 @@
 - name: Query NTP servers
   ansible.builtin.raw: midclt call system.ntpserver.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_ntp_query
   tags: [schedules]
 
 - name: Parse NTP servers
   ansible.builtin.set_fact:
     truenas_entities_ntp_servers: "{{ truenas_entities_ntp_query.stdout | from_json }}"
-  changed_when: false
   tags: [schedules]
 
 - name: Reconcile NTP servers
-  ansible.builtin.include_tasks: keyed_entity.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [schedules]
+    file: keyed_entity.yml
   vars:
     truenas_entity_desired: "{{ desired_ntp }}"
     truenas_entity_current: "{{ truenas_entities_ntp_servers }}"
@@ -145,26 +168,46 @@
 - name: Query local groups
   ansible.builtin.raw: midclt call group.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_group_query
   tags: [identity]
 
 - name: Parse local groups
   ansible.builtin.set_fact:
     truenas_entities_groups: "{{ truenas_entities_group_query.stdout | from_json }}"
-  changed_when: false
   tags: [identity]
 
 - name: Reconcile local groups
-  ansible.builtin.include_tasks: group.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [identity]
+    file: group.yml
   loop: "{{ truenas_local_groups }}"
   loop_control:
     loop_var: desired_group
     label: "{{ desired_group.name }}"
   tags: [identity]
 
+- name: Refresh group IDs after group reconciliation
+  ansible.builtin.raw: midclt call group.query
+  changed_when: false
+  register: truenas_entities_refreshed_groups
+  when:
+    - truenas_local_groups | length > 0
+    - not ansible_check_mode
+    - not truenas_entities_audit_only | default(false)
+  tags: [identity]
+
+- name: Resolve user memberships against current groups
+  ansible.builtin.set_fact:
+    truenas_entities_groups: "{{ truenas_entities_refreshed_groups.stdout | from_json }}"
+  when: truenas_entities_refreshed_groups is not skipped
+  tags: [identity]
+
 - name: Query local users
   ansible.builtin.raw: midclt call user.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_user_query
   no_log: true
   tags: [identity]
@@ -172,12 +215,14 @@
 - name: Parse local users
   ansible.builtin.set_fact:
     truenas_entities_users: "{{ truenas_entities_user_query.stdout | from_json }}"
-  changed_when: false
   no_log: true
   tags: [identity]
 
 - name: Reconcile local users
-  ansible.builtin.include_tasks: user.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [identity]
+    file: user.yml
   no_log: true
   loop: "{{ truenas_local_users }}"
   loop_control:
@@ -189,6 +234,7 @@
   ansible.builtin.raw: >-
     midclt call app.query '[]' '{"extra":{"retrieve_config":true}}'
   changed_when: false
+  check_mode: false
   register: truenas_entities_app_query
   no_log: true
   tags: [apps]
@@ -196,12 +242,14 @@
 - name: Parse applications
   ansible.builtin.set_fact:
     truenas_entities_apps: "{{ truenas_entities_app_query.stdout | from_json }}"
-  changed_when: false
   no_log: true
   tags: [apps]
 
 - name: Reconcile applications
-  ansible.builtin.include_tasks: app.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [apps]
+    file: app.yml
   loop: "{{ truenas_apps }}"
   loop_control:
     loop_var: desired_app
@@ -212,17 +260,20 @@
 - name: Query cron jobs
   ansible.builtin.raw: midclt call cronjob.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_cron_query
   tags: [schedules]
 
 - name: Parse cron jobs
   ansible.builtin.set_fact:
     truenas_entities_cronjobs: "{{ truenas_entities_cron_query.stdout | from_json }}"
-  changed_when: false
   tags: [schedules]
 
 - name: Reconcile cron jobs
-  ansible.builtin.include_tasks: keyed_entity.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [schedules]
+    file: keyed_entity.yml
   vars:
     truenas_entity_desired: "{{ desired_cron }}"
     truenas_entity_current: "{{ truenas_entities_cronjobs }}"
@@ -239,17 +290,20 @@
 - name: Query init and shutdown scripts
   ansible.builtin.raw: midclt call initshutdownscript.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_init_query
   tags: [schedules]
 
 - name: Parse init and shutdown scripts
   ansible.builtin.set_fact:
     truenas_entities_init_scripts: "{{ truenas_entities_init_query.stdout | from_json }}"
-  changed_when: false
   tags: [schedules]
 
 - name: Reconcile init and shutdown scripts
-  ansible.builtin.include_tasks: keyed_entity.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [schedules]
+    file: keyed_entity.yml
   vars:
     truenas_entity_desired: "{{ desired_init }}"
     truenas_entity_current: "{{ truenas_entities_init_scripts }}"
@@ -266,6 +320,7 @@
 - name: Query periodic snapshot tasks
   ansible.builtin.raw: midclt call pool.snapshottask.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_snapshot_query
   tags: [schedules]
 
@@ -273,11 +328,13 @@
   ansible.builtin.set_fact:
     truenas_entities_snapshot_tasks: >-
       {{ truenas_entities_snapshot_query.stdout | from_json }}
-  changed_when: false
   tags: [schedules]
 
 - name: Reconcile periodic snapshot tasks
-  ansible.builtin.include_tasks: keyed_entity.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [schedules]
+    file: keyed_entity.yml
   vars:
     truenas_entity_desired: "{{ desired_snapshot }}"
     truenas_entity_current: "{{ truenas_entities_snapshot_tasks }}"
@@ -294,12 +351,14 @@
 - name: Query pools for scrub resolution
   ansible.builtin.raw: midclt call pool.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_pool_query
   tags: [schedules]
 
 - name: Query scrub tasks
   ansible.builtin.raw: midclt call pool.scrub.query
   changed_when: false
+  check_mode: false
   register: truenas_entities_scrub_query
   tags: [schedules]
 
@@ -307,11 +366,13 @@
   ansible.builtin.set_fact:
     truenas_entities_pools: "{{ truenas_entities_pool_query.stdout | from_json }}"
     truenas_entities_scrub_tasks: "{{ truenas_entities_scrub_query.stdout | from_json }}"
-  changed_when: false
   tags: [schedules]
 
 - name: Reconcile scrub tasks
-  ansible.builtin.include_tasks: keyed_entity.yml
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [schedules]
+    file: keyed_entity.yml
   vars:
     truenas_scrub_pool_id: >-
       {{

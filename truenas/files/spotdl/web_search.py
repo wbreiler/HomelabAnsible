@@ -58,7 +58,8 @@ async def queue_download(signals):
         yield SSE.patch_elements('<div id="status" role="alert">Reconnect and select a Spotify track.</div>')
         return
     url = "https://open.spotify.com/track/" + link[1]
-    if url not in DOWNLOAD_TASKS:
+    existing = url in DOWNLOAD_TASKS
+    if not existing:
         tracker = client.downloader.progress_handler.progress_tracker
         song = Song.from_missing_data(name="Loading metadata", artist=url,
                                       artists=[], album_name="", cover_url="", url=url)
@@ -69,7 +70,7 @@ async def queue_download(signals):
         DOWNLOAD_TASKS[url] = asyncio.create_task(queued_download(client, url))
     yield SSE.patch_elements(
         f'<button id="download-{escape(signals.song_url, quote=True)}" '
-        'class="btn btn-primary" disabled>Queued</button>'
+        f'class="btn btn-primary" disabled>{"Already in progress" if existing else "Queued"}</button>'
     )
 
 

@@ -14,4 +14,5 @@ services:
       - "{{ notify_dir }}/state:/state"
       - "{{ editor_dir }}/jobs:/jobs:ro"
     labels:
+      org.homelab.notifier.credentials: "{{ notify_credentials.results | map(attribute='stat.inode', default=0) | join('-') }}"
       org.homelab.notifier.revision: "{{ lookup('file', '../files/transcribe/notify.py') | hash('sha256') }}"

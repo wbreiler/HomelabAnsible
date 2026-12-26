@@ -26,8 +26,9 @@ def main():
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--server-path", required=True)
     parser.add_argument("--url", required=True)
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument("--apply", action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     assert args.dataset.startswith("gaia/Archive/")
     database = Path(args.server_path) / "Tdarr/DB2/SQL/database.db"

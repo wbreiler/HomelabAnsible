@@ -12,16 +12,30 @@ module_spec.loader.exec_module(access)
 
 
 class SpotAccessTests(unittest.TestCase):
-    @patch("pathlib.Path.is_relative_to", return_value=True)
-    def test_account_grants_only_two_forced_reads(self, _):
-        with tempfile.TemporaryDirectory() as parent:
+    def test_refuses_outside_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            link = Path(tmp) / "link"
+            link.symlink_to(tmp)
+            for parent in (link, link / ".."):
+                with self.assertRaises(ValueError):
+                    access.converge(None, dict(source="192.0.2.15", home_parent=parent))
+
+    def test_account_grants_only_two_forced_reads(self):
+        with tempfile.TemporaryDirectory() as parent, patch.object(access, "POOL_ROOT", Path(parent).resolve()):
+            root = Path(parent).resolve()
+            parent = str(root / "homes")
+            Path(parent).mkdir()
+
             class Client:
                 def call(self, method, *args):
                     if method == "user.query":
-                        return []
+                        return self.users
+                    if method != "user.create":
+                        raise AssertionError(method)
                     self.payload = args[0]
 
             client = Client()
+            client.users = []
             spec = {
                 "check": True,
                 "home_parent": parent,
@@ -33,6 +47,11 @@ class SpotAccessTests(unittest.TestCase):
             self.assertFalse(hasattr(client, "payload"))
             self.assertTrue(access.converge(client, {**spec, "check": False}))
             payload = client.payload
+            client.users = [dict(payload, uid=123, home=str(Path(parent) / access.USERNAME))]
+            self.assertFalse(access.converge(client, spec))
+            client.users[0]["uid"] = 0
+            with self.assertRaises(ValueError):
+                access.converge(client, spec)
             self.assertEqual(payload["groups"], [])
             self.assertTrue(payload["password_disabled"])
             self.assertEqual(payload["sudo_commands_nopasswd"], [access.POOL_QUERY])

@@ -70,7 +70,6 @@ def local(audio, status, get_model, prefix=""):
     model = get_model()
     result = []
     first = 0
-    # Bound Whisper feature memory while retaining one speaker map for the recording.
     window = RATE * 300
     for offset in range(0, len(audio), window):
         save(status, f"{prefix}transcribing from minute {offset // RATE // 60} of {len(audio) // RATE // 60}\n")

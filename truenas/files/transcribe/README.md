@@ -169,3 +169,10 @@ Deploy from the TrueNAS project with `playbooks/transcript-notify.yml`. Pass
 Discord webhook URL) and `transcript_notify_owner` (the recipient’s numeric
 Discord ID as a string) through protected variables. Run check mode, apply
 with the usual mutation gate, and verify zero changes on a repeat run.
+
+## Credential rotation
+
+The editor and notifier playbooks use file inode numbers as Compose labels.
+An atomic credential replacement recreates the affected service on reconciliation.
+A password change leaves the comparison worker alone. An OpenAI key change
+also recreates that worker. Wait for active jobs to finish before rotation.

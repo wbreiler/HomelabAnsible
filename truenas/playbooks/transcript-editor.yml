@@ -60,6 +60,16 @@
         - {src: '{{ editor_openai_key_file }}', dest: openai}
         - {src: '{{ editor_password_file }}', dest: password}
 
+    - name: Track credential file replacement without reading its contents
+      ansible.builtin.stat:
+        path: "{{ editor_dir }}/editor-secrets/{{ item }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      loop: [openai, password]
+      register: editor_credentials
+      no_log: true
+
     - name: Configure Magnitude performance collection
       ansible.builtin.include_role:
         name: transcript_gpu

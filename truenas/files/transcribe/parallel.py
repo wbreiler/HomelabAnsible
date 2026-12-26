@@ -90,7 +90,11 @@ def cloud_queue():
     os.umask(0o077)
     while True:
         for marker in sorted(JOBS.glob("job-*/cloud-ready")):
-            if marker.stat().st_mtime > time.time():
+            try:
+                due = marker.stat().st_mtime
+            except FileNotFoundError:
+                continue
+            if due > time.time():
                 continue
             job = marker.parent
             try:
@@ -102,7 +106,10 @@ def cloud_queue():
                             compare(job, client, browser_budget=INBOX / "cloud-budget.sqlite")
             except BudgetExceeded as exc:
                 save(job / "status", "Waiting for the daily browser transcription budget\n")
-                os.utime(marker, (exc.retry_at, exc.retry_at))
+                try:
+                    os.utime(marker, (exc.retry_at, exc.retry_at))
+                except FileNotFoundError:
+                    pass
                 continue
             except Exception as exc:
                 reason = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__

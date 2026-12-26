@@ -293,7 +293,6 @@ def companion(job):
     return None
 
 
-RESUME_INBOX = Path("/incoming")
 
 
 def paused(job):
@@ -307,7 +306,7 @@ def resume(name):
     for path in ([job, recording(other)] if other else [job]):
         if paused(path):
             # The queue worker owns the recording directory.
-            (RESUME_INBOX / ("resume-" + path.name)).touch()
+            (INBOX / ("resume-" + path.name)).touch()
     return jsonify(accepted=True), 202
 
 

@@ -1,12 +1,13 @@
 """Filters used by the TrueNAS desired-state roles."""
 
 
-def _is_subset(desired, current):
+def truenas_is_subset(desired, current):
+    """Return whether desired recursively matches the corresponding current keys."""
     if isinstance(desired, dict):
         if not isinstance(current, dict):
             return False
         return all(
-            key in current and _is_subset(value, current[key])
+            key in current and truenas_is_subset(value, current[key])
             for key, value in desired.items()
         )
 
@@ -16,14 +17,9 @@ def _is_subset(desired, current):
     return desired == current
 
 
-def truenas_is_subset(desired, current):
-    """Return whether desired recursively matches the corresponding current keys."""
-    return _is_subset(desired, current)
-
-
 def truenas_find_match(items, match):
     """Return the first object containing all match keys, or an empty object."""
-    return next((item for item in items if _is_subset(match, item)), {})
+    return next((item for item in items if truenas_is_subset(match, item)), {})
 
 
 def truenas_dataset_properties(dataset):
@@ -35,6 +31,14 @@ def truenas_dataset_properties(dataset):
         else:
             result[key] = value
     return result
+
+
+def truenas_user_payload(user, groups):
+    """Resolve every membership before sending a replacement list."""
+    ids = {group["name"]: group["id"] for group in groups}
+    if len(ids) != len(groups):
+        raise ValueError("Ambiguous group names")
+    return dict(user, group=ids[user["group"]], groups=[ids[name] for name in user["groups"]])
 
 
 def truenas_normalize_user(user, groups):
@@ -79,5 +83,6 @@ class FilterModule:
             "truenas_is_subset": truenas_is_subset,
             "truenas_find_match": truenas_find_match,
             "truenas_dataset_properties": truenas_dataset_properties,
+            "truenas_user_payload": truenas_user_payload,
             "truenas_normalize_user": truenas_normalize_user,
         }

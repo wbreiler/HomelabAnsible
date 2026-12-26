@@ -1,7 +1,7 @@
 function useCudaDecode(command) {
   const video = command.streams.filter((stream) => stream.codec_type === 'video' && !stream.removed);
   if (!command.hardwareDecoding || video.length !== 1 || command.inputFiles?.length
-    || command.overallInputArguments?.length || command.streams.some((stream) => stream.inputArgs?.length)) {
+    || !Array.isArray(command.overallInputArguments) || command.overallInputArguments.length || command.streams.some((stream) => stream.inputArgs?.length)) {
     return false;
   }
 
@@ -79,11 +79,16 @@ module.exports = async (args) => {
   );
   const targetKbps = Math.max(250, Math.round(sourceVideoBitsPerSecond * 0.75 / 1000));
 
-  args.variables.ffmpegCommand.streams.forEach((stream) => {
-    if (stream.codec_type === 'video') {
-      stream.outputArgs.push('-b:v:{outputTypeIndex}', `${targetKbps}k`);
-    }
-  });
+  const videos = args.variables.ffmpegCommand.streams.filter((stream) => stream.codec_type === 'video' && !stream.removed);
+  if (videos.some((stream) => !Array.isArray(stream.outputArgs))) {
+    throw new Error('Missing video output arguments');
+  }
+  const flag = '-b:v:{outputTypeIndex}';
+  for (const { outputArgs } of videos) {
+    const index = outputArgs.indexOf(flag);
+    if (index < 0) outputArgs.push(flag, `${targetKbps}k`);
+    else outputArgs[index + 1] = `${targetKbps}k`;
+  }
 
   args.jobLog(
     `Actual overall bitrate ${Math.round(overallBitsPerSecond / 1000)}k; `

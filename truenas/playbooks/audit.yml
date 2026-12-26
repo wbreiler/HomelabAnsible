@@ -19,6 +19,7 @@
     - name: Query datasets for inventory audit
       ansible.builtin.raw: midclt call pool.dataset.query
       changed_when: false
+      check_mode: false
       register: audit_datasets
 
     - name: Assert every desired dataset exists
@@ -36,6 +37,7 @@
     - name: Query SMB shares for inventory audit
       ansible.builtin.raw: midclt call sharing.smb.query
       changed_when: false
+      check_mode: false
       register: audit_smb_shares
 
     - name: Assert every desired SMB share exists
@@ -53,6 +55,7 @@
     - name: Query NFS shares for inventory audit
       ansible.builtin.raw: midclt call sharing.nfs.query
       changed_when: false
+      check_mode: false
       register: audit_nfs_shares
 
     - name: Assert every desired NFS share exists
@@ -70,6 +73,7 @@
     - name: Query applications for inventory audit
       ansible.builtin.raw: midclt call app.query
       changed_when: false
+      check_mode: false
       register: audit_apps
 
     - name: Assert every desired application exists

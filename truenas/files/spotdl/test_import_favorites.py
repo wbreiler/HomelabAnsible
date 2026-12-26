@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory() as directory:
     calls = []
 
     def fake_job(row, directory):
+        state = json.loads((directory / 'status.json').read_text())
+        assert state['complete'] == state['finished'] == 0
         calls.append(row)
         return {'status': 'complete', 'path': str(output)}
 
@@ -38,6 +40,9 @@ with tempfile.TemporaryDirectory() as directory:
     import_favorites.main(manifest)
     import_favorites.main(manifest)
     assert len(calls) == 1, 'Resume repeated a completed download'
+    output.unlink()
+    import_favorites.main(manifest)
+    assert len(calls) == 2
     manifest.write_text(json.dumps([dict(row, Song='Different')]))
     try:
         import_favorites.main(manifest)

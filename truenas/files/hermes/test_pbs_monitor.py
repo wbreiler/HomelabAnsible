@@ -9,6 +9,39 @@ from pbs_monitor import latest_backups, record_change, record_events
 
 
 class BackupMonitorTest(unittest.TestCase):
+    def test_incomplete_live_report_never_enters_scheduled_monitoring(self):
+        import pbs_monitor
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pbs_monitor, 'STATE_DIR', Path(tmp)), \
+                patch('sys.argv', ['monitor', '--live-report']), patch('pbs_monitor.assess') as assess, \
+                patch('pbs_monitor.record_change') as write, patch('pbs_monitor.send') as send:
+            (Path(tmp) / 'config.json').write_text('{"lab_enabled": true}')
+            with self.assertRaises(SystemExit), patch('sys.stderr'):
+                pbs_monitor.main()
+            assess.assert_not_called()
+            write.assert_not_called()
+            send.assert_not_called()
+
+    def test_storage_rejects_demo(self):
+        from lab_checks import storage
+        for endpoint, name in [('/status/pbs', 'mneme'), ('/status/truenas', 'gaia')]:
+            with patch('lab_checks.request', return_value={'demo': True, 'storage': []}):
+                with self.assertRaisesRegex(ValueError, 'demo'):
+                    storage('fixture', endpoint, name, 'Ready')
+
+    def test_diagnostics(self):
+        import on_demand
+        with patch.object(on_demand, 'post', return_value='"ok"') as post:
+            self.assertEqual(on_demand.intent('request123'), 'download')
+            on_demand.diagnose('download', 'request123', {'relay': {}})
+            post.assert_called_once_with({}, '/diagnostics/download/123')
+        rows = dict(docker={'status': 'healthy'}, lifecycle={}, logs={}, updates=[])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(on_demand, 'STATE_DIR', Path(tmp)), \
+                patch.object(on_demand, 'gather', return_value=rows):
+            report = on_demand.plex({'lab': {'observers': []}})
+            self.assertIn('currently healthy', report)
+            self.assertIn('history is unavailable', report)
+
+
     def test_recorded_oom_does_not_override_passing_current_health_checks(self):
         observer = {'label': 'Apps', 'address': 'fixture', 'token': 'fixture', 'apps': ['plex']}
         container = {'OOMKilled': True, 'Status': 'running', 'healthcheck': 'healthy'}

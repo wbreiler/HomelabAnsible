@@ -5,6 +5,7 @@
 # Empty collections are intentionally safe: missing objects are never inferred
 # as deletions. Add state: absent only for explicitly reviewed removals.
 
+# Set tag on each singleton, for example tag: shares for smb.config.
 truenas_singleton_configs: []
 truenas_services: {}
 

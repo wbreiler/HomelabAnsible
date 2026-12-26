@@ -7,7 +7,6 @@
         selectattr('name', 'equalto', desired_interface.name) |
         first | default({})
       }}
-  changed_when: false
 
 - name: "Report interface drift for {{ desired_interface.name }}"
   ansible.builtin.debug:
@@ -47,6 +46,11 @@
     - truenas_allow_management_access_changes | bool
     - not ansible_check_mode
     - not truenas_entities_audit_only | default(false)
+
+- name: Remember successful interface updates across the loop
+  ansible.builtin.set_fact:
+    truenas_entities_interfaces_staged: true
+  when: truenas_entities_interface_update is not skipped and truenas_entities_interface_update is succeeded
 
 - name: Refuse implicit creation of a physical interface
   ansible.builtin.fail:

@@ -105,6 +105,7 @@
     - name: Query TrueNAS middleware method
       ansible.builtin.raw: "midclt call {{ item }}"
       changed_when: false
+      check_mode: false
       failed_when: false
       loop: >-
         {{ discovery_methods + (['lxc.config', 'container.query']
@@ -138,6 +139,7 @@
         midclt call app.query '[]'
         '{"extra":{"retrieve_config":true}}'
       changed_when: false
+      check_mode: false
       register: discovery_app_config
       no_log: true
       tags:

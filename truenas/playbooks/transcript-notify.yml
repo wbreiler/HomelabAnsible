@@ -46,6 +46,16 @@
       diff: false
       no_log: true
 
+    - name: Track credential file replacement without reading its contents
+      ansible.builtin.stat:
+        path: "{{ notify_dir }}/secrets/{{ item }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      loop: [webhook, owner]
+      register: notify_credentials
+      no_log: true
+
     - name: Inspect the separate notification app
       ansible.builtin.command:
         argv: [midclt, call, app.query, '[["name","=","transcript-notifier"]]', '{"extra":{"retrieve_config":true}}']

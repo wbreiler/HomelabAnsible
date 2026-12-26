@@ -45,7 +45,7 @@ def choose_track(row, tracks):
     unique = {}
     for track in candidates:
         recording = (normalized(track['album']['name']), track['duration_ms'],
-                     track.get('explicit'), tuple(sorted(artists(' '.join(a['name'] for a in track['artists'])))))
+                     track.get('explicit'))
         unique.setdefault(recording, track)
     if len(unique) != 1:
         raise ValueError(f'Needs review: {len(unique)} matching Spotify recordings')
@@ -103,9 +103,10 @@ def main(manifest):
     directory = manifest.parent
     with (directory / 'import.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        rows = json.loads(manifest.read_text())
+        content = manifest.read_bytes()
+        rows = json.loads(content)
         state_path = directory / 'status.json'
-        manifest_hash = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        manifest_hash = hashlib.sha256(content).hexdigest()
         previous = json.loads(state_path.read_text()) if state_path.exists() else {}
         if previous and previous.get('manifest_sha256') != manifest_hash:
             raise ValueError('Manifest changed; use a new import directory')
@@ -113,6 +114,9 @@ def main(manifest):
         pending = [(str(i), row) for i, row in enumerate(rows)
                    if str(i) not in results or
                    (results[str(i)]['status'] == 'complete' and not Path(results[str(i)]['path']).is_file())]
+
+        for index, _ in pending:
+            results.pop(index, None)
 
         def save():
             state = {'manifest_sha256': manifest_hash, 'total': len(rows), 'finished': len(results),

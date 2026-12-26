@@ -13,7 +13,6 @@
         if desired_app['custom_app']
         else desired_app['values']
       }}
-  changed_when: false
   no_log: true
 
 - name: "Report application drift for {{ desired_app.name }}"
@@ -58,6 +57,7 @@
       }}
   changed_when: true
   no_log: true
+  register: truenas_entities_created_app
   when:
     - truenas_entities_current_app | length == 0
     - not ansible_check_mode
@@ -92,6 +92,19 @@
       truenas_is_subset(truenas_entities_current_app.config))
     - not ansible_check_mode
     - not truenas_entities_audit_only | default(false)
+
+- name: Read the actual state of the new application
+  ansible.builtin.raw: midclt call app.query {{ [['name', '=', desired_app.name]] | to_json | quote }}
+  register: truenas_entities_new_app
+  changed_when: false
+  no_log: true
+  when: truenas_entities_created_app is not skipped and truenas_entities_created_app is succeeded
+
+- name: Use the new application state
+  ansible.builtin.set_fact:
+    truenas_entities_current_app: "{{ truenas_entities_new_app.stdout | from_json | first }}"
+  no_log: true
+  when: truenas_entities_created_app is not skipped and truenas_entities_created_app is succeeded
 
 - name: "Set application state for {{ desired_app.name }}"
   ansible.builtin.raw: >-

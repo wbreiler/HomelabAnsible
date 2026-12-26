@@ -7,7 +7,6 @@
         selectattr('name', 'equalto', desired_group.name) |
         first | default({})
       }}
-  changed_when: false
 
 - name: "Report group drift for {{ desired_group.name }}"
   ansible.builtin.debug:

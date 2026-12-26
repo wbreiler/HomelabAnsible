@@ -113,6 +113,18 @@ test('keeps eligible HEVC frames on the GPU without removing the Main 10 profile
   ]);
   await setSourceRelativeVideoBitrate(args);
   assert.equal(command.overallInputArguments.length, 4);
+  assert.equal(video.outputArgs.length, 6);
+});
+
+test('keeps software format without an input list and ignores removed video', async () => {
+  const args = buildArgs({ audioStream: { codec_type: 'video', removed: true } });
+  const command = args.variables.ffmpegCommand;
+  command.hardwareDecoding = true;
+  const video = command.streams[0];
+  Object.assign(video, { codec_name: 'hevc', pix_fmt: 'yuv420p10le',
+    outputArgs: ['av1_nvenc', '-pix_fmt:v:{outputTypeIndex}', 'p010le', '-b:v:{outputTypeIndex}', '1k'] });
+  await setSourceRelativeVideoBitrate(args);
+  assert.deepEqual(video.outputArgs, ['av1_nvenc', '-pix_fmt:v:{outputTypeIndex}', 'p010le', '-b:v:{outputTypeIndex}', '9087k']);
 });
 
 test('retains the existing software pixel format for an untested codec or an explicit decoder', async () => {

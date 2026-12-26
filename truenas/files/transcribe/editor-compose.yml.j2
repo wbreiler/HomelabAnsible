@@ -28,6 +28,7 @@ services:
       UV_CACHE_DIR: /state/uv
       OPENBLAS_NUM_THREADS: "1"
     labels:
+      org.homelab.editor.credentials: "{{ editor_credentials.results | map(attribute='stat.inode', default=0) | join('-') }}"
       org.homelab.editor.revision: "{{ (lookup('file', '../files/transcribe/browser_audio.py') ~ lookup('file', '../files/transcribe/editor.py')) | hash('sha256') }}"
 
   comparison:
@@ -62,4 +63,5 @@ services:
       OMP_NUM_THREADS: "4"
       UV_CACHE_DIR: /cache/uv
     labels:
+      org.homelab.comparison.credentials: "{{ editor_credentials.results[:1] | map(attribute='stat.inode', default=0) | join('-') }}"
       org.homelab.comparison.revision: "{{ (lookup('file', '../files/transcribe/browser_audio.py') ~ lookup('file', '../files/transcribe/parallel.py') ~ lookup('file', '../files/transcribe/compare.py') ~ lookup('file', '../files/transcribe/worker.py') ~ lookup('file', '../files/transcribe/whisper_gpu.py')) | hash('sha256') }}"

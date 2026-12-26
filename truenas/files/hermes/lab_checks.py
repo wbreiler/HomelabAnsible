@@ -104,6 +104,8 @@ def pve(dashboard, expected_nodes, minimum_running):
 def storage(dashboard, endpoint, expected_name, good_state):
     source = f'{expected_name} storage monitor'
     readings = request(dashboard, endpoint, port=8765)
+    if readings['demo'] is not False:
+        raise ValueError('Dashboard returned demo data')
     stores = {row['name']: row for row in readings['storage']}
     row = stores.get(expected_name)
     if not row:
@@ -159,7 +161,10 @@ def apps(observer):
             state, detail = app_state(row)
         except PROBE_ERRORS as error:
             return result(key, title, 'unavailable', type(error).__name__)
-        return result(key, title, state, detail)
+        observation = result(key, title, state, detail)
+        if row['status'] in {'responsive', 'running_unverified'}:
+            observation[2]['observed'] = row['status']
+        return observation
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         return [recovered_source(label), *pool.map(read_app, observer['apps'])]

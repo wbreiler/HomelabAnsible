@@ -69,7 +69,7 @@ edits to the appliance filesystem or database.
 - Give every task a descriptive name and tag it by configuration domain.
 - Current convergence tags include `configuration`, `entities`, `system`,
   `security`, `shares`, `access`, `services`, `storage`, `network`,
-  `schedules`, `identity`, and `apps`. Use the narrowest applicable tag set for
+  `schedules`, `identity`, `notifications`, `reporting`, `virtualization`, and `apps`. Use the narrowest applicable tag set for
   reviewed runs.
 - Prefer assertions that fail safely over permissive defaults.
 - Network reconciliation stages interface changes with automatic rollback,

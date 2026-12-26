@@ -3,10 +3,25 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "filter_plugins"))
-from truenas import truenas_singleton_schema
+from truenas import truenas_singleton_schema, truenas_find_match, truenas_user_payload
 
 
 class SingletonSchemaTests(unittest.TestCase):
+    def test_first_valid_share(self):
+        for key in ('name', 'path'):
+            match = {key: 'example'}
+            first = dict(match, id=1)
+            self.assertIs(truenas_find_match([None, {}, first, dict(match, id=2)], match), first)
+
+    def test_memberships_require_complete_resolution(self):
+        user = dict(group='primary', groups=['extra'])
+        groups = [dict(name='primary', id=1), dict(name='extra', id=2)]
+        self.assertEqual(truenas_user_payload(user, groups), dict(group=1, groups=[2]))
+        for group in groups:
+            with self.assertRaises(KeyError):
+                truenas_user_payload(user, [group])
+
+
     def test_protocol(self):
         for enabled, protocol in [(True, "SMB1"), (False, "SMB2")]:
             config = {"query_method": "smb.config", "desired": {"enable_smb1": enabled}}

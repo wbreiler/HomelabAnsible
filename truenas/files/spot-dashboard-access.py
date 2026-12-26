@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 
+POOL_ROOT = Path("/mnt")
 USERNAME = "spot_dashboard"
 POOL_QUERY = "/usr/bin/midclt call pool.query"
 GPU_QUERY = (
@@ -23,8 +24,8 @@ def key_entry(address, key, command):
 
 def converge(client, spec):
     address = IPv4Address(spec["source"])
-    parent = Path(spec["home_parent"])
-    if not parent.is_relative_to("/mnt") or not parent.is_dir():
+    parent = Path(spec["home_parent"]).resolve(strict=True)
+    if POOL_ROOT not in parent.parents or not parent.is_dir():
         raise ValueError("Select an existing pool path for the account home")
     home = parent / USERNAME
     keys = [

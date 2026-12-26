@@ -1,21 +1,11 @@
 ---
 - name: "Locate user {{ desired_user.username }}"
+  vars:
+    current_user: >-
+      {{ truenas_entities_users | selectattr('username', 'equalto', desired_user.username) | first | default({}) }}
   ansible.builtin.set_fact:
-    truenas_entities_current_user: >-
-      {{
-        truenas_entities_users |
-        selectattr('username', 'equalto', desired_user.username) |
-        first | default({})
-      }}
-    truenas_entities_normalized_user: >-
-      {{
-        (
-          truenas_entities_users |
-          selectattr('username', 'equalto', desired_user.username) |
-          first | default({})
-        ) | truenas_normalize_user(truenas_entities_groups)
-      }}
-  changed_when: false
+    truenas_entities_current_user: "{{ current_user }}"
+    truenas_entities_normalized_user: "{{ current_user | truenas_normalize_user(truenas_entities_groups) }}"
   no_log: true
 
 - name: "Report user drift for {{ desired_user.username }}"
@@ -43,24 +33,11 @@
 
 - name: "Build user API payload for {{ desired_user.username }}"
   ansible.builtin.set_fact:
-    truenas_entities_user_payload: >-
-      {{
-        desired_user |
-        combine({
-          'group': (
-            truenas_entities_groups |
-            selectattr('name', 'equalto', desired_user.group) |
-            map(attribute='id') | first
-          ),
-          'groups': (
-            truenas_entities_groups |
-            selectattr('name', 'in', desired_user.groups) |
-            map(attribute='id') | list
-          )
-        })
-      }}
-  changed_when: false
+    truenas_entities_user_payload: "{{ desired_user | truenas_user_payload(truenas_entities_groups) }}"
   no_log: true
+  when:
+    - not ansible_check_mode
+    - not truenas_entities_audit_only | default(false)
 
 - name: "Create user {{ desired_user.username }}"
   ansible.builtin.command:

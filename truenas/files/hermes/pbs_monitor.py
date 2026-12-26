@@ -160,7 +160,9 @@ def main():
         return
     if args.live_report and not config.get('lab_enabled'):
         parser.error('Lab monitoring is disabled')
-    if 'lab' in config and (args.status or args.live_report or config.get('lab_enabled')):
+    if args.live_report and not config.get('lab'):
+        parser.error('Lab monitoring configuration is missing')
+    if 'lab' in config and (args.status or config.get('lab_enabled')):
         from lab_checks import collect_lab
         observations = collect_lab(config)
         if args.live_report:

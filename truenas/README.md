@@ -290,6 +290,11 @@ Add `-e truenas_allow_destructive_changes=true` only for reviewed explicit
 `state: absent` entries. Network and other management-access changes separately
 require `-e truenas_allow_management_access_changes=true`.
 
+Give each singleton a single domain in its `tag` field. Preview that domain
+with `--check --tags <domain>` and the same approval gates. A domain can
+select both singleton and entity tasks. Read queries still run in check mode.
+Use `python3 tests/test_convergence.py` for offline checks with fake middleware.
+
 Appliance-generated certificates, built-in privileges, Docker-generated
 networks, and credential-backed keychain/cloud/alert objects are discovered but
 not recreated as ordinary cleartext entities. Credential-backed reconciliation

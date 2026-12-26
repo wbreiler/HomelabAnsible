@@ -102,7 +102,8 @@ def read_live_report():
 
 
 def format_report(sample, question):
-    checks = sample['checks']
+    checks = {key: dict(row, state=row.get('observed', row['state']))
+              for key, row in sample['checks'].items()}
     if not checks:
         raise ValueError('Empty status sample')
     stamp = sample['time']

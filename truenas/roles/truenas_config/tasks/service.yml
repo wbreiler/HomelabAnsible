@@ -7,7 +7,6 @@
         selectattr('service', 'equalto', desired_service.service) |
         first
       }}
-  changed_when: false
 
 - name: "Report check-mode drift for {{ desired_service.service }}"
   ansible.builtin.debug:

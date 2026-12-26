@@ -35,6 +35,10 @@ async function api(url, opts) {
   return r.json();
 }
 function report(err) { el("message").textContent = err.message; }
+function setSaving(active) {
+  saving = active;
+  el("rows").inert = el("comparison").inert = active;
+}
 function leave() { return !saving && (!(passageDirty || dirty) || confirm("Discard the open edit?")); }
 async function openJob(id) {
   if (id === job) {library(false);return;}
@@ -138,11 +142,11 @@ function render() {
     actions.append(button("Replay passage",()=>playRange(row.start,row.end))); line.append(form);
     if (row.suggestion) actions.append(button("Use "+row.suggestion,()=>{name.value=row.suggestion;passageDirty=true;}));
     actions.append(button("Save", async () => {
-      if (saving) return; saving=true;
+      if (saving) return; setSaving(true);
       try {
         await api("/jobs/"+job+"/"+row.id,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:text.value,name:name.value,rev:row.rev})});
         selected=""; passageDirty=false; el("message").textContent="Passage saved"; await refresh(true);
-      } catch(err) {report(err);} finally {saving=false;}
+      } catch(err) {report(err);} finally {setSaving(false);}
     },"primary"),button("Cancel",()=>{if(!saving){selected=""; passageDirty=false; refresh(true).catch(report);}}));
   }
   if (!fragment.childNodes.length) fragment.append(node("p",data.rows.length ? "No matching passages." : "Passages will appear here as transcription completes.","meta"));
@@ -231,10 +235,10 @@ el("combine").onclick=()=>{
 };
 el("discard").onclick=()=>{dirty=false;draftDirty=false;refresh(true).catch(report);};
 el("saveSection").onclick=async()=>{
-  if(saving)return;saving=true;
+  if(saving)return;setSaving(true);
   try{await api("/jobs/"+job+"/sections/"+slot,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:choice,text:el("draft").value,rev:data.sections[slot]?.rev||0})});
     dirty=false;draftDirty=false;el("message").textContent="Section saved";await refresh(true);
-  }catch(err){report(err);}finally{saving=false;}
+  }catch(err){report(err);}finally{setSaving(false);}
 };
 for (const id of ["search","only"]) el(id).oninput=()=>{if(!selected) render();};
 el("export").onclick=()=>{
@@ -267,7 +271,9 @@ el("upload").onsubmit=async(e)=>{
   try{
     const receipt=await api("/upload?providers=local,openai&title="+encodeURIComponent(file.name),{method:"POST",body:file,headers:{"Content-Type":"application/octet-stream"}});
     for(let i=0;i<40;i++){
-      if((await api("/jobs")).some(j=>j.id===receipt.id)){selected="";dirty=false;location.hash=receipt.id;await load();el("compareTab").click();el("uploadStatus").textContent="";return;}
+      if((await api("/jobs")).some(j=>j.id===receipt.id)){
+        if(!leave()){el("uploadStatus").textContent="Upload saved. Reload after finishing your edit.";return;}
+        selected="";dirty=false;passageDirty=false;location.hash=receipt.id;await load();el("compareTab").click();el("uploadStatus").textContent="";return;}
       await new Promise(resolve=>setTimeout(resolve,1000));
     }
     el("uploadStatus").textContent="Upload saved. Reload to check progress.";

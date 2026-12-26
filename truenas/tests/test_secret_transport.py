@@ -111,6 +111,34 @@ class SecretTransportTests(unittest.TestCase):
                                     {'custom_compose_config' if custom else 'values': config}))
             self.assertEqual(kwargs, {'job': True, 'timeout': None})
 
+    def test_atomic_credential_rotation(self):
+        env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        env.filters['hash'] = lambda *_: 'code'
+        env.filters['dirname'] = lambda p: str(Path(p).parent)
+        for service in ('editor', 'notify'):
+            template = env.from_string((ROOT / f'files/transcribe/{service}-compose.yml.j2').read_text())
+
+            def labels(a, b):
+                credentials = dict(results=[dict(stat=dict(inode=n)) for n in (a, b)])
+                rendered = template.render(editor_dir='/mnt/demo/appdata/transcribe', notify_dir='/notify',
+                                           editor_bind_address='localhost', editor_proxy_address='localhost',
+                                           editor_origin='fixture', magnitude_gpu_id='fixture', lookup=lambda *_: '',
+                                           editor_credentials=credentials, notify_credentials=credentials)
+                return {app: config['labels'] for app, config in yaml.safe_load(rendered)['services'].items()}
+
+            before = labels(1, 2)
+            for app in before:
+                self.assertNotEqual(before[app], labels(3, 2)[app])
+                self.assertEqual(before[app] == labels(1, 3)[app], app == 'comparison')
+
+    def test_tdarr_requires_one_mode(self):
+        module = load_script('files/tdarr/youtube-library.py')
+        args = ['library', '--dataset', 'gaia/Archive/test', '--server-path', 'fixture', '--url', 'fixture']
+        for flags in ([], ['--check', '--apply']):
+            with patch('sys.argv', args + flags), patch('sys.stderr'), self.assertRaises(SystemExit) as error:
+                module.main()
+            self.assertEqual(error.exception.code, 2)
+
     def test_tdarr_update_waits_for_job(self):
         module = load_script('files/tdarr/youtube-library.py')
         config = {'environment': {'password': 'dummy-password'}}
