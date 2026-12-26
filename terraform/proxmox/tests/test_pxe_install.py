@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -60,7 +61,9 @@ class PxeTests(unittest.TestCase):
         def extract(command):
             if '-find' in command:
                 return "'/EFI/BOOT/BOOTX64.EFI'\n"
-            Path(command[-1]).write_bytes(command[-2].encode())
+            for i, arg in enumerate(command):
+                if arg == '-extract':
+                    Path(command[i + 2]).write_bytes(command[i + 1].encode())
             return ''
         with tempfile.TemporaryDirectory() as directory, patch.object(pxe.iso, 'source_iso', return_value=Path('source.iso')):
             root = Path(directory) / 'pxe'
@@ -68,14 +71,36 @@ class PxeTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     pxe.assets(spec, root)
             self.assertFalse(any(p.is_dir() for p in (root / 'images').iterdir()))
-            with patch.object(pxe.iso, 'run', side_effect=extract):
+            with patch.object(pxe.iso, 'run', side_effect=extract) as run:
                 identity, image = pxe.assets(spec, root)
+                self.assertEqual(run.call_count, 2)  # One listing and one extraction.
+                self.assertEqual((image / 'shim.efi').read_bytes(), b'/EFI/BOOT/BOOTX64.EFI')
+                self.assertEqual((image / 'linux').read_bytes(), b'/casper/vmlinuz')
+                self.assertEqual((image / 'initrd').read_bytes(), b'/casper/initrd')
             with patch.object(pxe.iso, 'run') as run:
                 self.assertEqual(pxe.assets(spec, root), (identity, image))
                 run.assert_not_called()
                 (image / 'linux').write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                     pxe.assets(spec, root)
+
+    @unittest.skipUnless(shutil.which('xorriso'), 'xorriso is required for PXE extraction')
+    def test_batched_extraction_finds_mixed_case_shim_and_keeps_fedora_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tree = root / 'tree'
+            for name in ('EfI/Boot/BootX64.EfI', 'casper/vmlinuz', 'casper/initrd'):
+                path = tree / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(name)
+            source = root / 'fixture.iso'
+            pxe.iso.run(['xorriso', '-as', 'mkisofs', '-r', '-o', str(source), str(tree)])
+            with patch.object(pxe.iso, 'source_iso', return_value=source):
+                for family in ('ubuntu', 'fedora'):
+                    _, image = pxe.assets(specification(family), root / family)
+                    self.assertEqual((image / 'shim.efi').read_text(), 'EfI/Boot/BootX64.EfI')
+                    initrd = 'initrd' if family == 'ubuntu' else 'repo/casper/initrd'
+                    self.assertEqual((image / initrd).read_text(), 'casper/initrd')
 
     def test_publishing_cannot_rearm_a_completed_installation(self):
         for completed in (False, True):
