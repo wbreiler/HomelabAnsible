@@ -28,7 +28,7 @@ server-port={{ sp.server_port }}
 level-seed={{ sp.level_seed }}
 {% endif %}
 {% set rcon_required =
-  (sp.enable_rcon | default(false))
+  (sp.enable_rcon | default(false) | bool)
   or (dh_pregen_enabled | default(false) | bool)
   or (bluemap_idle_update_enabled | default(false) | bool)
   or (chunky_pregen_enabled | default(false) | bool)

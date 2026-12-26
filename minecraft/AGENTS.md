@@ -19,7 +19,7 @@ archive validation, and configuration contract aligned.
 | Resource | Address |
 |---|---|
 | apt-cacher-ng proxy | `10.10.40.175:3142` (VLAN 40) |
-| Proxmox API | `10.10.30.9` (`atlas`, in vault) |
+| Proxmox host | `10.10.30.9` (`atlas`, Terraform-managed guests) |
 
 ## Key constraints
 
@@ -199,8 +199,9 @@ Deployed to each server LXC at `/usr/local/bin/update-modpack.sh`. Config at `/e
 Flow: Hermes announcement → 5-min countdown (skipped with `--no-wait`) →
 download, stage, and validate required content while the server stays online →
 briefly stop the service → atomically swap the staged content → restart and
-verify that it remains active, rolling back the mod directory and service on
-failure. This rollback does not restore non-mod overrides or loader files.
+verify that it remains active. A failed swap or restart restores the previous
+mods, launcher files, libraries and version markers. Other overrides remain
+in place. If recovery fails, inspect the reported backup paths before restart.
 The updater records the version successfully started in
 `/opt/minecraft/.running_version`; if the installed and running markers differ,
 the next update check performs one corrective restart. The latest three mod-directory backups
@@ -216,7 +217,10 @@ root-only configuration. Game-file reads/writes and loader installation run as
 reject archive links, special files, path escapes, and non-HTTPS downloads.
 `--dry-run` does not apply a pack but can still send a Hermes notification.
 
-Existing `run.sh` and Fabric `server.jar` files are preserved. Reconciliation
+A bundled server pack can replace `run.sh` and its libraries. Loader
+bootstrap preserves an existing launcher. Quilt requires an existing
+`server.jar`. Keep the GraalVM release and archive URL in sync with the
+publisher's adjacent `.sha256` file. Reconciliation
 does not upgrade their loader versions. Follow the [loader repair procedure](README.md#pack-management)
 for a compatible replacement, backup, startup log, and Minecraft status check.
 An active systemd process alone does not prove a successful server start.
@@ -227,8 +231,9 @@ Uses a template unit `minecraft@.service` with
 `EnvironmentFile=/etc/minecraft/%i.env` for per-instance JVM heap. Start a server with `systemctl start minecraft@<instance_name>`.
 Stop it with `systemctl stop minecraft@<instance_name>`. Automatic
 modpack updates run nightly via `minecraft-update.timer` (4 AM local time,
-`Persistent=true`, with up to five minutes of random delay), except when
-`pack_source: manual` disables the updater.
+`Persistent=true`, with up to five minutes of random delay), except for vanilla and
+`pack_source: manual`. Both disable stale timers. Activating an eligible timer
+also requests the update service through its existing `Requires` dependency.
 
 Empty servers pause world ticks after 60 seconds by default. Use native pause
 from 1.21.2 onward. Older supported loaders use a checksum-pinned server mod
@@ -251,7 +256,10 @@ Run Ansible checks from `ansible/` and script checks from the same directory:
 ```bash
 ansible-lint
 ansible-playbook site.yml --syntax-check --ask-vault-pass
-bash -n ../update-script/update-modpack.sh ../update-script/apply-manual-pack.sh
+ansible-playbook tests/idle_pause.yml
+bash -n ../update-script/update-modpack.sh
+bash -n ../update-script/apply-manual-pack.sh
+python3 ../update-script/test_apply_manual_pack.py
 python3 -m unittest discover -s ../update-script -p 'test_*.py'
 ```
 

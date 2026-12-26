@@ -30,3 +30,28 @@
         - { version: '1.21.2', loader: '', expected: native }
         - { version: '26.3', loader: fabric, expected: native }
         - { version: '26.3', loader: fabric, enabled: false, expected: native-disabled }
+
+    - name: Check updater eligibility and explicit disabled RCON
+      ansible.builtin.assert:
+        that:
+          - minecraft_server_auto_update == item.eligible
+          - "'enable-rcon=true' not in properties"
+      vars:
+        modpack_slug: "{{ item.slug }}"
+        pack_source: "{{ item.source }}"
+        mc_version: "1.21.2"
+        server_properties:
+          enable_rcon: "false"
+        properties: "{{ lookup('ansible.builtin.template', templates ~ '/server.properties.j2') }}"
+      loop:
+        - { slug: vanilla, source: modrinth, eligible: false }
+        - { slug: fixture, source: manual, eligible: false }
+        - { slug: fixture, source: curseforge, eligible: true }
+        - { slug: fixture, source: modrinth, eligible: true }
+
+    - name: Test each rendered idle controller without RCON
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "-", "--self-test"]
+        stdin: "{{ lookup('ansible.builtin.template', templates ~ '/' ~ item ~ '-controller.py.j2') }}"
+      changed_when: false
+      loop: [bluemap-update, chunky-pregen, dh-pregen]

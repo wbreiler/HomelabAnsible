@@ -1,0 +1,22 @@
+    with LOCK_FILE.open("w", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        password = PASSWORD_FILE.read_text(encoding="utf-8").strip()
+        state = load_state()
+        iterations = 12 if args.watch else 1
+        succeeded = False
+        for iteration in range(iterations):
+            try:
+                reconcile(password, state)
+                succeeded = True
+            except (OSError, RuntimeError) as error:
+                log(f"Controller retryable error: {error}")
+            if iteration + 1 < iterations:
+                time.sleep(5)
+    return 0 if succeeded else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

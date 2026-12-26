@@ -63,6 +63,8 @@ elif command == "systemctl":
     state = base / "state"
     if args[0] == "is-active":
         sys.exit(0 if state.read_text() == "running" else 1)
+    if args[0] == "show":
+        print("active" if state.read_text() == "running" else "inactive")
     if args[0] == "stop":
         state.write_text("stopped")
     elif args[0] in ("start", "restart"):
@@ -88,10 +90,17 @@ elif command == "chgrp":
     assert not pathlib.Path(args[-1]).is_relative_to(game)
 elif command == "mv":
     assert service and args[:2] == ["-T", "--"]
-    os.rename(args[-2], args[-1])
+    source, target = map(pathlib.Path, args[-2:])
+    if os.environ.get("TEST_FAIL_MOVE") == target.name and source.name.startswith((".mods.stage.", ".current_version.")):
+        sys.exit(21)
+    if os.environ.get("TEST_FAIL_RESTORE") and source.name.startswith("mods.bak."):
+        sys.exit(23)
+    os.rename(source, target)
 elif command == "cp":
     assert service
     source, target = map(pathlib.Path, args[-2:])
+    if target.name == "run.sh" and os.environ.get("TEST_FAIL_COPY"):
+        sys.exit(22)
     if "--remove-destination" in args and target.is_symlink():
         target.unlink()
     if source.is_dir():
@@ -113,10 +122,12 @@ elif command == "find":
         for path in root.glob("mods.bak.*"):
             if path.is_dir():
                 print(f"{path.stat().st_mtime} {path}")
-    elif "-print" in args:
+    elif "-print0" in args:
+        if os.environ.get("TEST_FAIL_FIND"):
+            sys.exit(24)
         for path in root.iterdir():
             if path.name != "mods":
-                print(path)
+                print(path, end="\0")
     else:
         mode = 0o755 if args[args.index("-type") + 1] == "d" else 0o644
         for path in [root, *root.rglob("*")]:
@@ -125,7 +136,7 @@ elif command == "find":
 elif command == "java":
     assert service and args[0] == "-jar" and args[-1] == "--installServer"
     assert "minecraft-update." in pathlib.Path(args[1]).parent.name
-    (game / "run.sh").write_text("#!/bin/sh\nexit 0\n")
+    (pathlib.Path.cwd() / "run.sh").write_text("#!/bin/sh\nexit 0\n")
 else:
     raise AssertionError(command)
 '''
@@ -195,8 +206,81 @@ SERVICE_VERIFY_DELAY=0
         self.assertEqual(len(list(self.game.glob("mods.bak.*"))), 1)
         self.assertEqual((self.root / "state").read_text(), "running")
         records = [json.loads(line) for line in (self.root / "commands.jsonl").read_text().splitlines()]
+        self.assertTrue({"cat", "mv", "find"} <= {command for command, _, _ in records})
         self.assertTrue(all(service for command, service, _ in records if command in ("cat", "mv", "find")))
         self.assertNotIn("fake-secret", (self.root / "update.log").read_text())
+
+    def test_transaction_failures_restore_launcher_mods_and_markers(self):
+        (self.game / "libraries").mkdir()
+        (self.game / "libraries/old").write_bytes(b"old")
+        (self.game / ".current_extra_mods").write_text("previous")
+        self.pack({"mods/new.jar": b"new", "run.sh": b"new", "libraries/new": b"new"})
+        for failure in ({"TEST_FAIL_MOVE": "mods"}, {"TEST_FAIL_COPY": "1"}, {"TEST_FAIL_MOVE": ".current_version"}):
+            with self.subTest(failure=failure):
+                self.env.update(failure)
+                result = self.run_update()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Rolling back mod directory", result.stdout)
+                self.assertEqual((self.game / "mods/old.jar").read_bytes(), b"old mod")
+                self.assertEqual((self.game / "libraries/old").read_bytes(), b"old")
+                self.assertTrue((self.game / "run.sh").read_text().startswith("#!"))
+                self.assertEqual((self.game / ".current_extra_mods").read_text(), "previous")
+                self.assertFalse((self.game / ".current_excludes").exists())
+                for name in (".current_version", ".running_version"):
+                    self.assertEqual((self.game / name).read_text(), "1\n")
+                self.assertEqual((self.root / "state").read_text(), "running")
+                for key in failure:
+                    self.env.pop(key)
+
+    def test_failed_restore_never_restarts_server(self):
+        self.env.update(TEST_FAIL_RESTORE="1", TEST_FAIL_COPY="1")
+        self.pack({"mods/new.jar": b"new", "run.sh": b"new"})
+        result = self.run_update()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Recovery failed", result.stdout)
+        self.assertEqual((self.root / "state").read_text(), "stopped")
+        self.assertTrue(list(self.game.glob("mods.bak.*/old.jar")))
+
+    def test_invalid_manifest_and_failed_enumeration_never_stop_server(self):
+        self.env["TEST_CF_MANIFEST"] = "1"
+        for manifest in ({}, {"files": {}}, {"files": []}):
+            if manifest == {"files": []}:
+                self.env["TEST_FAIL_FIND"] = "1"
+            self.pack({"manifest.json": json.dumps(manifest), "overrides/mods/test.jar": b"new"})
+            result = self.run_update()
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertNotIn('"stop"', (self.root / "commands.jsonl").read_text())
+        self.env.pop("TEST_FAIL_FIND")
+        result = self.run_update()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.game / "mods/test.jar").exists())
+
+    def test_bundled_launcher_skips_lookup(self):
+        (self.game / "run.sh").unlink()
+        self.pack({"mods/new.jar": b"new", "run.sh": b"new"})
+        result = self.run_update()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("api.modrinth.com", (self.root / "commands.jsonl").read_text())
+
+    def test_manifest_without_launcher_or_fallback_stays_online(self):
+        self.env["TEST_CF_MANIFEST"] = "1"
+        (self.game / "run.sh").unlink()
+        self.pack({"manifest.json": '{"files":[]}', "overrides/mods/test.jar": b"new"})
+        result = self.run_update()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not determine", result.stdout)
+        self.assertNotIn('"stop"', (self.root / "commands.jsonl").read_text())
+
+    def test_modrinth_preserves_paths_and_override_priority(self):
+        files = [{"path": path, "downloads": ["https://cdn.example/example.jar"]}
+                 for path in ("mods/a.jar", "config/a.jar", "config/nested/a.jar")]
+        self.pack({"modrinth.index.json": json.dumps({"files": files}),
+                   "overrides/config/a.jar": b"first", "server-overrides/config/a.jar": b"last"})
+        result = self.run_update(source="modrinth")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.game / "config/a.jar").read_bytes(), b"last")
+        self.assertEqual((self.game / "config/nested/a.jar").read_bytes(), b"new mod")
+        self.assertEqual((self.game / "mods/a.jar").read_bytes(), b"new mod")
 
     def test_marker_link_cannot_disclose_private_data(self):
         sentinel = self.root / "private"
@@ -224,7 +308,7 @@ SERVICE_VERIFY_DELAY=0
         self.pack({"modrinth.index.json": json.dumps(index)})
         result = self.run_update(source="modrinth")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Required mod secret.jar failed to download", result.stdout)
+        self.assertIn("HTTPS URL", result.stderr)
         self.assertEqual((self.game / "mods/old.jar").read_bytes(), b"old mod")
         self.assertEqual((self.root / "state").read_text(), "running")
 

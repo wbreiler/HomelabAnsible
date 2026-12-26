@@ -11,6 +11,3 @@ StandardOutput=journal
 StandardError=journal
 # Root controls systemd and credentials. Game-file operations run as minecraft.
 User=root
-
-# Keep the service unit visible in the journal even after it finishes
-RemainAfterExit=no

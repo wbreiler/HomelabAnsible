@@ -1,5 +1,4 @@
 # /etc/systemd/system/minecraft-update.service
-# One-shot service that runs the modpack update script.
 # Triggered by minecraft-update.timer (nightly at 4 AM).
 # Managed by Ansible — do not edit by hand.
 
@@ -11,11 +10,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/update-modpack.sh
-# Capture stdout/stderr through the journal
 StandardOutput=journal
 StandardError=journal
 # Root controls systemd and credentials. Game-file operations run as minecraft.
 User=root
-
-# Keep the service unit visible in the journal even after it finishes
-RemainAfterExit=no

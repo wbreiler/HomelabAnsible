@@ -78,6 +78,20 @@ class PackArchiveTests(unittest.TestCase):
             self.assertEqual((root / "config/settings").read_bytes(), b"last")
             self.assertEqual((root / "kubejs/startup_scripts/a.js").read_bytes(), b"script")
 
+    def test_failed_optional_download_removes_partial_file(self):
+        index = {"files": [{"path": "mods/optional.jar", "env": {"server": "optional"},
+                            "downloads": ["https://cdn.example/optional.jar"]}]}
+        with tempfile.TemporaryDirectory() as directory, self.archive({"modrinth.index.json": json.dumps(index)}) as archive:
+            root = Path(directory)
+
+            def fail(arguments, check):
+                Path(arguments[arguments.index("-o") + 1]).write_bytes(b"partial")
+                raise subprocess.CalledProcessError(1, arguments)
+
+            with patch("pack_archive.subprocess.run", side_effect=fail):
+                pack_archive.assemble(archive, root, pack_archive.members(archive, root))
+            self.assertFalse((root / "mods/optional.jar").exists())
+
     def test_all_manifest_paths_and_urls_checked_before_downloads(self):
         for invalid in ({"path": "../sentinel", "downloads": ["https://cdn.example/a"]},
                         {"path": "mods/a.jar", "downloads": ["file:///private"]},

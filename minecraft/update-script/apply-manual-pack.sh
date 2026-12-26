@@ -48,17 +48,26 @@ done
 
 log "Stopping Minecraft service on $REMOTE and backing up existing dirs..."
 TS=$(date +%Y%m%d_%H%M%S)
-ssh "$REMOTE" "
-  svc=\$(systemctl list-units 'minecraft@*' --no-legend | awk '{print \$1}')
-  [[ -n \"\$svc\" ]] && systemctl stop \"\$svc\"
-  runuser -u minecraft -- bash -eu -c '
+ssh "$REMOTE" "bash -seu -o pipefail -- $TS" <<'REMOTE_SCRIPT'
+units=$(systemctl list-units 'minecraft@*.service' --all --plain --no-legend --no-pager | awk '{print $1}')
+if [[ -n "$units" ]]; then
+  [[ "$units" =~ ^minecraft@[^[:space:]]+\.service$ ]] || { echo "Ambiguous Minecraft units" >&2; exit 1; }
+  systemctl stop "$units"
+  state=$(systemctl show "$units" --property=ActiveState --value)
+  [[ "$state" == inactive ]] || { echo "Minecraft is still $state" >&2; exit 1; }
+fi
+runuser -u minecraft -- bash -eu -c '
   cd /opt/minecraft
   for d in mods config defaultconfigs kubejs; do
-    [[ -d \"\$d\" ]] && mv \"\$d\" \"\${d}.pre-zip-recreate.${TS}\"
+    if [[ -d "$d" ]]; then
+      backup="${d}.pre-zip-recreate.$1"
+      [[ ! -e "$backup" && ! -L "$backup" ]]
+      mv "$d" "$backup"
+    fi
   done
   mkdir -p mods config defaultconfigs kubejs world/datapacks
-  '
-"
+' _ "$1"
+REMOTE_SCRIPT
 
 log "Syncing mods/config/defaultconfigs/kubejs/datapacks to $REMOTE..."
 rsync -az --rsync-path='runuser -u minecraft -- rsync' "$SERVERPACK/mods/" "$REMOTE:/opt/minecraft/mods/"

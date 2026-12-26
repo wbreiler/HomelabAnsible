@@ -1,0 +1,57 @@
+---
+- name: Check installed GraalVM CE release
+  ansible.builtin.command: /opt/graalvm-ce/bin/java -version
+  register: minecraft_server_java_probe
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Install GraalVM CE
+  when:
+    - not ansible_check_mode
+    - >-
+      minecraft_server_java_probe.rc != 0
+      or ('version "' ~ minecraft_server_graalvm_release ~ '"') not in minecraft_server_java_probe.stderr
+      or 'GraalVM' not in minecraft_server_java_probe.stderr
+  block:
+    - name: Create private GraalVM download directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: minecraft-graalvm
+      register: minecraft_server_graalvm_download_dir
+
+    - name: Download GraalVM CE for Java {{ minecraft_server_java_version }}
+      ansible.builtin.get_url:
+        url: "{{ minecraft_server_graalvm_ce_url }}"
+        checksum: "sha256:{{ minecraft_server_graalvm_ce_url }}.sha256"
+        dest: "{{ minecraft_server_graalvm_download_dir.path }}/graalvm-ce.tar.gz"
+        owner: root
+        group: root
+        mode: "0644"
+        timeout: 300
+
+    - name: Create /opt/graalvm-ce
+      ansible.builtin.file:
+        path: /opt/graalvm-ce
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Extract GraalVM CE
+      ansible.builtin.unarchive:
+        src: "{{ minecraft_server_graalvm_download_dir.path }}/graalvm-ce.tar.gz"
+        dest: /opt/graalvm-ce
+        remote_src: true
+        extra_opts: ["--strip-components=1"]
+
+    - name: Register GraalVM CE as default java
+      ansible.builtin.command:
+        cmd: update-alternatives --install /usr/bin/java java /opt/graalvm-ce/bin/java 100
+      changed_when: true
+  always:
+    - name: Remove private GraalVM download directory
+      ansible.builtin.file:
+        path: "{{ minecraft_server_graalvm_download_dir.path }}"
+        state: absent
+      when: minecraft_server_graalvm_download_dir.path is defined

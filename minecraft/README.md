@@ -32,10 +32,10 @@ cp vault.yml.example vault.yml
 ansible-vault encrypt vault.yml
 ```
 
-Customize the two ignored YAML files. `group_vars/all.yml` holds local Proxmox,
-storage, bridge, VLAN, and node settings. `servers.yml` holds guest addresses and
-desired server state. Put API credentials, the SSH public key, CurseForge key,
-and Hermes relay URLs in the ignored encrypted `vault.yml`; preserve the
+Customize the two ignored YAML files. `group_vars/all.yml` holds the APT cache
+URL and GraalVM release settings. `servers.yml` holds unique VLAN 40 guest
+addresses and desired server state. Put the CurseForge key and Hermes relay
+URLs in the ignored encrypted `vault.yml`. Preserve the
 CurseForge key literally because its `$2a$10$` prefix is shell-sensitive.
 
 The controller needs Ansible, the Python requirements, the collection in
@@ -203,10 +203,14 @@ to [Erebus](../terraform/README.md#erebus-storage).
 For Modrinth and CurseForge sources, the role deploys
 `/usr/local/bin/update-modpack.sh`, its config under `/etc/minecraft/`, and a
 nightly persistent timer at 4 AM local time, with up to five minutes of random
-delay. The updater announces and counts down first, then stages and validates
+delay. Timer activation also requests the service through `Requires`. Vanilla
+and manual servers disable existing timers. The updater announces and counts down first, then stages and validates
 content while the server remains online. It briefly stops the service, swaps
-content, verifies restart, and restores the prior mod directory and service
-on failure. This rollback does not restore non-mod overrides or loader files. `--no-wait` is used
+content and verifies restart. If the update fails, the script restores mods,
+launcher scripts, libraries and version markers before it restarts a previously
+active server. Check the reported backup paths if recovery fails. Other
+overrides remain in place. Modrinth applies indexed files first, then
+`overrides/`, then `server-overrides/`, preserving relative paths. `--no-wait` is used
 during initial provisioning. Manual invocations support `--dry-run`, `--no-wait`,
 and `--config PATH`; logs are written to `/var/log/minecraft-update.log` and the
 latest three mod-directory backups are retained. `--dry-run` can still send a
@@ -232,7 +236,9 @@ For a broken auto-reconstructed pack, prefer the official server pack:
 Manual mode disables/removes the automatic update timer. The deployment script
 backs up existing `mods`, `config`, `defaultconfigs`, and `kubejs`, then deploys
 fresh content (including KubeJS scripts/data/assets and world datapacks).
-The manual script stops Minecraft and leaves it stopped. It does not announce
+The manual script checks the service list, verifies a listed service is
+inactive, and leaves it stopped. It aborts before moving files if it finds
+multiple units or a service check fails. It does not announce
 an outage, check player counts, restart the service, or provide automatic
 rollback. Complete those checks before deployment. Preserve custom mods and
 configuration separately, then reconcile and verify startup. Existing world
@@ -268,6 +274,11 @@ installed pack, then verify the scheduled updater completes successfully.
 ## Runtime features
 
 The role manages `minecraft@.service` and per-instance environment files.
+Quilt needs an existing compatible `server.jar`. The role only installs the
+Fabric launcher for Fabric. Keep each GraalVM version and its archive URL in
+sync. The role checks the installed patch release and verifies the archive
+against the publisher's checksum at the archive URL plus `.sha256`.
+
 Minecraft version selects Java automatically: Java 25/GraalVM CE for year-based
 26.x+, Java 21/GraalVM CE for 1.20.5+, Java 17/Temurin for 1.18-1.20.4, and
 Java 8/OpenJDK for 1.17 and older.
@@ -287,7 +298,9 @@ those external systems live before relying on them.
 cd minecraft/ansible
 ansible-lint
 ansible-playbook site.yml --syntax-check --ask-vault-pass
-bash -n ../update-script/update-modpack.sh ../update-script/apply-manual-pack.sh
+ansible-playbook tests/idle_pause.yml
+bash -n ../update-script/update-modpack.sh
+bash -n ../update-script/apply-manual-pack.sh
 python3 ../update-script/test_apply_manual_pack.py
 python3 -m unittest discover -s ../update-script -p 'test_*.py'
 ```

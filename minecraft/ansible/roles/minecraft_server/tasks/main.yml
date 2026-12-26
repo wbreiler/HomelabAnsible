@@ -1,8 +1,4 @@
 ---
-# roles/minecraft_server/tasks/main.yml
-# Configures a Debian 12/Ubuntu LXC as a Minecraft server.
-# All tasks are written to be idempotent.
-# Supports pack_source: modrinth (default), curseforge, or vanilla (modpack_slug: vanilla).
 
 ###############################################################################
 # 0. Compute minecraft_server_java_version from mc_version
@@ -53,86 +49,9 @@
 
 # --- GraalVM CE (Java 21 for MC 1.21+, Java 25 for MC 26.x+) ---
 
-- name: Check installed GraalVM CE major version
-  ansible.builtin.shell:
-    cmd: >-
-      set -o pipefail &&
-      /opt/graalvm-ce/bin/java -version 2>&1 |
-      grep -oP '(?<=version ")[0-9]+'
-    executable: /bin/bash
-  register: minecraft_server_graalvm_installed_major
-  failed_when: false
-  changed_when: false
+- name: Check and install the selected GraalVM release
+  ansible.builtin.include_tasks: install_graalvm.yml
   when: minecraft_server_jvm_distro == 'graalvm'
-
-- name: Set GraalVM state for skip logic
-  ansible.builtin.set_fact:
-    minecraft_server_graalvm_stat:
-      stat:
-        exists: >-
-          {{
-            minecraft_server_graalvm_installed_major.rc == 0
-            and minecraft_server_graalvm_installed_major.stdout | trim == minecraft_server_java_version | string
-          }}
-  when: minecraft_server_jvm_distro == 'graalvm'
-
-- name: Create private GraalVM download directory
-  ansible.builtin.tempfile:
-    state: directory
-    suffix: minecraft-graalvm
-  register: minecraft_server_graalvm_download_dir
-  when:
-    - not ansible_check_mode
-    - minecraft_server_jvm_distro == 'graalvm'
-    - not (minecraft_server_graalvm_stat.stat.exists | default(false))
-
-- name: Download GraalVM CE for Java {{ minecraft_server_java_version }}
-  ansible.builtin.get_url:
-    url: "{{ minecraft_server_graalvm_ce_url }}"
-    dest: "{{ minecraft_server_graalvm_download_dir.path }}/graalvm-ce.tar.gz"
-    owner: root
-    group: root
-    mode: "0644"
-    timeout: 300
-  when:
-    - not ansible_check_mode
-    - minecraft_server_jvm_distro == 'graalvm'
-    - not (minecraft_server_graalvm_stat.stat.exists | default(false))
-
-- name: Create /opt/graalvm-ce
-  ansible.builtin.file:
-    path: /opt/graalvm-ce
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  when: minecraft_server_jvm_distro == 'graalvm' and not (minecraft_server_graalvm_stat.stat.exists | default(false))
-
-- name: Extract GraalVM CE
-  ansible.builtin.unarchive:
-    src: "{{ minecraft_server_graalvm_download_dir.path }}/graalvm-ce.tar.gz"
-    dest: /opt/graalvm-ce
-    remote_src: true
-    extra_opts: ["--strip-components=1"]
-  when:
-    - not ansible_check_mode
-    - minecraft_server_jvm_distro == 'graalvm'
-    - not (minecraft_server_graalvm_stat.stat.exists | default(false))
-
-- name: Register GraalVM CE as default java
-  ansible.builtin.command:
-    cmd: update-alternatives --install /usr/bin/java java /opt/graalvm-ce/bin/java 100
-  when:
-    - not ansible_check_mode
-    - minecraft_server_jvm_distro == 'graalvm'
-    - not (minecraft_server_graalvm_stat.stat.exists | default(false))
-  changed_when: true
-
-- name: Remove private GraalVM download directory
-  ansible.builtin.file:
-    path: "{{ minecraft_server_graalvm_download_dir.path }}"
-    state: absent
-  when: minecraft_server_graalvm_download_dir.path is defined
 
 # --- Temurin (Java 17, MC 1.18–1.20.4) ---
 
@@ -226,6 +145,23 @@
 # Done early so CurseForge provisioning can call the script for its download.
 ###############################################################################
 
+# systemd_service has no read-only LoadState query.
+- name: Check for an existing update timer  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl show minecraft-update.timer --property=LoadState --value
+  register: minecraft_server_timer_load
+  check_mode: false
+  changed_when: false
+  when: not minecraft_server_auto_update
+
+- name: Disable stale update timer for manual and vanilla servers
+  ansible.builtin.systemd_service:
+    name: minecraft-update.timer
+    enabled: false
+    state: stopped
+  when:
+    - not minecraft_server_auto_update
+    - minecraft_server_timer_load.stdout | trim != 'not-found'
+
 - name: Install modpack update tools
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../update-script/{{ item }}"
@@ -256,7 +192,7 @@
   ansible.builtin.command:
     cmd: /usr/local/bin/update-modpack.sh --no-wait
   register: minecraft_server_modpack_update
-  when: modpack_slug != 'vanilla' and (pack_source | default('modrinth')) != 'manual'
+  when: minecraft_server_auto_update
   changed_when: >-
     'Already up to date. Exiting.'
     not in minecraft_server_modpack_update.stdout
@@ -268,11 +204,9 @@
 - name: Fetch Mojang version manifest
   ansible.builtin.uri:
     url: "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-    method: GET
-    return_content: true
     headers:
       User-Agent: "MinecraftLXCAnsible/1.0 (will.breiler@gmail.com)"
-    status_code: 200
+  check_mode: false
   register: minecraft_server_mojang_manifest
   when: modpack_slug == "vanilla"
 
@@ -290,11 +224,9 @@
 - name: Fetch individual version metadata
   ansible.builtin.uri:
     url: "{{ minecraft_server_mojang_version_meta_url }}"
-    method: GET
-    return_content: true
     headers:
       User-Agent: "MinecraftLXCAnsible/1.0 (will.breiler@gmail.com)"
-    status_code: 200
+  check_mode: false
   register: minecraft_server_mojang_version_meta
   when: modpack_slug == "vanilla"
 
@@ -426,6 +358,12 @@
   become_method: ansible.builtin.su
   become_flags: '-s /bin/sh'
 
+- name: Require an existing Quilt launcher
+  ansible.builtin.assert:
+    that: minecraft_server_server_jar_stat.stat.exists
+    fail_msg: Install a compatible Quilt server.jar before reconciliation.
+  when: loader | default('') == 'quilt'
+
 - name: Find migrated Fabric launcher jar
   ansible.builtin.find:
     paths: /opt/minecraft
@@ -433,7 +371,7 @@
     depth: 1
   register: minecraft_server_fabric_launcher_jars
   when:
-    - (loader | default('')) in ['fabric', 'quilt']
+    - loader | default('') == 'fabric'
     - not (minecraft_server_server_jar_stat.stat.exists | default(false))
   become: true
   become_user: minecraft
@@ -448,7 +386,7 @@
     owner: minecraft
     group: minecraft
   when:
-    - (loader | default('')) in ['fabric', 'quilt']
+    - loader | default('') == 'fabric'
     - not (minecraft_server_server_jar_stat.stat.exists | default(false))
     - (minecraft_server_fabric_launcher_jars.files | default([]) | length) > 0
   become: true
@@ -459,76 +397,55 @@
 - name: Fetch latest stable Fabric installer version
   ansible.builtin.uri:
     url: https://meta.fabricmc.net/v2/versions/installer
-    return_content: true
   register: minecraft_server_fabric_installer_meta
   when:
-    - (loader | default('')) in ['fabric', 'quilt']
+    - loader | default('') == 'fabric'
     - not (minecraft_server_server_jar_stat.stat.exists | default(false))
     - (minecraft_server_fabric_launcher_jars.files | default([]) | length) == 0
 
-- name: Create private Fabric installer directory
-  ansible.builtin.tempfile:
-    state: directory
-    suffix: minecraft-fabric
-  register: minecraft_server_fabric_installer_dir
+- name: Install Fabric
   when:
     - not ansible_check_mode
-    - (loader | default('')) in ['fabric', 'quilt']
+    - loader | default('') == 'fabric'
     - not (minecraft_server_server_jar_stat.stat.exists | default(false))
     - (minecraft_server_fabric_launcher_jars.files | default([]) | length) == 0
   become: true
   become_user: minecraft
   become_method: ansible.builtin.su
   become_flags: '-s /bin/sh'
+  block:
+    - name: Create private Fabric installer directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: minecraft-fabric
+      register: minecraft_server_fabric_installer_dir
 
-- name: Download Fabric installer
-  ansible.builtin.get_url:
-    url: "{{ (minecraft_server_fabric_installer_meta.json | selectattr('stable', 'equalto', true) | first).url }}"
-    dest: "{{ minecraft_server_fabric_installer_dir.path }}/installer.jar"
-    mode: "0644"
-    timeout: 120
-  when:
-    - not ansible_check_mode
-    - (loader | default('')) in ['fabric', 'quilt']
-    - not (minecraft_server_server_jar_stat.stat.exists | default(false))
-    - (minecraft_server_fabric_launcher_jars.files | default([]) | length) == 0
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
+    - name: Download Fabric installer
+      ansible.builtin.get_url:
+        url: "{{ (minecraft_server_fabric_installer_meta.json | selectattr('stable', 'equalto', true) | first).url }}"
+        dest: "{{ minecraft_server_fabric_installer_dir.path }}/installer.jar"
+        mode: "0644"
+        timeout: 120
 
-- name: Run Fabric installer to create server.jar
-  ansible.builtin.command:
-    argv:
-      - java
-      - -jar
-      - "{{ minecraft_server_fabric_installer_dir.path }}/installer.jar"
-      - server
-      - -dir
-      - /opt/minecraft
-      - -mcversion
-      - "{{ mc_version }}"
-      - -downloadMinecraft
-  when:
-    - not ansible_check_mode
-    - (loader | default('')) in ['fabric', 'quilt']
-    - not (minecraft_server_server_jar_stat.stat.exists | default(false))
-    - (minecraft_server_fabric_launcher_jars.files | default([]) | length) == 0
-  changed_when: true
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
-
-- name: Remove private Fabric installer directory
-  ansible.builtin.file:
-    path: "{{ minecraft_server_fabric_installer_dir.path }}"
-    state: absent
-  when: minecraft_server_fabric_installer_dir.path is defined
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
+    - name: Run Fabric installer to create server.jar
+      ansible.builtin.command:
+        argv:
+          - java
+          - -jar
+          - "{{ minecraft_server_fabric_installer_dir.path }}/installer.jar"
+          - server
+          - -dir
+          - /opt/minecraft
+          - -mcversion
+          - "{{ mc_version }}"
+          - -downloadMinecraft
+      changed_when: true
+  always:
+    - name: Remove private Fabric installer directory
+      ansible.builtin.file:
+        path: "{{ minecraft_server_fabric_installer_dir.path }}"
+        state: absent
+      when: minecraft_server_fabric_installer_dir.path is defined
 
 ###############################################################################
 # 9d. Forge/NeoForge loader install for manually-provided packs
@@ -550,11 +467,7 @@
   become_method: ansible.builtin.su
   become_flags: '-s /bin/sh'
 
-- name: Create private loader installer directory (manual pack)
-  ansible.builtin.tempfile:
-    state: directory
-    suffix: minecraft-loader
-  register: minecraft_server_loader_installer_dir
+- name: Install Forge or NeoForge
   when:
     - not ansible_check_mode
     - (pack_source | default('modrinth')) == 'manual'
@@ -564,72 +477,49 @@
   become_user: minecraft
   become_method: ansible.builtin.su
   become_flags: '-s /bin/sh'
+  block:
+    - name: Create private loader installer directory (manual pack)
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: minecraft-loader
+      register: minecraft_server_loader_installer_dir
 
-- name: Download Forge installer (manual pack)
-  ansible.builtin.get_url:
-    url: >-
-      {{
-        'https://maven.minecraftforge.net/net/minecraftforge/forge/'
-        ~ mc_version ~ '-' ~ loader_version ~ '/forge-'
-        ~ mc_version ~ '-' ~ loader_version ~ '-installer.jar'
-      }}
-    dest: "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
-    mode: "0644"
-    timeout: 300
-  when:
-    - not ansible_check_mode
-    - (pack_source | default('modrinth')) == 'manual'
-    - loader | default('') == 'forge'
-    - not (minecraft_server_manual_run_sh_stat.stat.exists | default(false))
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
+    - name: Download Forge installer (manual pack)
+      ansible.builtin.get_url:
+        url: >-
+          {{
+            'https://maven.minecraftforge.net/net/minecraftforge/forge/'
+            ~ mc_version ~ '-' ~ loader_version ~ '/forge-'
+            ~ mc_version ~ '-' ~ loader_version ~ '-installer.jar'
+          }}
+        dest: "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
+        mode: "0644"
+        timeout: 300
+      when: loader == 'forge'
 
-- name: Download NeoForge installer (manual pack)
-  ansible.builtin.get_url:
-    url: "https://maven.neoforged.net/releases/net/neoforged/neoforge/{{ loader_version }}/neoforge-{{ loader_version }}-installer.jar"
-    dest: "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
-    mode: "0644"
-    timeout: 300
-  when:
-    - not ansible_check_mode
-    - (pack_source | default('modrinth')) == 'manual'
-    - loader | default('') == 'neoforge'
-    - not (minecraft_server_manual_run_sh_stat.stat.exists | default(false))
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
+    - name: Download NeoForge installer (manual pack)
+      ansible.builtin.get_url:
+        url: "https://maven.neoforged.net/releases/net/neoforged/neoforge/{{ loader_version }}/neoforge-{{ loader_version }}-installer.jar"
+        dest: "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
+        mode: "0644"
+        timeout: 300
+      when: loader == 'neoforge'
 
-- name: Run loader installer (manual pack)
-  ansible.builtin.command:
-    argv:
-      - java
-      - -jar
-      - "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
-      - --installServer
-    chdir: /opt/minecraft
-  when:
-    - not ansible_check_mode
-    - (pack_source | default('modrinth')) == 'manual'
-    - (loader | default('')) in ['forge', 'neoforge']
-    - not (minecraft_server_manual_run_sh_stat.stat.exists | default(false))
-  changed_when: true
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
-
-- name: Remove private loader installer directory (manual pack)
-  ansible.builtin.file:
-    path: "{{ minecraft_server_loader_installer_dir.path }}"
-    state: absent
-  when: minecraft_server_loader_installer_dir.path is defined
-  become: true
-  become_user: minecraft
-  become_method: ansible.builtin.su
-  become_flags: '-s /bin/sh'
+    - name: Run loader installer (manual pack)
+      ansible.builtin.command:
+        argv:
+          - java
+          - -jar
+          - "{{ minecraft_server_loader_installer_dir.path }}/installer.jar"
+          - --installServer
+        chdir: /opt/minecraft
+      changed_when: true
+  always:
+    - name: Remove private loader installer directory (manual pack)
+      ansible.builtin.file:
+        path: "{{ minecraft_server_loader_installer_dir.path }}"
+        state: absent
+      when: minecraft_server_loader_installer_dir.path is defined
 
 - name: Ensure run.sh is executable (manual pack)
   ansible.builtin.file:
@@ -755,6 +645,8 @@
         | select('match', '^(enable-rcon|rcon\.port|broadcast-rcon-to-ops|rcon\.password)=')
         | sort
         | list
+        if 'enable-rcon=true' in (minecraft_server_current_properties.content | default('') | b64decode).splitlines()
+        else []
       }}
     minecraft_server_desired_rcon_properties: >-
       {{
@@ -803,8 +695,6 @@
 - name: Look up Mojang UUIDs for ops players
   ansible.builtin.uri:
     url: "https://api.mojang.com/users/profiles/minecraft/{{ item }}"
-    method: GET
-    return_content: true
     status_code: [200, 404]
   register: minecraft_server_ops_uuid_lookup
   check_mode: false
@@ -1037,7 +927,7 @@
     group: root
     mode: "0644"
   notify: Reload systemd
-  when: (pack_source | default('modrinth')) != 'manual'
+  when: minecraft_server_auto_update
 
 - name: Deploy minecraft-update.timer
   ansible.builtin.template:
@@ -1047,15 +937,7 @@
     group: root
     mode: "0644"
   notify: Reload systemd
-  when: (pack_source | default('modrinth')) != 'manual'
-
-- name: Disable minecraft-update.timer for manually-managed packs
-  ansible.builtin.systemd_service:
-    name: minecraft-update.timer
-    enabled: false
-    state: stopped
-  when: (pack_source | default('modrinth')) == 'manual'
-  failed_when: false
+  when: minecraft_server_auto_update
 
 ###############################################################################
 # 16. Flush handlers (daemon-reload) before enabling units
@@ -1073,7 +955,6 @@
     name: "minecraft@{{ instance_name }}.service"
     enabled: true
     state: started
-    daemon_reload: false
 
 ###############################################################################
 # 18. Manage Distant Horizons pre-generation controller
@@ -1219,5 +1100,4 @@
     name: minecraft-update.timer
     enabled: true
     state: started
-    daemon_reload: false
-  when: (pack_source | default('modrinth')) != 'manual'
+  when: minecraft_server_auto_update

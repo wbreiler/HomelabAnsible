@@ -1,7 +1,4 @@
 ---
-# tasks/set_java_version.yml
-# Computes minecraft_server_java_version from mc_version using set_fact.
-#
 # Rules (from wiki.vg / Adoptium release schedule):
 #   Java 25 — MC 26.x+ (new year-based versioning, major > 1)
 #   Java 21 — MC 1.21+, or MC 1.20.5+
@@ -49,8 +46,9 @@
         else minecraft_server_jvm_flags_aikar
       }}
 
-- name: Select GraalVM CE download URL
+- name: Select GraalVM CE release and download URL
   ansible.builtin.set_fact:
+    minecraft_server_graalvm_release: "{{ graalvm_ce_25_version if minecraft_server_java_version | int == 25 else graalvm_ce_version }}"
     minecraft_server_graalvm_ce_url: >-
       {{
         graalvm_ce_25_url if minecraft_server_java_version | int == 25

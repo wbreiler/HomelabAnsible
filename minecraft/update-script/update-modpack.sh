@@ -99,40 +99,70 @@ hermes_notify() {
 PACK_NAME_SAFE="unknown pack"
 SERVICE=""
 SERVICE_WAS_RUNNING=false
-SWAP_COMPLETE=false
-BACKUP_DIR=""
+TRANSACTION=false
 MODS_STAGE=""
 RUNNING_VERSION_TMP=""
 EXTRA_MODS_TMP=""
 
-on_error() {
-    local exit_code=$?
-    local line_no=${1:-unknown}
-    local error_msg="Script error at line ${line_no} (exit ${exit_code})"
-    trap - ERR
-    set +e
-    if [[ "$SWAP_COMPLETE" == true ]]; then
-        if [[ "$SERVICE_WAS_RUNNING" == true && -n "$SERVICE" ]]; then
-            systemctl stop "$SERVICE" \
-                || log "ERROR: Failed to stop ${SERVICE} before rollback."
-        fi
-        log "Rolling back mod directory after failed update..."
-        as_minecraft rm -rf -- "$MODS_DIR"
-        if [[ -n "$BACKUP_DIR" ]] && as_minecraft test -d "$BACKUP_DIR"; then
-            as_minecraft mv -T -- "$BACKUP_DIR" "$MODS_DIR"
-        else
-            as_minecraft mkdir -p -- "$MODS_DIR"
-        fi
+# Record the recovery path before moving. Refuse to remove data without its expected backup.
+declare -a REPLACED=()
+declare -A SAVED=()
+save_original() {
+    local name="$1" saved="$ROLLBACK_DIR/$1" live="$MINECRAFT_DIR/$1"
+    if [[ "$name" == mods ]]; then saved="$BACKUP_DIR"; fi
+    local exists
+    exists=$(as_minecraft bash -c 'if [[ -e "$1" || -L "$1" ]]; then echo yes; else echo no; fi' _ "$live")
+    if [[ "$exists" == yes ]]; then
+        SAVED[$name]="$saved"
     fi
-    if [[ "$SERVICE_WAS_RUNNING" == true && -n "$SERVICE" ]]; then
-        systemctl start "$SERVICE" \
-            || log "ERROR: Failed to restart ${SERVICE} during rollback."
+    REPLACED+=("$name")
+    if [[ "$exists" == yes ]]; then
+        as_minecraft mv -T -- "$live" "$saved"
+    fi
+}
+
+rollback() {
+    local name live
+    if [[ "$SERVICE_WAS_RUNNING" == true ]]; then
+        systemctl stop "$SERVICE" || return 1
+    fi
+    local state
+    state=$(systemctl show "$SERVICE" --property=ActiveState --value) || return 1
+    [[ "$state" == inactive || "$state" == failed ]] || return 1
+    log "Rolling back mod directory, launcher and version markers..."
+    for name in "${REPLACED[@]}"; do
+        live="$MINECRAFT_DIR/$name"
+        if [[ -n "${SAVED[$name]:-}" ]]; then
+            as_minecraft test -e "${SAVED[$name]}" || as_minecraft test -L "${SAVED[$name]}" || return 1
+        fi
+        as_minecraft rm -rf -- "$live" || return 1
+        if [[ -n "${SAVED[$name]:-}" ]]; then
+            as_minecraft mv -T -- "${SAVED[$name]}" "$live" || return 1
+            as_minecraft test -e "$live" || as_minecraft test -L "$live" || return 1
+        fi
+    done
+    as_minecraft rmdir -- "$ROLLBACK_DIR" || return 1
+    if [[ "$SERVICE_WAS_RUNNING" == true ]]; then
+        systemctl start "$SERVICE" && verify_service_started || return 1
+    fi
+}
+
+on_error() {
+    local exit_code=${2:-$?}
+    if (( BASH_SUBSHELL > 0 )); then exit "$exit_code"; fi
+    local error_msg="Script error at line ${1:-unknown} (exit ${exit_code})"
+    trap - ERR INT TERM HUP
+    set +e
+    if [[ "$TRANSACTION" == true ]]; then
+        rollback || error_msg+=". Recovery failed. Inspect $ROLLBACK_DIR and $BACKUP_DIR before starting $SERVICE."
     fi
     log "ERROR: $error_msg"
     hermes_notify "❌ Update failed for ${PACK_NAME_SAFE}: ${error_msg}"
     exit "$exit_code"
 }
 
+# Inherit ERR in functions, but recover only once in the parent shell.
+set -E
 trap 'on_error $LINENO' ERR
 
 ###############################################################################
@@ -244,6 +274,10 @@ cf_get() {
 # the official installer given an exact loader version string (e.g. "47.4.20").
 install_loader_version() {
     local loader_version="$1"
+    if [[ ! "$loader_version" =~ ^[0-9][A-Za-z0-9._+-]*$ ]]; then
+        log "ERROR: Invalid ${LOADER} loader version."
+        exit 1
+    fi
     local installer_url installer_jar
     if [[ "${LOADER,,}" == "forge" ]]; then
         installer_url="https://maven.minecraftforge.net/net/minecraftforge/forge/${MC_VERSION}-${loader_version}/forge-${MC_VERSION}-${loader_version}-installer.jar"
@@ -255,10 +289,12 @@ install_loader_version() {
     curl_https -H "User-Agent: ${UA}" -o "$installer_jar" -- "$installer_url"
     chgrp minecraft "$installer_jar"
     chmod 0640 "$installer_jar"
-    as_minecraft bash -c 'cd "$1" && exec java -jar "$2" --installServer' _ "$MINECRAFT_DIR" "$installer_jar"
+    if [[ -z "$INFRA_TMP" ]]; then
+        INFRA_TMP=$(as_minecraft mktemp -d "${MINECRAFT_DIR}/.infra.stage.XXXXXX")
+    fi
+    as_minecraft bash -c 'cd "$1" && exec java -jar "$2" --installServer' _ "$INFRA_TMP" "$installer_jar"
     rm -f "$installer_jar"
-    if as_minecraft test -f "${MINECRAFT_DIR}/run.sh"; then
-        as_minecraft chmod +x "${MINECRAFT_DIR}/run.sh"
+    if as_minecraft test -f "${INFRA_TMP}/run.sh"; then
         log "${LOADER} ${loader_version} server installed."
     else
         log "ERROR: ${LOADER} installer ran but run.sh was not produced."
@@ -270,27 +306,18 @@ install_loader_version() {
 # on, by downloading its mrpack and reading modrinth.index.json. Used as a
 # fallback when a CurseForge server pack doesn't bundle the loader itself.
 lookup_loader_version_via_modrinth() {
-    local slug="$1" version_json download_url mrpack index_tmp result
-    version_json=$(curl_https -H "User-Agent: ${UA}" \
+    local slug="$1" download_url mrpack index_tmp result
+    download_url=$(curl_https -H "User-Agent: ${UA}" \
         -- "${MODRINTH_API}/project/${slug}/version?game_versions=%5B%22${MC_VERSION}%22%5D&loaders=%5B%22${LOADER,,}%22%5D" \
-        | jq -r '[.[] | select(.version_type == "release")] | sort_by(.date_published) | reverse | .[0] | (.files[] | select(.primary == true) | .url) // empty')
-    if [[ -z "$version_json" ]]; then
-        return 1
-    fi
-    download_url="$version_json"
-    mrpack=$(mktemp --suffix='.mrpack.zip' "${ROOT_STAGE}/lookup.XXXXXX")
-    index_tmp=$(as_minecraft mktemp -d --tmpdir mc-loaderlookup-XXXXXX)
-    curl_https -H "User-Agent: ${UA}" -o "$mrpack" -- "$download_url" || { rm -f "$mrpack"; as_minecraft rm -rf -- "$index_tmp"; return 1; }
-    chgrp minecraft "$mrpack"
-    chmod 0640 "$mrpack"
-    if ! extract_pack "$mrpack" "$index_tmp" "modrinth.index.json" >/dev/null; then
-        rm -f "$mrpack"
-        as_minecraft rm -rf -- "$index_tmp"
-        return 1
-    fi
-    result=$(as_minecraft jq -r --arg l "${LOADER,,}" '.dependencies[$l] // empty' "${index_tmp}/modrinth.index.json" 2>/dev/null)
-    rm -f "$mrpack"
-    as_minecraft rm -rf -- "$index_tmp"
+        | jq -r '[.[] | select(.version_type == "release")] | sort_by(.date_published) | reverse | .[0] | (.files[] | select(.primary == true) | .url) // empty') || return 1
+    [[ -n "$download_url" ]] || return 1
+    mrpack="$ROOT_STAGE/lookup.mrpack.zip"
+    index_tmp="$EXTRACT_TMP/lookup"
+    curl_https -H "User-Agent: ${UA}" -o "$mrpack" -- "$download_url" || return 1
+    chgrp minecraft "$mrpack" || return 1
+    chmod 0640 "$mrpack" || return 1
+    extract_pack "$mrpack" "$index_tmp" "modrinth.index.json" >/dev/null || return 1
+    result=$(as_minecraft jq -r --arg l "${LOADER,,}" '.dependencies[$l] // empty' "${index_tmp}/modrinth.index.json") || return 1
     [[ -n "$result" ]] || return 1
     echo "$result"
 }
@@ -299,11 +326,8 @@ lookup_loader_version_via_modrinth() {
 # Fetch latest version
 ###############################################################################
 
-LATEST_ID=""
-LATEST_NAME=""
 DOWNLOAD_URL=""
 CF_DOWNLOAD_METHOD=""   # "server_pack" or "manifest"
-CF_SERVER_PACK_ID=""
 
 if [[ "$PACK_SOURCE" == "modrinth" ]]; then
 
@@ -426,7 +450,6 @@ if [[ "$CURRENT_ID" == "$LATEST_ID" && "$CURRENT_EXCLUDES" == "${EXCLUDE_CF_PROJ
             log "Installed version is current, but its restart is unverified; would restart ${SERVICE}."
             exit 0
         fi
-        SERVICE_WAS_RUNNING=true
         log "Installed version is current, but running version is ${RUNNING_ID}; restarting ${SERVICE}..."
         systemctl restart "$SERVICE"
         verify_service_started
@@ -459,10 +482,6 @@ if [[ "$NO_WAIT" == true ]]; then
 else
     log "Sleeping 300 seconds before applying update..."
     sleep 300
-fi
-
-if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
-    SERVICE_WAS_RUNNING=true
 fi
 
 TIMESTAMP=$(date '+%Y%m%d_%H%M%S')
@@ -525,48 +544,16 @@ EXTRACT_TMP=$(as_minecraft mktemp -d --tmpdir mc-pack-XXXXXX)
 
 if [[ "$PACK_SOURCE" == "modrinth" ]]; then
 
-    # Extract bundled overrides (mods that ship directly in the mrpack)
-    extract_pack "$PACK_FILE" "$EXTRACT_TMP" "overrides/mods/*" "modrinth.index.json"
-    if as_minecraft test -d "${EXTRACT_TMP}/overrides/mods"; then
-        as_minecraft cp -a -- "${EXTRACT_TMP}/overrides/mods/." "$MODS_STAGE/"
-        log "Mods extracted from mrpack overrides/mods/."
-    fi
-
-    # Download mods listed in modrinth.index.json (the majority of mods in most packs)
     INDEX="${EXTRACT_TMP}/modrinth.index.json"
+    extract_pack "$PACK_FILE" "$EXTRACT_TMP" "modrinth.index.json"
     if as_minecraft test -f "$INDEX"; then
-        SERVER_MODS=$(as_minecraft jq -c '[.files[] | select((.env.server // "required") != "unsupported")] | .[]' "$INDEX")
-        MOD_COUNT=$(echo "$SERVER_MODS" | grep -c '^' || true)
-        log "Downloading ${MOD_COUNT} server-side mods from Modrinth index..."
-        FAILED_MODS=0
-        MOD_NUM=0
-        while IFS= read -r mod_entry; do
-            [[ -z "$mod_entry" ]] && continue
-            MOD_NUM=$(( MOD_NUM + 1 ))
-            mod_url=$(echo "$mod_entry"  | jq -r '.downloads[0]')
-            filename=$(echo "$mod_entry" | jq -r '.path | split("/") | last')
-            required=$(echo "$mod_entry" | jq -r '(.env.server // "required") == "required"')
-            log "[${MOD_NUM}/${MOD_COUNT}] ${filename}"
-            minecraft_curl_https \
-                -H "User-Agent: ${UA}" \
-                -o "${MODS_STAGE}/${filename}" \
-                -- "$mod_url" \
-            || {
-                as_minecraft rm -f -- "${MODS_STAGE}/${filename}"
-                if [[ "$required" == "true" ]]; then
-                    log "ERROR: Required mod ${filename} failed to download."
-                    FAILED_MODS=$(( FAILED_MODS + 1 ))
-                else
-                    log "WARN: Optional mod ${filename} failed to download."
-                fi
-            }
-        done <<< "$SERVER_MODS"
-        if (( FAILED_MODS > 0 )); then
-            log "ERROR: ${FAILED_MODS} required mod(s) failed to download; live installation is unchanged."
-            exit 1
-        fi
+        as_minecraft python3 "$PACK_ARCHIVE_HELPER" assemble "$PACK_FILE" "$EXTRACT_TMP/overrides"
     else
-        log "WARN: modrinth.index.json not found in mrpack; only overrides/ mods were installed."
+        extract_pack "$PACK_FILE" "$EXTRACT_TMP" "overrides/*" "server-overrides/*"
+        if as_minecraft test -d "$EXTRACT_TMP/server-overrides"; then
+            as_minecraft mkdir -p "$EXTRACT_TMP/overrides"
+            as_minecraft cp -a -- "$EXTRACT_TMP/server-overrides/." "$EXTRACT_TMP/overrides/"
+        fi
     fi
 
     # Bootstrap the Forge/NeoForge server loader (run.sh, run.bat, libraries/) on
@@ -601,7 +588,7 @@ elif [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "server_pack"
 
     # Extract NeoForge/Forge launcher infrastructure so run.sh and libraries/
     # stay in sync with the pack version whenever NeoForge is updated.
-    INFRA_TMP=$(as_minecraft mktemp -d /var/tmp/mc-infra-XXXXXX)
+    INFRA_TMP=$(as_minecraft mktemp -d "${MINECRAFT_DIR}/.infra.stage.XXXXXX")
     log "Extracting launcher infrastructure (libraries/, run.sh) from server pack..."
     extract_pack "$PACK_FILE" "$INFRA_TMP" "libraries/*" "run.sh" "run.bat"
     if as_minecraft test -d "${INFRA_TMP}/libraries"; then
@@ -610,25 +597,14 @@ elif [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "server_pack"
         log "WARN: No libraries/ in server pack; NeoForge/Forge may not be installed."
     fi
 
-    # This CurseForge pack's server pack doesn't bundle the loader (some don't).
-    # Cross-reference the same pack on Modrinth (by MODPACK_SLUG) to find the
-    # exact loader version, then install it via the official installer.
-    if [[ "${LOADER,,}" == "forge" || "${LOADER,,}" == "neoforge" ]] && ! as_minecraft test -f "${MINECRAFT_DIR}/run.sh"; then
-        log "Looking up ${LOADER} version via Modrinth pack '${MODPACK_SLUG}' (server pack didn't include the loader)..."
-        if LOOKUP_VERSION=$(lookup_loader_version_via_modrinth "$MODPACK_SLUG"); then
-            install_loader_version "$LOOKUP_VERSION"
-        else
-            log "ERROR: Could not determine ${LOADER} version from Modrinth pack '${MODPACK_SLUG}'; cannot install ${LOADER} server."
-            exit 1
-        fi
-    fi
-
 elif [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "manifest" ]]; then
 
     extract_pack "$PACK_FILE" "$EXTRACT_TMP" "manifest.json" "overrides/*"
 
     MANIFEST="${EXTRACT_TMP}/manifest.json"
-    MOD_COUNT=$(as_minecraft jq '.files | length' "$MANIFEST")
+    MOD_COUNT=$(as_minecraft jq -es 'if length == 1 and (.[0].files | type == "array")
+        then .[0].files | length else error("Invalid manifest files array") end' "$MANIFEST")
+    as_minecraft jq -c '.files[]' "$MANIFEST" > "$ROOT_STAGE/files"
     log "Downloading ${MOD_COUNT} mods from CurseForge manifest..."
 
     FAILED_MODS=0
@@ -640,7 +616,7 @@ elif [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "manifest" ]]
             log "ERROR: CurseForge manifest project/file IDs must be numeric."
             exit 1
         fi
-        required=$(echo "$mod_entry" | jq -r '.required')
+        required=$(echo "$mod_entry" | jq -r '.required != false')
         MOD_NUM=$(( MOD_NUM + 1 ))
 
         if [[ -n "${CF_EXCLUDE_SET[${proj_id}]:-}" ]]; then
@@ -684,17 +660,42 @@ elif [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "manifest" ]]
             fi
         }
 
-    done < <(as_minecraft jq -c '.files[]' "$MANIFEST")
-
-    if as_minecraft test -d "${EXTRACT_TMP}/overrides/mods"; then
-        as_minecraft cp -a -- "${EXTRACT_TMP}/overrides/mods/." "$MODS_STAGE/"
-    fi
+    done < "$ROOT_STAGE/files"
 
     if (( FAILED_MODS > 0 )); then
         log "ERROR: ${FAILED_MODS} required mod(s) could not be downloaded; live installation is unchanged."
         exit 1
     fi
 
+fi
+
+OVERRIDES="$EXTRACT_TMP/overrides"
+if as_minecraft test -d "$OVERRIDES"; then
+    if as_minecraft test -d "$OVERRIDES/mods"; then
+        as_minecraft cp -a -- "$OVERRIDES/mods/." "$MODS_STAGE/"
+    fi
+    as_minecraft find "$OVERRIDES" -mindepth 1 -maxdepth 1 ! -name mods -print0 > "$ROOT_STAGE/overrides"
+    while IFS= read -r -d '' path; do
+        case "${path##*/}" in
+            .*|mods.bak.*|run.sh|run.bat|libraries|server.jar)
+                log "ERROR: Reserved override path: $path"
+                exit 1 ;;
+        esac
+    done < "$ROOT_STAGE/overrides"
+fi
+
+if [[ "$PACK_SOURCE" == curseforge && ("${LOADER,,}" == forge || "${LOADER,,}" == neoforge) ]] &&
+   ! as_minecraft test -f "$MINECRAFT_DIR/run.sh" &&
+   { [[ -z "$INFRA_TMP" ]] || ! as_minecraft test -f "$INFRA_TMP/run.sh"; }; then
+    if [[ ! "${MODPACK_SLUG:-}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        log "ERROR: MODPACK_SLUG is required to look up the missing ${LOADER} launcher."
+        exit 1
+    fi
+    if ! LOOKUP_VERSION=$(lookup_loader_version_via_modrinth "$MODPACK_SLUG"); then
+        log "ERROR: Could not determine the ${LOADER} version for ${MODPACK_SLUG}."
+        exit 1
+    fi
+    install_loader_version "$LOOKUP_VERSION"
 fi
 
 ###############################################################################
@@ -720,39 +721,48 @@ as_minecraft find "$MODS_STAGE" -type f -exec chmod 644 {} +
 # Stop service and atomically install staged content
 ###############################################################################
 
-if [[ "$SERVICE_WAS_RUNNING" == true ]]; then
+if as_minecraft test -e "$BACKUP_DIR" || as_minecraft test -L "$BACKUP_DIR"; then
+    log "ERROR: Backup path already exists: $BACKUP_DIR"
+    exit 1
+fi
+ROLLBACK_DIR=$(as_minecraft mktemp -d "$MINECRAFT_DIR/.rollback.XXXXXX")
+STATE=$(systemctl show "$SERVICE" --property=ActiveState --value)
+if [[ "$STATE" == active ]]; then
     log "Stopping ${SERVICE}..."
     systemctl stop "$SERVICE"
+    SERVICE_WAS_RUNNING=true
+    STATE=$(systemctl show "$SERVICE" --property=ActiveState --value)
 fi
-
-if as_minecraft test -d "$MODS_DIR"; then
-    log "Moving current mods to ${BACKUP_DIR}..."
-    as_minecraft mv -T -- "$MODS_DIR" "$BACKUP_DIR"
+if [[ "$STATE" != inactive && "$STATE" != failed ]]; then
+    log "ERROR: Refusing to change files while ${SERVICE} is $STATE."
+    exit 1
 fi
+TRANSACTION=true
+trap 'on_error "$LINENO" 143' INT TERM HUP
+save_original mods
 as_minecraft mv -T -- "$MODS_STAGE" "$MODS_DIR"
 MODS_STAGE=""
-SWAP_COMPLETE=true
 
-# Apply non-mod overrides only after all required downloads have succeeded.
-if [[ "$PACK_SOURCE" == "curseforge" && "$CF_DOWNLOAD_METHOD" == "manifest" ]] && as_minecraft test -d "${EXTRACT_TMP}/overrides"; then
-    while IFS= read -r override_path; do
+if [[ -f "$ROOT_STAGE/overrides" ]]; then
+    while IFS= read -r -d '' override_path; do
         as_minecraft cp -a -- "$override_path" "${MINECRAFT_DIR}/"
-    done < <(as_minecraft find "${EXTRACT_TMP}/overrides" -mindepth 1 -maxdepth 1 ! -name mods -print)
-    log "Non-mod overrides applied."
+    done < "$ROOT_STAGE/overrides"
 fi
 
 if [[ -n "$INFRA_TMP" ]]; then
     if as_minecraft test -d "${INFRA_TMP}/libraries"; then
-        as_minecraft rm -rf -- "${MINECRAFT_DIR}/libraries"
+        save_original libraries
         as_minecraft mv -T -- "${INFRA_TMP}/libraries" "${MINECRAFT_DIR}/libraries"
     fi
     for _f in run.sh run.bat; do
         if as_minecraft test -f "${INFRA_TMP}/${_f}"; then
+            save_original "$_f"
             as_minecraft cp --remove-destination -- "${INFRA_TMP}/${_f}" "${MINECRAFT_DIR}/${_f}"
         fi
     done
-    as_minecraft test -f "${MINECRAFT_DIR}/run.sh" && as_minecraft chmod +x "${MINECRAFT_DIR}/run.sh"
-    log "Launcher infrastructure updated."
+    if as_minecraft test -f "${INFRA_TMP}/run.sh"; then
+        as_minecraft chmod +x "${MINECRAFT_DIR}/run.sh"
+    fi
 fi
 
 ###############################################################################
@@ -786,8 +796,9 @@ VERSION_TMP=$(as_minecraft mktemp "${MINECRAFT_DIR}/.current_version.XXXXXX")
 printf '%s\n' "$LATEST_ID" | as_minecraft tee "$VERSION_TMP" >/dev/null
 as_minecraft chmod 0644 "$VERSION_TMP"
 
-# Move the version marker last. It remains authoritative if committing either
-# supporting marker fails, so the next run retries the installation.
+for marker in .current_excludes .current_extra_mods .running_version .current_version; do
+    save_original "$marker"
+done
 as_minecraft mv -T -- "$EXCLUDES_TMP" "$CURRENT_EXCLUDES_FILE"
 as_minecraft mv -T -- "$EXTRA_MODS_TMP" "$CURRENT_EXTRA_MODS_FILE"
 EXTRA_MODS_TMP=""
@@ -797,7 +808,9 @@ else
     as_minecraft rm -f -- "$RUNNING_VERSION_FILE"
 fi
 as_minecraft mv -T -- "$VERSION_TMP" "$CURRENT_VERSION_FILE"
-SWAP_COMPLETE=false
+TRANSACTION=false
+trap - INT TERM HUP
+as_minecraft rm -rf -- "$ROLLBACK_DIR"
 
 log "Pruning old backups (keeping latest 3)..."
 mapfile -t OLD_BACKUPS < <(

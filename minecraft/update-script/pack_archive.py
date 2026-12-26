@@ -45,11 +45,13 @@ def members(archive, root):
     return entries
 
 
-def extract(archive, root, entries, patterns=()):
+def extract(archive, root, entries, patterns=(), prefix=""):
     for entry in entries:
         if patterns and not any(fnmatch.fnmatchcase(entry.filename, pattern) for pattern in patterns):
             continue
-        target = destination(root, entry.filename)
+        if not entry.filename.startswith(prefix) or entry.filename == prefix:
+            continue
+        target = destination(root, entry.filename[len(prefix):])
         if entry.is_dir():
             target.mkdir(parents=True, exist_ok=True)
         else:
@@ -80,28 +82,25 @@ def assemble(archive, root, entries):
         urls = entry.get("downloads")
         if not isinstance(urls, list) or not urls:
             raise ValueError("A Modrinth file has no download URL")
-        downloads.append((target, https_url(urls[0])))
+        optional = entry.get("env", {}).get("server") == "optional"
+        downloads.append((target, https_url(urls[0]), optional))
     dependencies = index.get("dependencies", {})
     print(f"mc_version: {dependencies.get('minecraft', '?')}", file=sys.stderr)
     for loader in ("forge", "neoforge", "fabric-loader", "quilt-loader"):
         if loader in dependencies:
             print(f"loader: {loader}, loader_version: {dependencies[loader]}", file=sys.stderr)
-    for target, url in downloads:
+    for target, url, optional in downloads:
         target.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["curl", "-q", "--proto", "=https", "--proto-redir", "=https", "-fsSL",
-                        "-o", str(target), "--", url], check=True)
+        try:
+            subprocess.run(["curl", "-q", "--proto", "=https", "--proto-redir", "=https", "-fsSL",
+                            "-o", str(target), "--", url], check=True)
+        except subprocess.CalledProcessError:
+            target.unlink(missing_ok=True)
+            if not optional:
+                raise
+            print(f"Optional download failed: {target.name}", file=sys.stderr)
     for prefix in ("overrides/", "server-overrides/"):
-        for entry in entries:
-            if entry.filename.startswith(prefix) and entry.filename != prefix:
-                name = entry.filename[len(prefix):]
-                target = destination(root, name)
-                if entry.is_dir():
-                    target.mkdir(parents=True, exist_ok=True)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(entry) as source, target.open("wb") as output:
-                        shutil.copyfileobj(source, output)
-                    target.chmod(0o644 | ((entry.external_attr >> 16) & 0o111))
+        extract(archive, root, entries, prefix=prefix)
 
 
 def main():

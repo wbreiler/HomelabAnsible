@@ -27,6 +27,7 @@ MINECRAFT_DIR="/opt/minecraft"
 # Modrinth settings (required when PACK_SOURCE=modrinth)
 ###############################################################################
 
+# CurseForge also needs this slug for a missing Forge or NeoForge launcher.
 MODPACK_SLUG="all-the-mods-9"
 
 ###############################################################################
@@ -38,7 +39,3 @@ MODPACK_SLUG="all-the-mods-9"
 
 # CurseForge API key. Get one at: https://console.curseforge.com/
 # CURSEFORGE_API_KEY="your-api-key-here"
-
-# MODPACK_SLUG is used as a display name in log messages.
-# Set it to any short slug you want (doesn't need to match CurseForge exactly).
-# MODPACK_SLUG="all-the-mods-9"
