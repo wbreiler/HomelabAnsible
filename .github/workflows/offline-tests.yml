@@ -46,6 +46,10 @@ jobs:
           python tests/test_homebridge_mdns_proxy.py
           python tests/test_netdata.py
           python tests/test_app_observer.py
+          python tests/test_app_repairs.py
+          python tests/test_restore.py
+          python tests/test_storage_guards.py
+          python tests/test_role_recovery.py
           python tests/test_lancache.py
       - name: Run localhost ownership and check-mode fixtures
         run: |
