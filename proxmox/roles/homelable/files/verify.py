@@ -25,7 +25,15 @@ assert '<html' in page.lower()
 assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', page)
 assert assets, 'No frontend assets referenced'
 for asset in assets:
-    assert request(asset), f'Empty frontend asset: {asset}'
+    with urlopen(base + asset, timeout=15) as response:
+        mime = response.headers.get_content_type()
+        path = asset.split('?')[0]
+        assert mime != 'text/html', asset
+        if path.endswith('.js'):
+            assert mime in ('text/javascript', 'application/javascript'), asset
+        if path.endswith('.css'):
+            assert mime == 'text/css', asset
+        assert response.read(), f'Empty frontend asset: {asset}'
 try:
     request('/api/v1/auth/me')
 except HTTPError as error:

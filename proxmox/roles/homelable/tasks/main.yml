@@ -22,15 +22,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ homelable_hostname }}"
-        lxc_vmid: "{{ homelable_vmid }}"
-        lxc_storage: "{{ homelable_storage }}"
-        lxc_template: "{{ homelable_template }}"
-        lxc_cores: "{{ homelable_cores }}"
-        lxc_memory: "{{ homelable_memory }}"
-        lxc_disk: "{{ homelable_disk }}"
-        lxc_bridge: "{{ homelable_bridge }}"
-        lxc_vlan: "{{ homelable_vlan }}"
-        lxc_tags: "{{ homelable_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - curl
@@ -101,7 +92,12 @@
             runuser -u homelable -- npm ci
             runuser -u homelable -- npm run build
             chmod -R a+rX /opt/homelable/app/frontend/dist
-            printf '%s\n' {{ homelable_version | quote }} > /opt/homelable/.ansible-version
+            runuser -u homelable -- bash -ceu '
+              marker=$(mktemp /opt/homelable/.version.XXXXXXXX)
+              printf "%s\n" "$1" > "$marker"
+              chmod 0644 "$marker"
+              mv -Tf "$marker" /opt/homelable/.ansible-version
+            ' homelable-marker {{ homelable_version | quote }}
             rm -f /tmp/homelable-release.tar.gz
       changed_when: true
       when: homelable_installed_version.stdout | trim != homelable_version

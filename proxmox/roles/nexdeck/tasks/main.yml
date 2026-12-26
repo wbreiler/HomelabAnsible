@@ -20,15 +20,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ nexdeck_hostname }}"
-        lxc_vmid: "{{ nexdeck_vmid }}"
-        lxc_storage: "{{ nexdeck_storage }}"
-        lxc_template: "{{ nexdeck_template }}"
-        lxc_cores: "{{ nexdeck_cores }}"
-        lxc_memory: "{{ nexdeck_memory }}"
-        lxc_disk: "{{ nexdeck_disk }}"
-        lxc_bridge: "{{ nexdeck_bridge }}"
-        lxc_vlan: "{{ nexdeck_vlan }}"
-        lxc_tags: "{{ nexdeck_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - curl
@@ -198,25 +189,28 @@
       changed_when: "'changed' in nexdeck_topology_deploy.stdout_lines"
       check_mode: false
 
-    - name: Render NexDeck service file
-      ansible.builtin.template:
-        src: nexdeck.service.j2
-        dest: "/tmp/nexdeck.service-{{ lxc_resolved_vmid }}"
-        mode: "0600"
-      register: nexdeck_service_render
-
-    - name: Push NexDeck service file # noqa: no-handler
+    - name: Compare and install NexDeck service inside the guest
       ansible.builtin.command:
         argv:
           - pct
-          - push
+          - exec
           - "{{ lxc_resolved_vmid }}"
-          - "/tmp/nexdeck.service-{{ lxc_resolved_vmid }}"
-          - /etc/systemd/system/nexdeck.service
-          - --perms
-          - "0644"
-      changed_when: true
-      when: nexdeck_service_render.changed
+          - --
+          - bash
+          - -ceu
+          - |
+            unit=/etc/systemd/system/nexdeck.service
+            staged=$(mktemp)
+            trap 'rm -f "$staged"' EXIT
+            cat > "$staged"
+            if ! cmp -s "$staged" "$unit"; then
+              install -m 0644 "$staged" "$unit"
+              echo changed
+            fi
+        stdin: "{{ lookup('template', 'nexdeck.service.j2') }}"
+        stdin_add_newline: false
+      register: nexdeck_service_install
+      changed_when: "'changed' in nexdeck_service_install.stdout"
 
     - name: Enable and restart NexDeck
       ansible.builtin.command:
@@ -231,7 +225,7 @@
       changed_when: true
       when: >-
         nexdeck_installed_version.stdout | trim != nexdeck_version or
-        nexdeck_service_render.changed or
+        nexdeck_service_install.changed or
         nexdeck_map_deploy.changed or
         nexdeck_topology_deploy.changed
 

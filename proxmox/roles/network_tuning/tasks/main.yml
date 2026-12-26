@@ -1,11 +1,23 @@
 ---
-# --- Storage VLAN interface ---
-- name: Check if storage VLAN interface already configured
+- name: Reject conflicting unmanaged storage VLAN declarations
   ansible.builtin.command:
-    cmd: "grep -q '{{ network_tuning_storage_vlan_parent }}\\.{{ network_tuning_storage_vlan_id }}' /etc/network/interfaces"
-  register: network_tuning_vlan_check
+    argv:
+      - awk
+      - -v
+      - "iface={{ network_tuning_storage_vlan_parent }}.{{ network_tuning_storage_vlan_id }}"
+      - -v
+      - "marker=ANSIBLE MANAGED BLOCK - storage VLAN {{ network_tuning_storage_vlan_id }}"
+      - |
+        $0 == "# BEGIN " marker { if (seen++) exit 1; managed=1; next }
+        $0 == "# END " marker { if (!managed) exit 1; managed=0; next }
+        !managed && $1 == "iface" && $2 == iface { exit 1 }
+        !managed && ($1 == "auto" || $1 ~ /^allow-/) {
+          for (i=2; i<=NF && $i !~ /^#/; i++) if ($i == iface) exit 1
+        }
+        END { if (managed) exit 1 }
+      - /etc/network/interfaces
   changed_when: false
-  failed_when: false
+  check_mode: false
   when: network_tuning_configure_vlan | default(false) | bool
 
 - name: Add storage VLAN subinterface to /etc/network/interfaces
@@ -20,10 +32,8 @@
   when:
     - network_tuning_configure_vlan | default(false) | bool
     - network_tuning_storage_vlan_ip | length > 0
-    - network_tuning_vlan_check.rc != 0
   notify: Reload network interfaces
 
-# --- tcp_bbr kernel module ---
 - name: Load tcp_bbr kernel module
   community.general.modprobe:
     name: tcp_bbr
@@ -35,7 +45,6 @@
     content: "tcp_bbr\n"
     mode: '0644'
 
-# --- 10G TCP sysctl tuning ---
 - name: Apply 10G TCP sysctl settings
   ansible.posix.sysctl:
     name: "{{ item.key }}"

@@ -24,18 +24,10 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ prowlarr_hostname }}"
-        lxc_vmid: "{{ prowlarr_vmid }}"
-        lxc_storage: "{{ prowlarr_storage }}"
-        lxc_template: "{{ prowlarr_template }}"
-        lxc_cores: "{{ prowlarr_cores }}"
-        lxc_memory: "{{ prowlarr_memory }}"
-        lxc_disk: "{{ prowlarr_disk }}"
-        lxc_bridge: "{{ prowlarr_bridge }}"
-        lxc_vlan: "{{ prowlarr_vlan }}"
-        lxc_tags: "{{ prowlarr_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - libicu-dev
+          - python3
           - sqlite3
           - tar
         lxc_nfs_server: ""
@@ -43,32 +35,10 @@
         lxc_nfs_mountpoint: ""
 
     - name: Ensure Prowlarr runtime account
-      ansible.builtin.command:
-        argv:
-          - pct
-          - exec
-          - "{{ lxc_resolved_vmid }}"
-          - --
-          - bash
-          - -c
-          - |
-            set -eu
-            user="$1"
-            changed=0
-            if ! getent group "${user}" >/dev/null; then
-              groupadd --system "${user}"
-              changed=1
-            fi
-            if ! id -u "${user}" >/dev/null 2>&1; then
-              useradd --system --gid "${user}" --home-dir /nonexistent \
-                --shell /usr/sbin/nologin "${user}"
-              changed=1
-            fi
-            printf '%s\n' "${changed}"
-          - prowlarr-runtime
-          - "{{ prowlarr_user }}"
-      register: prowlarr_runtime_account
-      changed_when: prowlarr_runtime_account.stdout | trim == '1'
+      ansible.builtin.include_tasks: ../../../tasks/runtime_account.yml
+      vars:
+        runtime_label: prowlarr-runtime
+        runtime_user: "{{ prowlarr_user }}"
 
     - name: Check installed Prowlarr binary
       ansible.builtin.command:
@@ -102,10 +72,8 @@
         prowlarr_install_required: >-
           {{
             prowlarr_binary.rc != 0 or
-            (
-              prowlarr_managed_version.rc == 0 and
-              prowlarr_managed_version.stdout | trim != prowlarr_version
-            )
+            prowlarr_managed_version.rc != 0 or
+            prowlarr_managed_version.stdout | trim != prowlarr_version
           }}
 
     - name: Install pinned Prowlarr release
@@ -130,20 +98,6 @@
               - "0600"
           changed_when: true
 
-        - name: Stop Prowlarr before replacing its release
-          ansible.builtin.command:
-            argv:
-              - pct
-              - exec
-              - "{{ lxc_resolved_vmid }}"
-              - --
-              - systemctl
-              - stop
-              - prowlarr
-          register: prowlarr_service_stop
-          changed_when: prowlarr_service_stop.rc == 0
-          failed_when: prowlarr_service_stop.rc not in [0, 5]
-
         - name: Deploy pinned Prowlarr release atomically
           ansible.builtin.command:
             argv:
@@ -159,16 +113,29 @@
                 archive="$2"
                 new_dir="${install_dir}.ansible-new"
                 old_dir="${install_dir}.ansible-old"
+                if test -d "$old_dir" && test ! -e "$install_dir"; then
+                  mv "$old_dir" "$install_dir"
+                fi
                 rm -rf "${new_dir}" "${old_dir}"
                 mkdir -p "${new_dir}"
                 tar -xzf "${archive}" -C "${new_dir}" --strip-components=1
-                test -f "${new_dir}/Prowlarr" && test -x "${new_dir}/Prowlarr"
+                test -f "${new_dir}/Prowlarr"
+                test -x "${new_dir}/Prowlarr"
+                chmod 0775 "$new_dir"
+                rm -f "$new_dir/.ansible-version"
+                if systemctl is-active --quiet prowlarr; then
+                  systemctl stop prowlarr
+                  trap 'systemctl start prowlarr' EXIT
+                fi
                 if test -d "${install_dir}"; then
                   mv "${install_dir}" "${old_dir}"
                 fi
-                mv "${new_dir}" "${install_dir}"
-                chmod 0775 "${install_dir}"
-                rm -rf "${old_dir}" "${archive}"
+                if ! mv "${new_dir}" "${install_dir}"; then
+                  test ! -d "${old_dir}" || mv "${old_dir}" "${install_dir}"
+                  exit 1
+                fi
+                trap - EXIT
+                rm -f "${archive}"
               - prowlarr-deploy
               - "{{ prowlarr_install_dir }}"
               - "/tmp/prowlarr-{{ prowlarr_version }}.tar.gz"
@@ -242,21 +209,6 @@
       when: prowlarr_legacy_updater.rc == 0
       changed_when: true
 
-    - name: Record managed Prowlarr version
-      ansible.builtin.command:
-        argv:
-          - pct
-          - exec
-          - "{{ lxc_resolved_vmid }}"
-          - --
-          - tee
-          - "{{ prowlarr_install_dir }}/.ansible-version"
-        stdin: "{{ prowlarr_version }}"
-      when: >-
-        prowlarr_managed_version.rc != 0 or
-        prowlarr_managed_version.stdout | trim != prowlarr_version
-      changed_when: true
-
     - name: Render Prowlarr service
       ansible.builtin.set_fact:
         prowlarr_service: "{{ lookup('template', 'prowlarr.service.j2') }}"
@@ -325,8 +277,41 @@
       ansible.builtin.uri:
         url: "{{ prowlarr_health_url }}"
         status_code: 200
-        return_content: false
       register: prowlarr_health
       retries: 6
       delay: 5
       until: prowlarr_health.status == 200
+
+    - name: Verify the running Prowlarr version before recording the release
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - python3
+          - -c
+          - |
+            import json, sys, urllib.request, xml.etree.ElementTree as ET
+            key = ET.parse(sys.argv[1]).findtext("ApiKey")
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{int(sys.argv[2])}/api/v1/system/status", headers={"X-Api-Key": key})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as response:
+                sys.exit(json.load(response)["version"] != sys.argv[3])
+          - "{{ prowlarr_data_dir }}/config.xml"
+          - "{{ prowlarr_port | string }}"
+          - "{{ prowlarr_version }}"
+      register: prowlarr_verified
+      changed_when: false
+      no_log: true
+      retries: 6
+      delay: 5
+      until: prowlarr_verified.rc == 0
+      when: not ansible_check_mode
+
+    - name: Record the verified Prowlarr release
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, tee, "{{ prowlarr_install_dir }}/.ansible-version"]
+        stdin: "{{ prowlarr_version }}"
+      changed_when: true
+      when: prowlarr_install_required | bool

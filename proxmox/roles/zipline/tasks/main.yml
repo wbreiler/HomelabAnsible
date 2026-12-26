@@ -27,14 +27,6 @@
       vars:
         configure_apt_proxy: false
         lxc_hostname: "{{ zipline_hostname }}"
-        lxc_vmid: "{{ zipline_vmid }}"
-        lxc_storage: "{{ zipline_storage }}"
-        lxc_template: "{{ zipline_template }}"
-        lxc_cores: "{{ zipline_cores }}"
-        lxc_memory: "{{ zipline_memory }}"
-        lxc_bridge: "{{ zipline_bridge }}"
-        lxc_vlan: "{{ zipline_vlan }}"
-        lxc_tags: screenshots
         lxc_packages: [ca-certificates, curl, docker.io, docker-compose, openssl, python3]
 
     - name: Enable Docker inside the existing container
@@ -65,20 +57,14 @@
           - -ceu
           - |
             install -d -m 0700 /opt/zipline
-            if ! test -d /var/lib/zipline; then
-              install -d -m 0700 /var/lib/zipline/{database,uploads}
-              echo changed
-            fi
-            if ! test -f /opt/zipline/secrets.env; then
-              umask 077
-              { printf 'CORE_SECRET='; openssl rand -hex 32;
-                printf 'POSTGRESQL_PASSWORD='; openssl rand -hex 32;
-              } > /opt/zipline/secrets.env
-              cp /opt/zipline/secrets.env /opt/zipline/.env
-              echo changed
-            fi
-            test -s /opt/zipline/secrets.env
-            chmod 0600 /opt/zipline/secrets.env
+            for directory in /var/lib/zipline/{database,uploads}; do
+              if ! test -d "$directory"; then
+                install -d -m 0700 "$directory"
+                echo changed
+              fi
+            done
+            python3 -
+        stdin: "{{ lookup('file', 'reconcile_secrets.py') }}"
       register: zipline_secrets
       changed_when: "'changed' in zipline_secrets.stdout"
       no_log: true
@@ -95,7 +81,6 @@
           - "ip -4 -o addr show dev eth0 scope global | awk '{split($4,a,\"/\"); print a[1]; exit}'"
       register: zipline_ip
       changed_when: false
-      check_mode: false
       until: zipline_ip.stdout | trim | length > 0
       retries: 12
       delay: 5
@@ -196,7 +181,6 @@
       register: zipline_deployed
       changed_when: false
       failed_when: zipline_deployed.rc not in [0, 1]
-      check_mode: false
 
     - name: Copy Compose configuration into container
       ansible.builtin.command:
@@ -250,7 +234,6 @@
       until: zipline_health.rc == 0
       retries: 30
       delay: 5
-      when: not ansible_check_mode
 
     - name: Initialize the private administrator before public exposure
       ansible.builtin.command:

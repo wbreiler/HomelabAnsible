@@ -13,7 +13,7 @@ EnvironmentFile={{ bambuddy_install_dir }}/.env
 Environment=DATA_DIR={{ bambuddy_install_dir }}/data
 Environment=LOG_DIR={{ bambuddy_install_dir }}/logs
 Environment=TZ=UTC
-ExecStart={{ bambuddy_install_dir }}/venv/bin/uvicorn backend.app.main:app --host {{ bambuddy_bind_host }} --port {{ bambuddy_port }} --loop asyncio --timeout-graceful-shutdown 5
+ExecStart={{ bambuddy_install_dir }}/venv/bin/python -m uvicorn backend.app.main:app --host {{ bambuddy_bind_host }} --port {{ bambuddy_port }} --loop asyncio --timeout-graceful-shutdown 5
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=15

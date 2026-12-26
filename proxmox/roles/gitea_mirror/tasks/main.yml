@@ -29,15 +29,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ gitea_mirror_hostname }}"
-        lxc_vmid: "{{ gitea_mirror_vmid }}"
-        lxc_storage: "{{ gitea_mirror_storage }}"
-        lxc_template: "{{ gitea_mirror_template }}"
-        lxc_cores: "{{ gitea_mirror_cores }}"
-        lxc_memory: "{{ gitea_mirror_memory }}"
-        lxc_disk: "{{ gitea_mirror_disk }}"
-        lxc_bridge: "{{ gitea_mirror_bridge }}"
-        lxc_vlan: "{{ gitea_mirror_vlan }}"
-        lxc_tags: "{{ gitea_mirror_tags | join(';') }}"
         lxc_packages:
           - build-essential
           - ca-certificates
@@ -51,32 +42,10 @@
         lxc_nfs_mountpoint: ""
 
     - name: Ensure Gitea Mirror runtime account
-      ansible.builtin.command:
-        argv:
-          - pct
-          - exec
-          - "{{ lxc_resolved_vmid }}"
-          - --
-          - bash
-          - -c
-          - |
-            set -eu
-            user="$1"
-            changed=0
-            if ! getent group "${user}" >/dev/null; then
-              groupadd --system "${user}"
-              changed=1
-            fi
-            if ! id -u "${user}" >/dev/null 2>&1; then
-              useradd --system --gid "${user}" --home-dir /nonexistent \
-                --shell /usr/sbin/nologin "${user}"
-              changed=1
-            fi
-            printf '%s\n' "${changed}"
-          - gitea-mirror-runtime
-          - "{{ gitea_mirror_user }}"
-      register: gitea_mirror_runtime_account
-      changed_when: gitea_mirror_runtime_account.stdout | trim == '1'
+      ansible.builtin.include_tasks: ../../../tasks/runtime_account.yml
+      vars:
+        runtime_label: gitea-mirror-runtime
+        runtime_user: "{{ gitea_mirror_user }}"
 
     - name: Read installed Bun version
       ansible.builtin.command:
@@ -143,21 +112,7 @@
             path: "/tmp/gitea-mirror-bun-{{ gitea_mirror_bun_version }}-{{ lxc_resolved_vmid }}.zip"
             state: absent
 
-    - name: Check Gitea Mirror environment file
-      ansible.builtin.command:
-        argv:
-          - pct
-          - exec
-          - "{{ lxc_resolved_vmid }}"
-          - --
-          - test
-          - -f
-          - "{{ gitea_mirror_env_file }}"
-      register: gitea_mirror_env_file_check
-      changed_when: false
-      failed_when: gitea_mirror_env_file_check.rc not in [0, 1]
-
-    - name: Create initial Gitea Mirror environment
+    - name: Recover Gitea Mirror after an interrupted directory swap
       ansible.builtin.command:
         argv:
           - pct
@@ -165,34 +120,17 @@
           - "{{ lxc_resolved_vmid }}"
           - --
           - bash
-          - -c
+          - -ceu
           - |
-            set -eu
-            umask 077
-            env_file="$1"
-            bind_host="$2"
-            port="$3"
-            auth_url="$4"
-            version="$5"
-            secret="$(openssl rand -base64 32)"
-            {
-              printf '%s\n' 'NODE_ENV=production'
-              printf 'HOST=%s\n' "${bind_host}"
-              printf 'PORT=%s\n' "${port}"
-              printf '%s\n' 'DATABASE_URL=sqlite://data/gitea-mirror.db'
-              printf 'BETTER_AUTH_URL=%s\n' "${auth_url}"
-              printf 'BETTER_AUTH_SECRET=%s\n' "${secret}"
-              printf 'npm_package_version=%s\n' "${version}"
-            } > "${env_file}"
-          - gitea-mirror-env
-          - "{{ gitea_mirror_env_file }}"
-          - "{{ gitea_mirror_bind_host }}"
-          - "{{ gitea_mirror_port | string }}"
-          - "{{ gitea_mirror_auth_url }}"
-          - "{{ gitea_mirror_version }}"
-      when: gitea_mirror_env_file_check.rc == 1
-      changed_when: true
-      no_log: true
+            if test ! -e "$1" && test -d "$1.ansible-old"; then
+              mv -T "$1.ansible-old" "$1"
+              echo recovered
+            fi
+          - gitea-mirror-recover
+          - "{{ gitea_mirror_install_dir }}"
+      register: gitea_mirror_recovery
+      changed_when: "'recovered' in gitea_mirror_recovery.stdout"
+      notify: Restart Gitea Mirror
 
     - name: Read installed Gitea Mirror version
       ansible.builtin.command:
@@ -201,12 +139,19 @@
           - exec
           - "{{ lxc_resolved_vmid }}"
           - --
-          - /usr/local/bin/bun
-          - -e
-          - "console.log(require('{{ gitea_mirror_install_dir }}/package.json').version)"
+          - bash
+          - -ceu
+          - |
+            set -o pipefail
+            if test -e "$1"; then
+              cd "$1"
+              /usr/local/bin/bun -e 'console.log(require("./package.json").version)' |
+                grep -Ex '[0-9]+[.][0-9]+[.][0-9]+'
+            fi
+          - gitea-mirror-version
+          - "{{ gitea_mirror_install_dir }}"
       register: gitea_mirror_installed_version
       changed_when: false
-      failed_when: gitea_mirror_installed_version.rc not in [0, 1]
 
     - name: Refuse destructive Gitea Mirror 2.x migration
       ansible.builtin.assert:
@@ -245,6 +190,61 @@
       when: gitea_mirror_sqlite_database.rc == 0
       changed_when: false
       failed_when: gitea_mirror_sqlite_integrity.stdout | trim != 'ok'
+
+    - name: Check Gitea Mirror environment file
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - test
+          - -f
+          - "{{ gitea_mirror_env_file }}"
+      register: gitea_mirror_env_file_check
+      changed_when: false
+      failed_when: gitea_mirror_env_file_check.rc not in [0, 1]
+
+    - name: Require the original Gitea Mirror secrets for existing data
+      ansible.builtin.assert:
+        that: gitea_mirror_sqlite_database.rc != 0 or gitea_mirror_env_file_check.rc == 0
+
+    - name: Create initial Gitea Mirror environment
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - bash
+          - -c
+          - |
+            set -eu
+            umask 077
+            env_file="$1"
+            bind_host="$2"
+            port="$3"
+            auth_url="$4"
+            version="$5"
+            secret="$(openssl rand -base64 32)"
+            {
+              printf '%s\n' 'NODE_ENV=production'
+              printf 'HOST=%s\n' "${bind_host}"
+              printf 'PORT=%s\n' "${port}"
+              printf '%s\n' 'DATABASE_URL=sqlite://data/gitea-mirror.db'
+              printf 'BETTER_AUTH_URL=%s\n' "${auth_url}"
+              printf 'BETTER_AUTH_SECRET=%s\n' "${secret}"
+              printf 'npm_package_version=%s\n' "${version}"
+            } > "${env_file}"
+          - gitea-mirror-env
+          - "{{ gitea_mirror_env_file }}"
+          - "{{ gitea_mirror_bind_host }}"
+          - "{{ gitea_mirror_port | string }}"
+          - "{{ gitea_mirror_auth_url }}"
+          - "{{ gitea_mirror_version }}"
+      when: gitea_mirror_env_file_check.rc == 1
+      changed_when: true
+      no_log: true
 
     - name: Install pinned Gitea Mirror release
       when: >-
@@ -292,6 +292,9 @@
                 new_dir="${install_dir}.ansible-new"
                 old_dir="${install_dir}.ansible-old"
                 backup_dir="${backup_root}/pre-${previous_version}-to-${version}"
+                if test -d "$old_dir" && test ! -e "$install_dir"; then
+                  mv "$old_dir" "$install_dir"
+                fi
                 rm -rf "${new_dir}" "${old_dir}"
                 mkdir -p "${new_dir}"
                 tar -xzf "${archive}" -C "${new_dir}" --strip-components=1
@@ -307,9 +310,10 @@
                   grep -q '^gitea-mirror.service'; then
                   had_service=1
                   systemctl stop gitea-mirror
+                  trap 'systemctl start gitea-mirror' EXIT
                 fi
-                rm -rf "${backup_dir}"
-                mkdir -p "${backup_dir}"
+                mkdir -p "$backup_root"
+                backup_dir="$(mktemp -d "$backup_dir.XXXXXXXX")"
                 if test -d "${install_dir}/data"; then
                   cp -a "${install_dir}/data" "${backup_dir}/data"
                   rm -rf "${new_dir}/data"
@@ -321,9 +325,9 @@
                 fi
                 if ! mv "${new_dir}" "${install_dir}"; then
                   test ! -d "${old_dir}" || mv "${old_dir}" "${install_dir}"
-                  test "${had_service}" -eq 0 || systemctl start gitea-mirror
                   exit 1
                 fi
+                trap - EXIT
                 if grep -q '^npm_package_version=' "${env_file}"; then
                   sed -i "s|^npm_package_version=.*|npm_package_version=${version}|" "${env_file}"
                 else
@@ -343,7 +347,7 @@
                     done
                   fi
                   if test "${health_failed}" -ne 0; then
-                    systemctl stop gitea-mirror || true
+                    systemctl stop gitea-mirror
                     rm -rf "${install_dir}"
                     test ! -d "${old_dir}" || mv "${old_dir}" "${install_dir}"
                     cp -a "${backup_dir}/gitea-mirror.env" "${env_file}"
@@ -513,7 +517,6 @@
       ansible.builtin.uri:
         url: "{{ gitea_mirror_health_url }}"
         status_code: 200
-        return_content: false
       register: gitea_mirror_health
       retries: 12
       delay: 5

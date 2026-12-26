@@ -157,3 +157,27 @@
 - name: Configure optional PXE proxy DHCP
   ansible.builtin.include_tasks: proxy.yml
   when: pxe_proxy_networks | length > 0
+
+- name: Retire only the managed PXE proxy when no networks remain
+  when: pxe_proxy_networks | length == 0
+  block:
+    - name: Identify the managed PXE proxy unit
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -ec
+          - |
+            unit=/etc/systemd/system/pxe-proxy.service
+            test -f "$unit" || exit 1
+            grep -Fx 'Description=PXE boot information proxy (no address allocation)' "$unit"
+      register: pxe_managed_proxy
+      failed_when: pxe_managed_proxy.rc not in [0, 1]
+      changed_when: false
+      check_mode: false
+
+    - name: Disable the managed PXE proxy
+      ansible.builtin.systemd_service:
+        name: pxe-proxy
+        enabled: false
+        state: stopped
+      when: pxe_managed_proxy.rc == 0

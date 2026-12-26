@@ -28,15 +28,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ spoolman_hostname }}"
-        lxc_vmid: "{{ spoolman_vmid }}"
-        lxc_storage: "{{ spoolman_storage }}"
-        lxc_template: "{{ spoolman_template }}"
-        lxc_cores: "{{ spoolman_cores }}"
-        lxc_memory: "{{ spoolman_memory }}"
-        lxc_disk: "{{ spoolman_disk }}"
-        lxc_bridge: "{{ spoolman_bridge }}"
-        lxc_vlan: "{{ spoolman_vlan }}"
-        lxc_tags: "{{ spoolman_tags | join(';') }}"
         lxc_packages:
           - build-essential
           - ca-certificates
@@ -94,7 +85,7 @@
     - name: Install pinned uv runtime
       when: >-
         spoolman_uv_installed.rc != 0 or
-        ('uv ' ~ spoolman_uv_version) not in spoolman_uv_installed.stdout
+        (spoolman_uv_installed.stdout | split)[:2] != ['uv', spoolman_uv_version]
       block:
         - name: Download pinned uv runtime
           ansible.builtin.get_url:
@@ -147,8 +138,10 @@
           - exec
           - "{{ lxc_resolved_vmid }}"
           - --
-          - grep
-          - -Fqx
+          - bash
+          - -c
+          - 'if test ! -e "$2" && test ! -L "$2"; then exit 1; fi; grep -Fqx -- "$1" "$2"'
+          - spoolman-check
           - "version = \"{{ spoolman_version }}\""
           - "{{ spoolman_install_dir }}/pyproject.toml"
       register: spoolman_installed_version
@@ -193,6 +186,9 @@
                 version="$3"
                 new_dir="${install_dir}.ansible-new"
                 old_dir="${install_dir}.ansible-old"
+                if test -d "$old_dir" && test ! -e "$install_dir"; then
+                  mv "$old_dir" "$install_dir"
+                fi
                 rm -rf "${new_dir}" "${old_dir}"
                 mkdir -p "${new_dir}"
                 unzip -q "${archive}" -d "${new_dir}"
@@ -214,6 +210,9 @@
                 printf '%s\n' "${version}" > "${new_dir}/.ansible-version"
                 if systemctl list-unit-files spoolman.service --no-legend |
                   grep -q '^spoolman.service'; then
+                  if systemctl is-active --quiet spoolman; then
+                    trap 'systemctl start spoolman' EXIT
+                  fi
                   systemctl stop spoolman
                 fi
                 if test -d "${install_dir}"; then
@@ -233,9 +232,9 @@
                 ); then
                   rm -rf "${install_dir}"
                   test ! -d "${old_dir}" || mv "${old_dir}" "${install_dir}"
-                  systemctl start spoolman || true
                   exit 1
                 fi
+                trap - EXIT
                 rm -rf "${old_dir}" "${archive}"
               - spoolman-deploy
               - "{{ spoolman_install_dir }}"
@@ -256,8 +255,10 @@
           - exec
           - "{{ lxc_resolved_vmid }}"
           - --
-          - grep
-          - -Fqx
+          - bash
+          - -c
+          - 'if test ! -e "$2" && test ! -L "$2"; then exit 1; fi; grep -Fqx -- "$1" "$2"'
+          - spoolman-check
           - "#!{{ spoolman_install_dir }}/.venv/bin/python"
           - "{{ spoolman_install_dir }}/.venv/bin/uvicorn"
       register: spoolman_venv_path
@@ -328,7 +329,6 @@
               if systemctl is-active --quiet spoolman; then
                 systemctl stop spoolman
                 if test "${was_active}" -eq 0; then
-                  was_active=1
                   trap 'systemctl start spoolman' EXIT
                 fi
               fi

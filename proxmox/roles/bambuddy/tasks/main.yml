@@ -23,15 +23,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ bambuddy_hostname }}"
-        lxc_vmid: "{{ bambuddy_vmid }}"
-        lxc_storage: "{{ bambuddy_storage }}"
-        lxc_template: "{{ bambuddy_template }}"
-        lxc_cores: "{{ bambuddy_cores }}"
-        lxc_memory: "{{ bambuddy_memory }}"
-        lxc_disk: "{{ bambuddy_disk }}"
-        lxc_bridge: "{{ bambuddy_bridge }}"
-        lxc_vlan: "{{ bambuddy_vlan }}"
-        lxc_tags: "{{ bambuddy_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - curl
@@ -44,6 +35,21 @@
         lxc_nfs_server: ""
         lxc_nfs_export: ""
         lxc_nfs_mountpoint: ""
+
+    - name: Refuse to initialize over an interrupted Bambuddy swap
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_resolved_vmid }}"
+          - --
+          - sh
+          - -c
+          - 'test -d "$1" || test ! -d "$1.ansible-old"'
+          - bambuddy-recovery
+          - "{{ bambuddy_install_dir }}"
+      changed_when: false
+      check_mode: false
 
     - name: Prepare Bambuddy account and application directory
       ansible.builtin.include_tasks: ../../../tasks/service_directories.yml
@@ -99,6 +105,19 @@
         bambuddy_managed_version.rc != 0 or
         bambuddy_managed_version.stdout | trim != bambuddy_version
 
+    - name: Prepare a separate Bambuddy build directory
+      ansible.builtin.include_tasks: ../../../tasks/service_directories.yml
+      vars:
+        service_directory_vmid: "{{ lxc_resolved_vmid }}"
+        service_directory_user: bambuddy
+        service_directory_home: "{{ bambuddy_install_dir }}"
+        service_directories:
+          - path: "{{ bambuddy_install_dir }}.ansible-new"
+            mode: "0755"
+      when: >-
+        bambuddy_managed_version.rc != 0 or
+        bambuddy_managed_version.stdout | trim != bambuddy_version
+
     - name: Install pinned Bambuddy release
       ansible.builtin.command:
         argv:
@@ -109,24 +128,46 @@
           - bash
           - -ceu
           - |
-            systemctl stop bambuddy 2>/dev/null || true
+            stage="$1.ansible-new"
+            old="$1.ansible-old"
             runuser -u bambuddy -- bash -ceu '
               directory="$1"
               version="$2"
+              find "$directory" -mindepth 1 -delete
               tar -xzf - -C "$directory" --strip-components=1
               python3 -m venv "$directory/venv"
               "$directory/venv/bin/pip" install --disable-pip-version-check -r "$directory/requirements.txt"
               cd "$directory/frontend"
               npm ci
               NODE_OPTIONS=--max-old-space-size=3072 npm run build
-              mkdir -p "$directory/data" "$directory/logs"
+              "$directory/venv/bin/python" -m uvicorn --version
               marker=$(mktemp "$directory/.version.XXXXXXXXXX")
               trap '\''rm -f "$marker"'\'' EXIT
               printf "%s\n" "$version" > "$marker"
               chmod 0644 "$marker"
               mv -Tf -- "$marker" "$directory/.ansible-version"
-            ' bambuddy-install "$1" "$2" < /root/ansible-bambuddy-release.tar.gz
+            ' bambuddy-install "$stage" "$2" < /root/ansible-bambuddy-release.tar.gz
             rm -f /root/ansible-bambuddy-release.tar.gz
+            if systemctl is-active --quiet bambuddy; then
+              systemctl stop bambuddy
+              trap 'systemctl start bambuddy' EXIT
+            fi
+            runuser -u bambuddy -- bash -ceu '
+              for item in .env data logs; do
+                rm -rf "$2/$item"
+                if test -e "$1/$item"; then
+                  cp -a "$1/$item" "$2/$item"
+                fi
+              done
+              mkdir -p "$2/data" "$2/logs"
+            ' bambuddy-data "$1" "$stage"
+            rm -rf "$old"
+            mv -T "$1" "$old"
+            if ! mv -T "$stage" "$1"; then
+              mv -T "$old" "$1"
+              exit 1
+            fi
+            trap - EXIT
           - bambuddy-install
           - "{{ bambuddy_install_dir }}"
           - "{{ bambuddy_version }}"
@@ -135,26 +176,28 @@
         bambuddy_managed_version.rc != 0 or
         bambuddy_managed_version.stdout | trim != bambuddy_version
 
-    - name: Render Bambuddy service on Proxmox host
-      ansible.builtin.template:
-        src: bambuddy.service.j2
-        dest: "/tmp/bambuddy.service-{{ lxc_resolved_vmid }}"
-        mode: "0600"
-      register: bambuddy_config_render
-
-    - name: Push Bambuddy service into container # noqa: no-handler
+    - name: Compare and install Bambuddy service inside the guest
       ansible.builtin.command:
         argv:
           - pct
-          - push
+          - exec
           - "{{ lxc_resolved_vmid }}"
-          - "/tmp/bambuddy.service-{{ lxc_resolved_vmid }}"
-          - /etc/systemd/system/bambuddy.service
-          - --perms
-          - "0644"
-      register: bambuddy_config_push
-      changed_when: true
-      when: bambuddy_config_render.changed
+          - --
+          - bash
+          - -ceu
+          - |
+            unit=/etc/systemd/system/bambuddy.service
+            staged=$(mktemp)
+            trap 'rm -f "$staged"' EXIT
+            cat > "$staged"
+            if ! cmp -s "$staged" "$unit"; then
+              install -m 0644 "$staged" "$unit"
+              echo changed
+            fi
+        stdin: "{{ lookup('template', 'bambuddy.service.j2') }}"
+        stdin_add_newline: false
+      register: bambuddy_service_install
+      changed_when: "'changed' in bambuddy_service_install.stdout"
 
     - name: Initialize Bambuddy environment without replacing local settings
       ansible.builtin.command:
@@ -196,7 +239,7 @@
       when: >-
         bambuddy_managed_version.rc != 0 or
         bambuddy_managed_version.stdout | trim != bambuddy_version or
-        bambuddy_config_push.changed | default(false) or
+        bambuddy_service_install.changed | default(false) or
         bambuddy_env_init.changed
 
     - name: Check Bambuddy service state
