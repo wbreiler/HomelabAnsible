@@ -197,12 +197,19 @@ def source_iso(spec, root):
                     with urllib.request.urlopen(spec["source_url"], timeout=60) as response:
                         shutil.copyfileobj(response, stream)
                     stream.close()
+                    downloaded = temporary.stat()
                     if digest(temporary) != spec["source_sha256"]:
                         raise ValueError("Source ISO SHA256 mismatch")
                     temporary.rename(path)
+                    # A same-directory rename preserves the verified file under the cache lock.
+                    published = path.lstat()
+                    if (not os.path.samestat(downloaded, published)
+                            or downloaded.st_size != published.st_size
+                            or downloaded.st_mtime_ns != published.st_mtime_ns):
+                        raise ValueError("Source ISO changed during publication")
                 finally:
                     temporary.unlink(missing_ok=True)
-        if digest(path) != spec["source_sha256"]:
+        elif digest(path) != spec["source_sha256"]:
             raise ValueError("Cached source ISO SHA256 mismatch")
     return path
 
