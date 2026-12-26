@@ -50,6 +50,22 @@ class WorkerTest(unittest.TestCase):
                 self.assertEqual(worker.recognize(job, range(worker.RATE * 305)), rows)
                 recognize.assert_called_once()
 
+    def test_whisper_loads_once_per_recording_with_unfinished_parts(self):
+        whisper, sherpa = Mock(), Mock()
+        whisper.WhisperModel.return_value.transcribe.return_value = ([], None)
+        with TemporaryDirectory() as directory, patch.dict("sys.modules", faster_whisper=whisper,
+                sherpa_onnx=sherpa, huggingface_hub=Mock()):
+            job = Path(directory)
+            audio = range(worker.RATE * 7200)
+            worker.recognize(job, audio)
+            whisper.WhisperModel.assert_called_once()
+            self.assertEqual(whisper.WhisperModel.return_value.transcribe.call_count, 24)
+            self.assertEqual(sherpa.OfflineSpeakerDiarization.call_count, 24)
+            worker.recognize(job, audio)
+            whisper.WhisperModel.assert_called_once()
+            worker.recognize(job, range(worker.RATE))
+            self.assertEqual(whisper.WhisperModel.call_count, 2)
+
     def test_two_hour_cloud_timeline_from_saved_parts(self):
         with TemporaryDirectory() as directory, patch("openai.OpenAI") as client:
             job = Path(directory)

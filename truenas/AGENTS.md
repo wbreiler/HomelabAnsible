@@ -96,7 +96,7 @@ appdata, and the Tdarr YouTube library.
   and allow the proxy hostname explicitly.
   Keep local inference behind the shared GPU queue. Verify a real completion before changing clients. See the
   [Magnitude guide](files/magnitude/SETUP.md).
-- `playbooks/transcribe.yml` owns the CUDA Whisper worker. Preserve per-job consent for OpenAI audio uploads and the private queue. See the [worker guide](files/transcribe/README.md).
+- `playbooks/transcribe.yml` owns the CUDA Whisper worker. Preserve per-job consent for OpenAI audio uploads and the private queue. Keep Whisper reuse inside one GPU child and speaker identification separate for each five-minute section. See the [worker guide](files/transcribe/README.md).
 - `playbooks/transcript-editor.yml` owns the private HTTPS editor and paired upload queue. Preserve proxy and login throttling, decoded audio limits, queue quotas, and the rolling cloud budget. Keep source recordings read-only and edits scoped to their jobs. Generate OpenAI summaries only on request from the saved transcript. Its GPU dashboard reads the unprivileged sampler’s metrics snapshot. Keep model credentials and chat storage out of the editor’s telemetry mount.
 - `playbooks/transcript-notify.yml` owns the separate Discord completion notifier. Keep the outgoing ping generic and the webhook in its private file mount.
 - Use `playbooks/gpu-dashboard.yml` for sampler and graph changes during active transcriptions. It updates the dashboard assets independently of the workers.

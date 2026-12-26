@@ -101,7 +101,10 @@ A wording correction changes the text only. Suggestions can be wrong when
 voices overlap. Text export includes confirmed labels. The worker keeps the
 original transcript and notes. Reopen the recording to continue saved edits.
 
-Long local jobs checkpoint each five-minute section. The editor refreshes every
+Long local jobs checkpoint each five-minute section. The GPU worker loads Whisper
+once for the unfinished sections of each recording. Each section still gets
+independent speaker labels. When all sections have checkpoints, the worker
+skips model loading. The editor refreshes every
 ten seconds while no passage is open for editing. Anonymous labels in long jobs
 include a part number. Confirmed names and voice matching span the recording.
 
