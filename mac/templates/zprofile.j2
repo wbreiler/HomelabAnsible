@@ -1,4 +1,16 @@
-eval "$({{ homebrew_prefix }}/bin/brew shellenv)"
+# macOS path_helper reorders PATH even when a tool inherits Homebrew's environment.
+if [[ ! -o interactive && $HOMEBREW_PREFIX == {{ homebrew_prefix }} &&
+      $HOMEBREW_CELLAR == "$HOMEBREW_PREFIX/Cellar" &&
+      $HOMEBREW_REPOSITORY == "{{ homebrew_prefix }}{% if homebrew_prefix == '/usr/local' %}/Homebrew{% endif %}" &&
+      $INFOPATH == "$HOMEBREW_PREFIX/share/info:"* && -z $MANPATH ]]; then
+    fpath[1,0]="$HOMEBREW_PREFIX/share/zsh/site-functions"
+    export FPATH
+    if [[ ${PATH}: != "$HOMEBREW_PREFIX/bin:$HOMEBREW_PREFIX/sbin:"* ]]; then
+        path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" "${path[@]}")
+    fi
+else
+    eval "$({{ homebrew_prefix }}/bin/brew shellenv)"
+fi
 
 # Added by Antigravity CLI installer
 export PATH="$HOME/.local/bin:$PATH"

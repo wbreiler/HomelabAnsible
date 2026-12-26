@@ -91,6 +91,29 @@ class MacDevTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual('alias compose="container-compose"' in render('zshrc', arch), arch == 'arm64')
 
+    def test_noninteractive_login_reuses_complete_homebrew_environment(self):
+        for arch, prefix, repo in [('arm64', '/opt/homebrew', '/opt/homebrew'),
+                                   ('x86_64', '/usr/local', '/usr/local/Homebrew')]:
+            source = render('zprofile', arch).replace(prefix + '/bin/brew shellenv', 'echo used_brew=1')
+            env = dict(HOME='/Users/Test User', PATH='/usr/bin:/bin', HOMEBREW_PREFIX=prefix,
+                       HOMEBREW_CELLAR=prefix + '/Cellar', HOMEBREW_REPOSITORY=repo,
+                       FPATH=prefix + '/share/zsh/site-functions', INFOPATH=prefix + '/share/info:')
+
+            def profile(**changes):
+                command = source + '\nprint -r -- "${used_brew:-0} $PATH"'
+                return subprocess.check_output(['/bin/zsh', '-fc', command], text=True,
+                                               env={**env, **changes}).strip()
+
+            expected = f"{prefix}/bin:{prefix}/sbin:/usr/bin:/bin"
+            self.assertEqual(profile(), f"0 /Users/Test User/.local/bin:{expected}")
+            self.assertEqual(profile(PATH=expected), profile())
+            self.assertEqual(profile(FPATH='/custom:' + env['FPATH']), profile())
+            output = subprocess.check_output(['/bin/zsh', '-fc', source + '\nprint -r -- "$fpath[1] $fpath[2]"'],
+                                             env={**env, 'FPATH': '/custom'}, text=True)
+            self.assertEqual(output.strip(), env['FPATH'] + ' /custom')
+            self.assertTrue(profile(HOMEBREW_PREFIX='').startswith('1 '))
+            self.assertTrue(profile(MANPATH='/custom').startswith('1 '))
+
     def test_supported_packages_and_local_access(self):
         defaults = load('roles/mac_dev/defaults/main.yml')
         self.assertNotIn('container-compose', defaults['mac_dev_formulae'])
