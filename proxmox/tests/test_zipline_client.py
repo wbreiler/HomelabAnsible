@@ -27,12 +27,20 @@ class Response:
 
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "shot.png"
-    path.write_bytes(b"png-content")
+    image = b"png-content\x00\xff" * 15000
+    path.write_bytes(image)
 
     def send(request, timeout):
         assert request.get_header("Authorization") == "private-token"
         assert request.get_header("User-agent") == "Wbreiler-Screenshot-Uploader/1.0"
-        assert b'name="file"' in request.data and b"png-content" in request.data
+        boundary = request.get_header("Content-type").split("boundary=")[1].encode()
+        blocks = list(request.data)
+        assert max(map(len, blocks)) <= 64 * 1024
+        body = b"".join(blocks)
+        assert int(request.get_header("Content-length")) == len(body)
+        assert body == (b"--" + boundary + b'\r\nContent-Disposition: form-data; name="file"; '
+                        b'filename="screenshot.png"\r\nContent-Type: image/png\r\n\r\n'
+                        + image + b"\r\n--" + boundary + b"--\r\n")
         assert request.get_header("X-zipline-extensionless") == "true"
         assert timeout == 60
         return Response()

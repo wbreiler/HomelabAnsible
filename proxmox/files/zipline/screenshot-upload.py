@@ -15,14 +15,23 @@ TOKEN_FILE = Path.home() / ".config/zipline/token"
 
 def upload(path, token):
     boundary = uuid.uuid4().hex
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
-            'filename="screenshot.png"\r\nContent-Type: image/png\r\n\r\n').encode()
-    body += path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-    request = urllib.request.Request(ENDPOINT, data=body, headers={
+    prefix = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+              'filename="screenshot.png"\r\nContent-Type: image/png\r\n\r\n').encode()
+    suffix = f"\r\n--{boundary}--\r\n".encode()
+
+    def body():
+        yield prefix
+        with path.open("rb") as image:
+            while block := image.read(64 * 1024):
+                yield block
+        yield suffix
+
+    request = urllib.request.Request(ENDPOINT, data=body(), headers={
         "Authorization": token,
         "User-Agent": "Wbreiler-Screenshot-Uploader/1.0",
         "x-zipline-extensionless": "true",
         "Content-Type": "multipart/form-data; boundary=" + boundary,
+        "Content-Length": str(len(prefix) + path.stat().st_size + len(suffix)),
     })
     with urllib.request.urlopen(request, timeout=60) as response:
         url = json.load(response)["files"][0]["url"]
