@@ -87,7 +87,8 @@ entries. The dev role copies all three documents to `~/Developer/`.
 Files under `files/` are copied, and files under `templates/` are rendered:
 
 - `templates/zshrc.j2` and `templates/zprofile.j2` provide the shell environment,
-  aliases, Homebrew, and pyenv setup.
+  aliases, Homebrew, and pyenv setup. Preserve native PATH precedence for
+  noninteractive tools that inherit Homebrew settings.
 - `ssh_config` contains homelab host/network rules and conditional 1Password
   agent wiring. Without the local socket it preserves the default agent.
 - `ssh_public_keys/*.pub` are user-authorized public selectors. Never add

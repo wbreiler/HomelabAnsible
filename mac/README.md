@@ -156,6 +156,9 @@ Private keys, passwords, tokens, and authenticated sessions are never copied.
 
 The dev role renders `.zshrc` and `.zprofile` from templates,
 with backups of existing files.
+Noninteractive login shells reuse a complete Homebrew environment and restore
+the native binary paths after macOS reorders them. Interactive sessions and
+shells with incomplete settings still run `brew shellenv`.
 It configures the existing Git identity and creates `~/Developer`. Its shell
 preserves a forwarded SSH agent unless a local 1Password socket exists.
 Review the static hosts in `roles/mac_dev/tasks/hosts.yml` before applying them.
