@@ -32,6 +32,12 @@ class NetdataIntegration(unittest.TestCase):
         self.assertEqual(tools[0], self.connections[0])
         self.assertEqual(model['access_grants'], [])
 
+    def test_duplicate_connections_fail_before_replacement(self):
+        self.settings['observers'] = [dict(id='observer', name='Linux', url='fixture', token='fixture')]
+        for ident in (webui.PREFIX, 'observer'):
+            with self.assertRaises(ValueError):
+                webui.desired_config(self.current, [{'info': {'id': ident}}] * 2, self.settings)
+
     def test_reapplication_is_idempotent_and_key_stays_out_of_tools_and_prompt(self):
         first = webui.desired_config(self.current, self.connections, self.settings)
         second = webui.desired_config(first[0], first[1], self.settings)
@@ -69,6 +75,8 @@ class NetdataIntegration(unittest.TestCase):
         self.assertEqual(first[1][-1]['key'], 'private-observer-token')
         self.assertNotIn('private-observer-token', str(first[2]))
         self.assertIn('server:homelab-apps', first[2]['meta']['toolIds'])
+        self.assertIn('Linux apps', first[2]['params']['system'])
+        self.assertNotIn('TrueNAS observers', first[2]['params']['system'])
         self.assertEqual(first[1][-1]['config']['function_name_filter_list'],
                          ['list_apps', 'get_app_health', 'get_app_logs'])
 
@@ -99,6 +107,9 @@ class NetdataIntegration(unittest.TestCase):
         self.assertIn('homelab_repairs', model['meta']['toolIds'])
         self.assertIn('action button is the approval boundary', ' '.join(model['params']['system'].split()))
         self.assertEqual(model['meta']['actionIds'], ['homelab_repair_controls'])
+        saved = copy.deepcopy(model)
+        del saved['meta']['actionIds']
+        self.assertFalse(webui.model_matches(saved, model))
         self.assertNotIn('call approve_repair', model['params']['system'])
         self.assertNotIn('You cannot install, restart, repair', model['params']['system'])
         self.assertNotIn('private repair credential', str(first))

@@ -451,6 +451,7 @@ def review_text(plan):
     expires = datetime.fromtimestamp(plan['expires'], timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     text = (f"### Repair review: {plan['app']}\n\n"
             f"**{plan['host']} · {plan['action']} · {plan['status'].replace('_', ' ')}**\n\n"
+            f"Resource: `{plan['resource']}` · Record ID: `{plan['record_id']}`\n\n"
             f"Proposal: `{plan['id']}` · Expires: {expires}\n\n"
             + '```json\n' + json.dumps(plan['diff'], indent=2) + '\n```\n\n'
             + '\n'.join(f"{i}. {step}" for i, step in enumerate(plan.get('steps', []), 1))

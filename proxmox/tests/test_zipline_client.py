@@ -12,6 +12,10 @@ client = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(client)
 
 
+if not __debug__:
+    raise RuntimeError("Run upload checks without Python optimization")
+
+
 class Response:
     url = "https://i.wbreiler.com/example.png"
 
@@ -53,5 +57,14 @@ with tempfile.TemporaryDirectory() as directory:
             raise AssertionError("Unexpected host was accepted")
         except ValueError:
             pass
+
+    for result in (None, {}, {"files": []}, {"files": [None]}, {"files": [{"url": 1}]}):
+        with patch.object(client.urllib.request, "urlopen", return_value=Response()), patch.object(
+                Response, "read", return_value=json.dumps(result).encode()):
+            try:
+                client.upload(path, "private-token")
+                raise AssertionError("Malformed upload response accepted")
+            except ValueError:
+                pass
 
 print("Multipart upload, URL parsing, and unexpected-host rejection passed")

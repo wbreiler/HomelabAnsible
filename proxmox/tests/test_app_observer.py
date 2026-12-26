@@ -2,7 +2,6 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
-import socket
 import struct
 import threading
 import unittest
@@ -57,6 +56,34 @@ class StatusSocket:
 class Observations(unittest.TestCase):
     def setUp(self):
         self.app = observer.Observer(config())
+
+    def test_reserved_name_and_invalid_nested_responses(self):
+        cfg = config()
+        cfg['apps']['all'] = cfg['apps'].pop('unconfigured')
+        with self.assertRaises(ValueError):
+            observer.Observer(cfg)
+        for kind, replies in [('arr', [{}, [None]]), ('arr', [{}, [], []]), ('json_health', [[]]),
+                              ('forgejo', [{'status': 'pass', 'checks': {'database': [None]}}]),
+                              ('sabnzbd', [None])]:
+            cfg = config()
+            cfg['apps'].pop('other')
+            cfg['apps']['sonarr']['kind'] = kind
+            with self.subTest(kind=kind), patch.object(observer, 'read_url', side_effect=replies):
+                rows = observer.Observer(cfg).health('all')['apps']
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(rows[0]['status'], 'unknown')
+                self.assertIn('error', rows[0])
+
+    def test_mixed_log_sources_use_one_time_scale_before_limiting(self):
+        cfg = config()
+        cfg['apps']['other'].update(logs=[{'host': 'node', 'job': 'other'}], containers=['other'])
+        rows = {'data': {'result': [{'values': [['1767225600000000002', 'ERROR later']]}]}}
+        with patch.object(observer, 'read_url', return_value=rows), patch.object(
+                observer, 'docker_get', return_value=b'2026-01-01T00:00:00.000000001Z WARN earlier\n'):
+            result = observer.Observer(cfg).logs('other', limit=1)
+        self.assertEqual(result['entries'][0]['time_kind'], 'loki_ingestion')
+        self.assertIn('existing_loki_sources', result['coverage'])
+        self.assertIn('docker_recent_tail', result['coverage'])
 
     def test_rejects_redirects_without_forwarding_credentials(self):
         request = urllib.request.Request('http://192.0.2.1', headers={'X-Api-Key': 'private'})

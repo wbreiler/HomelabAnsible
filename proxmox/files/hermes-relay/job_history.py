@@ -80,7 +80,9 @@ def update(db, node, report):
     if state not in {'inspect': {'proposed','closed'}, 'approved': {'running','closed'},
                      'running': {'closed'}}.get(old, set()):
         raise ValueError('invalid transition')
-    evidence, proposal = str(report['evidence'])[:650], str(report.get('proposal', ''))[:250]
+    evidence, proposal = str(report['evidence'])[:650], str(report.get('proposal', ''))
+    if len(proposal) > 250 or (state == 'proposed' and not proposal.strip()):
+        raise ValueError('invalid retry proposal length')
     changed = db.execute(
         """UPDATE jobs SET state=?,
             evidence=CASE WHEN state IN ('approved','running')

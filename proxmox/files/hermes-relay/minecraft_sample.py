@@ -6,7 +6,10 @@ import subprocess
 import time
 
 root = Path('/opt/minecraft')
-running = (root / '.running_version').read_text().strip()
+try:
+    running = (root / '.running_version').read_text().strip()
+except FileNotFoundError:
+    running = ''
 unit = 'minecraft@atm10.service'
 state = subprocess.run(['systemctl', 'is-active', unit], capture_output=True, text=True).stdout.strip()
 events = []

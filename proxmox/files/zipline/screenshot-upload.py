@@ -5,7 +5,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 import uuid
 
@@ -34,8 +33,12 @@ def upload(path, token):
         "Content-Length": str(len(prefix) + path.stat().st_size + len(suffix)),
     })
     with urllib.request.urlopen(request, timeout=60) as response:
-        url = json.load(response)["files"][0]["url"]
-    if not url.startswith("https://i.wbreiler.com/"):
+        result = json.load(response)
+    files = result.get("files") if isinstance(result, dict) else None
+    if not isinstance(files, list) or not files or not isinstance(files[0], dict):
+        raise ValueError("Server returned no image")
+    url = files[0].get("url")
+    if not isinstance(url, str) or not url.startswith("https://i.wbreiler.com/"):
         raise ValueError("Server returned an unexpected image URL")
     return url
 
@@ -62,6 +65,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, urllib.error.URLError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"Screenshot upload failed: {error}", file=sys.stderr)
         sys.exit(1)

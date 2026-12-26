@@ -1,3 +1,5 @@
+import json
+import runpy
 import sqlite3
 import sys
 import tempfile
@@ -26,6 +28,8 @@ class BackupJobs(unittest.TestCase):
         jobs.describe(db, 7, approve=True)
         self.assertEqual(jobs.work(db, 'atlas')[0][3], 'inspect')
         report = dict(id=7, previous='inspect', state='proposed', evidence='timeout', proposal='Retry VM 12')
+        with self.assertRaises(ValueError):
+            jobs.update(db, 'atlas', dict(report, proposal='x' * 251))
         jobs.update(db, 'wrong-node', report)
         self.assertEqual(jobs.work(db, 'atlas')[0][3], 'inspect')
         jobs.update(db, 'atlas', report)
@@ -43,6 +47,24 @@ class BackupJobs(unittest.TestCase):
         full = jobs.describe(db, 7, detailed=True)
         self.assertIn('Original alert: Backup failed', full)
         self.assertIn('Job ID: backup-demo', full)
+
+    def test_stopped_game_without_version_still_returns_state(self):
+        script = Path(worker.__file__).with_name('minecraft_sample.py')
+        commands = [SimpleNamespace(stdout='inactive\n'), SimpleNamespace(returncode=1, stdout='')]
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch('builtins.print') as output, \
+                patch('subprocess.run', side_effect=commands):
+            runpy.run_path(str(script))
+        sample = json.loads(output.call_args.args[0])
+        self.assertEqual((sample['state'], sample['file_id']), ('inactive', ''))
+
+    def test_oversized_retry_is_closed_without_an_intent(self):
+        cfg = {'node': 'atlas', 'schedules': {'backup-demo': 'store'}}
+        row = [7, 'backup-demo', int(time.time()), 'inspect', '', None]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(worker, 'inspect', return_value=(
+                'task', {}, [], 'timeout', 'x' * 251)):
+            report = worker.handle(row, cfg, Path(tmp))
+            self.assertEqual(report['state'], 'closed')
+            self.assertFalse(list(Path(tmp).iterdir()))
 
     def test_classifies_storage_and_ambiguous_tasks(self):
         guests, reason, eligible = worker.classify("ERROR: Backup of VM 141 failed - storage 'pilot' is disabled")

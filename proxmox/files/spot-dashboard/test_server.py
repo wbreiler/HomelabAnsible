@@ -50,27 +50,25 @@ class StorageStatusTests(unittest.TestCase):
 
     def test_selected_pbs_datastore_counts_only_visible_backup_tasks(self):
         stores = [{"name": "mneme", "state": "Ready"}, {"name": "other", "state": "Ready"}]
-        with patch("server.Proxmox") as client_class:
-            client = client_class()
-            client.origins = ["https://pbs.example"]
-            client.read.return_value = {"demo": False, "storage": stores}
-            client.get.side_effect = [
-                {"/system/tasks": {"Sys.Audit": False}},
-                [{"worker_type": "backup"}, {"worker_type": "syncjob"}],
-            ]
-            result = read_pbs(client, "mneme")
-            self.assertEqual(result["storage"], stores[:1])
-            self.assertEqual(result["active_backups"], 1)
-            self.assertIn("store=mneme&typefilter=backup&running=true", client.get.call_args.args[1])
+        client = Mock()
+        client.origins = ["https://pbs.example"]
+        client.read.return_value = {"demo": False, "storage": stores}
+        client.get.side_effect = [
+            {"/system/tasks": {"Sys.Audit": False}},
+            [{"worker_type": "backup"}, {"worker_type": "syncjob"}],
+        ]
+        result = read_pbs(client, "mneme")
+        self.assertEqual(result["storage"], stores[:1])
+        self.assertEqual(result["active_backups"], 1)
+        self.assertIn("store=mneme&typefilter=backup&running=true", client.get.call_args.args[1])
 
     def test_pbs_without_task_audit_does_not_report_zero_backups(self):
-        with patch("server.Proxmox") as client_class:
-            client = client_class()
-            client.origins = ["https://pbs.example"]
-            client.read.return_value = {"demo": False, "storage": [{"name": "mneme"}]}
-            client.get.return_value = {}
-            self.assertIsNone(read_pbs(client, "mneme")["active_backups"])
-            self.assertEqual(client.get.call_count, 1)
+        client = Mock()
+        client.origins = ["https://pbs.example"]
+        client.read.return_value = {"demo": False, "storage": [{"name": "mneme"}]}
+        client.get.return_value = {}
+        self.assertIsNone(read_pbs(client, "mneme")["active_backups"])
+        self.assertEqual(client.get.call_count, 1)
 
     def test_truenas_keeps_degraded_and_unhealthy_pools_visible(self):
         result = summarize_truenas([

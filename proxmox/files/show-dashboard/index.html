@@ -238,13 +238,16 @@
   }
 
   async function refresh() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch('/status', {cache: 'no-store'});
+      const response = await fetch('/status', {cache: 'no-store', signal: controller.signal});
       if (!response.ok) throw new Error('Dashboard unavailable');
       render(await response.json());
     } catch (error) {
       set('status', 'Connection lost. Retrying…');
     } finally {
+      clearTimeout(timeout);
       setTimeout(refresh, 60000);
     }
   }

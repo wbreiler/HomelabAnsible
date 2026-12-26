@@ -21,12 +21,6 @@ class DebianProxy(BaseHTTPRequestHandler):
     def do_CONNECT(self):
         self.send_error(403)
 
-    def do_GET(self):
-        self.forward()
-
-    def do_HEAD(self):
-        self.forward()
-
     def forward(self):
         match = DEBIAN_URL.fullmatch(self.path)
         if not match:
@@ -66,6 +60,8 @@ class DebianProxy(BaseHTTPRequestHandler):
             self.log_error("Cache transfer failed: %s", error)
         finally:
             connection.close()
+
+    do_GET = do_HEAD = forward
 
 
 class DebianProxyServer(ThreadingHTTPServer):

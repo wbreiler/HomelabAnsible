@@ -179,6 +179,11 @@ class SharedClipsTest(unittest.TestCase):
                   patch.object(clips, "UPLOADS", uploads), patch.object(clips, "sql"),
                   patch.object(clips, "thumbnail", return_value=b"jpeg") as frame):
                 sig = clips.signature(source)
+                saved = source.rename(live / "original")
+                source.write_bytes(b"other revision")
+                with self.assertRaises(InterruptedError):
+                    clips.matching_version(source.name, sig, ["version-1"])
+                saved.replace(source)
                 self.assertEqual(clips.matching_version(source.name, sig, ["version-1"]), "version-1")
                 entry = {"snapshot": "version-1", "sig": sig, "id": "a" * 32, "storage": "shared-clip.webm"}
                 self.assertTrue(clips.publish(source, entry, "b" * 32, "owner"))
@@ -256,7 +261,8 @@ class SharedClipsTest(unittest.TestCase):
             with (patch.object(clips, "APP", root), patch.object(clips, "STATE", root / "state"),
                   patch.object(clips, "scan_tree", return_value=(current, [])),
                   patch.object(clips, "retained_versions", return_value={"snap": "nas:/snapshot"}),
-                  patch.object(clips, "matching_version", return_value="snap"), patch.object(clips, "sql", return_value="owner-id"),
+                  patch.object(clips, "matching_version", side_effect=[InterruptedError(), "snap", "snap"]),
+                  patch.object(clips, "sql", return_value="owner-id"),
                   patch.object(clips, "ready_previews", side_effect=lambda: {
                       entry["storage"].rsplit(".", 1)[0] + ".mp4" for entry in
                       clips.json.loads(clips.STATE.read_text())["files"].values() if "storage" in entry}),
@@ -274,6 +280,8 @@ class SharedClipsTest(unittest.TestCase):
                 clips.reconcile()
                 publish.assert_not_called()
                 clock.return_value = 21
+                clips.reconcile()
+                self.assertNotIn("unmatched", clips.json.loads(clips.STATE.read_text())["files"]["My clip.mp4"])
                 clips.reconcile()
                 clips.reconcile()
                 clips.reconcile()

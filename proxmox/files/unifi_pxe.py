@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Preview or apply narrowly scoped UniFi DHCP network-boot settings over SSH."""
 import argparse
-import copy
 import datetime
 import ipaddress
 import json
@@ -90,9 +89,7 @@ def remote_main(payload):
             raise RuntimeError("Network changed since preview; rerun after review")
         request("/" + original["_id"], patch)
         saved = next(n for n in request() if n["_id"] == original["_id"])
-        expected = copy.deepcopy(original)
-        expected.update(patch)
-        if saved != expected:
+        if saved != {**original, **patch}:
             raise RuntimeError(f"Unexpected network readback; inspect {backup} before continuing")
         print(f"Verified {original['name']}", flush=True)
     if plan(payload["config"], request()):

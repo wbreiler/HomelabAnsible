@@ -135,13 +135,16 @@ def matching_version(name, expected, versions):
         with os.fdopen(fd, "rb") as original, candidate.open("rb") as retained:
             active = os.fstat(original.fileno())
             if not stat.S_ISREG(active.st_mode) or [active.st_ino, active.st_size, active.st_mtime_ns] != expected:
-                return None
+                raise InterruptedError("Clip changed before comparison")
             while True:
                 block = original.read(1024 * 1024)
-                if retained.read(1024 * 1024) != block:
+                matches = retained.read(1024 * 1024) == block
+                if not matches or not block:
                     break
-                if not block:
-                    return version if signature(live) == expected else None
+            if signature(live) != expected:
+                raise InterruptedError("Clip changed during comparison")
+            if matches:
+                return version
     return None
 
 
@@ -433,7 +436,6 @@ def reconcile(manifest=None, mode=None):
             del files[name]
             save(state)
     owner = json.loads((APP / "admin.json").read_text())["username"]
-    user = None
     structure_changed = folders != state.get("directories")
     if structure_changed or any(not entry.get("published") for entry in files.values()):
         user = sql('SELECT id FROM "User" WHERE username=' + literal(owner) + ';')
@@ -457,7 +459,7 @@ def reconcile(manifest=None, mode=None):
                 continue
             try:
                 version = matching_version(name, sig, candidates)
-            except FileNotFoundError:
+            except (FileNotFoundError, InterruptedError):
                 continue  # The opt-in source moved during comparison.
             if version is None:
                 entry["unmatched"] = list(versions)

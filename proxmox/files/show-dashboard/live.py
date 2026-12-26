@@ -120,16 +120,16 @@ def icloud_events(now, username, password, calendar_name):
 
 
 def snapshot(now, calendar_source):
-    def read(call, *args):
+    def read(label, call, *args):
         try:
             return call(*args)
         except Exception as error:
             # The calendar library can raise provider-specific errors containing private URLs.
-            print(f"{call.__name__} failed: {type(error).__name__}", flush=True)
+            print(f"{label} failed: {type(error).__name__}", flush=True)
             return None
 
     with ThreadPoolExecutor(max_workers=3) as worker:
-        forecast = worker.submit(read, weather, int(now.timestamp()) // 600, now.tzinfo.key)
-        phase = worker.submit(read, moon, now.date(), now.utcoffset() / timedelta(hours=1))
-        events = worker.submit(read, calendar_source, now)
+        forecast = worker.submit(read, "weather", weather, int(now.timestamp()) // 600, now.tzinfo.key)
+        phase = worker.submit(read, "moon", moon, now.date(), now.utcoffset() / timedelta(hours=1))
+        events = worker.submit(read, "calendar", calendar_source, now)
         return {"weather": forecast.result(), "moon": phase.result(), "agenda": events.result(), "demo": False}

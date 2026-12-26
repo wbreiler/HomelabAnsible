@@ -18,7 +18,8 @@ def missing_records(desired, existing):
     missing = []
     for record in desired:
         name = record["domain"]
-        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", name) or len(name) > 127:
+        if len(name) > 127 or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                                      for label in name.split(".")):
             raise ValueError(f"Invalid DNS name: {name!r}")
         ipaddress.IPv4Address(record["ipv4Address"])
         if name in names:

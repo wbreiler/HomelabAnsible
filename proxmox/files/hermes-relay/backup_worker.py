@@ -129,6 +129,8 @@ def handle(row, cfg, state_dir):
     if 'fleecing' in job:
         options['fleecing'] = '0'
     selection = [upid, guests, options]
+    if len(plan) > 250:
+        return report('closed', 'Retry unavailable. The guest list exceeds the review limit. ' + evidence)
     if previous == 'inspect':
         if plan:
             atomic_json(intent, selection)

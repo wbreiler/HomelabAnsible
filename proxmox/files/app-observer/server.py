@@ -170,6 +170,12 @@ def docker_lines(raw):
     return b''.join(chunks).decode('utf-8', 'replace').splitlines()
 
 
+def response_object(value):
+    if not isinstance(value, dict):
+        raise Unavailable('invalid upstream response')
+    return value
+
+
 def select_fields(data, keys, secrets=()):
     return {k: safe_text(data[k], secrets) if isinstance(data[k], str) else data[k]
             for k in keys if k in data and isinstance(data[k], (bool, int, float, str, type(None)))}
@@ -183,7 +189,7 @@ class Observer:
         if len(config['token']) < 32 or not self.apps or len(self.apps) > 80:
             raise ValueError('Invalid observer configuration')
         for name, app in self.apps.items():
-            if not NAME.fullmatch(name) or not NAME.fullmatch(app['host']):
+            if name == 'all' or not NAME.fullmatch(name) or not NAME.fullmatch(app['host']):
                 raise ValueError('Invalid app or host name')
             if app.get('kind') not in ['arr', 'sabnzbd', 'forgejo', 'json_health', 'http', 'docker', 'minecraft', 'unknown']:
                 raise ValueError('Unknown health adapter')
@@ -252,35 +258,38 @@ class Observer:
                 result['checks']['version'] = safe_text(status.get('version', ''), self.secrets)
                 issues = {}
                 for issue in health:
-                    severity = issue.get('type')
+                    severity = response_object(issue).get('type')
                     if severity not in ('warning', 'error', 'notice'):
                         severity = 'unknown'
                     issues[severity] = issues.get(severity, 0) + 1
                 result['checks']['health_issues'] = issues
                 result['status'] = 'degraded' if health else 'healthy'
                 if app.get('queue', True):
-                    queue = read_url(url + prefix + '/queue/status', headers)
+                    queue = response_object(read_url(url + prefix + '/queue/status', headers))
                     result['checks']['queue'] = select_fields(queue, ['totalCount', 'count', 'unknownCount', 'errors', 'warnings', 'unknownErrors', 'unknownWarnings'], self.secrets)
                     if any(queue.get(k) for k in ['errors', 'warnings', 'unknownErrors', 'unknownWarnings']):
                         result['status'] = 'degraded'
                 result['scope'] = 'Application self-checks and aggregate queue state, not a test download or import.'
             elif kind == 'sabnzbd':
                 query = urllib.parse.urlencode({'mode': 'queue', 'output': 'json', 'limit': 1, 'apikey': app['key']})
-                queue = read_url(url + '/api?' + query).get('queue')
+                queue = response_object(read_url(url + '/api?' + query)).get('queue')
                 if not isinstance(queue, dict) or 'status' not in queue:
                     raise Unavailable('invalid queue response')
                 result['checks']['queue'] = select_fields(queue, ['status', 'paused', 'noofslots', 'speed', 'mb', 'mbleft', 'diskspace1', 'diskspace2', 'diskspace1_norm', 'diskspace2_norm'], self.secrets)
                 result['status'] = 'responsive'
                 result['scope'] = 'Queue API responds. Paused or idle is not an outage. No test download was performed.'
             elif kind in ['forgejo', 'json_health']:
-                data = read_url(url)
+                data = response_object(read_url(url))
                 expected = 'pass' if kind == 'forgejo' else app.get('healthy_status', 'healthy')
                 state = data.get('status')
                 result['checks']['reported_status'] = safe_text(state, self.secrets)
                 if kind == 'forgejo':
+                    checks = response_object(data.get('checks', {}))
+                    if not all(isinstance(values, list) for values in checks.values()):
+                        raise Unavailable('invalid dependency response')
                     result['checks']['dependencies'] = {
-                        safe_text(k): [{'status': safe_text(v.get('status'))} for v in values[:5]]
-                        for k, values in data.get('checks', {}).items() if isinstance(values, list)}
+                        safe_text(k): [{'status': safe_text(response_object(v).get('status'), self.secrets)} for v in values[:5]]
+                        for k, values in checks.items()}
                 result['status'] = 'healthy' if state == expected else 'degraded' if state in ['fail', 'unhealthy'] else 'unknown'
                 result['scope'] = 'Built-in application health endpoint and only the dependencies it checks.'
             elif kind == 'http':
@@ -295,9 +304,9 @@ class Observer:
                 states = []
                 for container in app['containers']:
                     data = docker_get('/containers/' + container + '/json')
-                    state = data['State']
+                    state = response_object(data['State'])
                     states.append({'container': container, **select_fields(state, ['Status', 'Running', 'Restarting', 'OOMKilled', 'ExitCode', 'StartedAt', 'FinishedAt'], self.secrets),
-                                   'healthcheck': state.get('Health', {}).get('Status', 'not_configured'),
+                                   'healthcheck': response_object(state.get('Health', {})).get('Status', 'not_configured'),
                                    'restart_count': data.get('RestartCount')})
                 result['checks']['containers'] = states
                 bad = any(x['Status'] != 'running' or x['healthcheck'] == 'unhealthy' or x.get('OOMKilled') for x in states)
@@ -322,6 +331,7 @@ class Observer:
             raise ValueError('minutes must be 1..60 and limit 1..50')
         result = {'app': name, 'observed_at': now(), 'minutes': minutes, 'limit': limit, 'entries': [], 'coverage': 'not_collected'}
         candidates = []
+        coverage = set()
         try:
             for source in app.get('logs', []):
                 selector = '{' + ','.join(k + '=' + json.dumps(v) for k, v in source.items()) + '}'
@@ -332,9 +342,13 @@ class Observer:
                     rows = read_url('http://127.0.0.1:3101/loki/api/v1/query_range?' + params)['data']['result']
                     for row in rows:
                         for stamp, line in row['values']:
-                            candidates.append((stamp, line, 'loki_ingestion'))
-                    result['coverage'] = 'existing_loki_sources'
-                except (Unavailable, KeyError, TypeError, ValueError):
+                            if not isinstance(line, str):
+                                raise ValueError('invalid log entry')
+                            stamp_ns = int(stamp)
+                            timestamp = datetime.fromtimestamp(stamp_ns / 1e9, timezone.utc).isoformat()
+                            candidates.append((stamp_ns, timestamp, line, 'loki_ingestion'))
+                    coverage.add('existing_loki_sources')
+                except (Unavailable, KeyError, TypeError, ValueError, OverflowError, OSError):
                     result.setdefault('unavailable_sources', []).append(source)
             for container in app.get('containers', []):
                 params = urllib.parse.urlencode({'stdout': 1, 'stderr': 1, 'timestamps': 1, 'since': int(time.time()) - minutes * 60, 'tail': 200})
@@ -342,14 +356,21 @@ class Observer:
                     raw = docker_get('/containers/' + container + '/logs?' + params, raw=True)
                     for line in docker_lines(raw):
                         stamp, _, text = line.partition(' ')
-                        candidates.append((stamp, text, 'docker_event'))
-                    result['coverage'] = 'docker_recent_tail'
+                        match = re.fullmatch(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z', stamp)
+                        if not match:
+                            raise ValueError('invalid Docker timestamp')
+                        seconds = datetime.fromisoformat(match[1] + '+00:00').timestamp()
+                        stamp_ns = int(seconds) * 10**9 + int((match[2] or '').ljust(9, '0'))
+                        candidates.append((stamp_ns, stamp, text, 'docker_event'))
+                    coverage.add('docker_recent_tail')
                 except (Unavailable, KeyError, TypeError, ValueError):
                     result.setdefault('unavailable_sources', []).append(container)
+            if coverage:
+                result['coverage'] = ' + '.join(sorted(coverage))
             if result.get('unavailable_sources'):
                 result['coverage'] = 'unavailable' if result['coverage'] == 'not_collected' else 'partial'
             seen = set()
-            for stamp, line, time_kind in sorted(candidates, reverse=True):
+            for _, stamp, line, time_kind in sorted(candidates, reverse=True):
                 match = DIAGNOSTIC.search(line)
                 if not match:
                     continue
@@ -357,11 +378,8 @@ class Observer:
                 if text == '[sensitive diagnostic withheld]' or text in seen:
                     continue
                 seen.add(text)
-                event = {'time_kind': time_kind, 'category': match.group().lower()}
-                if time_kind == 'docker_event' and re.fullmatch(r'[0-9T:.+Z-]{10,40}', stamp):
-                    event['time'] = stamp
+                event = {'time_kind': time_kind, 'category': match.group().lower(), 'time': stamp}
                 if time_kind == 'loki_ingestion':
-                    event['time'] = datetime.fromtimestamp(int(stamp) / 1e9, timezone.utc).isoformat()
                     source_time = re.match(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?', line)
                     if source_time:
                         event['source_time_text'] = source_time.group(0)
@@ -474,7 +492,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    daemon_threads = True
     request_queue_size = 8
 
     def __init__(self, *args, **kwargs):

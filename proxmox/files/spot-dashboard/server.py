@@ -11,7 +11,6 @@ import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
-from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
@@ -148,7 +147,7 @@ class Proxmox:
         for origin in self.origins:
             try:
                 return self.summarize_data(self.get(origin, self.path), demo=False)
-            except (OSError, URLError, ValueError, KeyError, TypeError) as error:
+            except (OSError, ValueError, KeyError, TypeError) as error:
                 print(f"Proxmox request failed for {origin}: {type(error).__name__}", flush=True)
         return None
 

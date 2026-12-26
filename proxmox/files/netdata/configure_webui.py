@@ -59,13 +59,18 @@ def desired_config(current, connections, settings):
                  'description': 'Read-only metrics, comparisons, and alerts.'},
     }
     updated = copy.deepcopy(connections)
-    indices = [i for i, row in enumerate(updated) if (row.get('info') or {}).get('id') == PREFIX]
-    if len(indices) > 1:
-        raise ValueError('Duplicate homelab tool connections require review')
-    if indices:
-        updated[indices[0]] = tool
-    else:
-        updated.append(tool)
+
+    def install(connection):
+        ident = connection['info']['id']
+        indices = [i for i, row in enumerate(updated) if (row.get('info') or {}).get('id') == ident]
+        if len(indices) > 1:
+            raise ValueError('Duplicate tool connections require review')
+        if indices:
+            updated[indices[0]] = connection
+        else:
+            updated.append(connection)
+
+    install(tool)
     observers = settings.get('observers', [])
     for observer in observers:
         connection = {
@@ -77,13 +82,7 @@ def desired_config(current, connections, settings):
             'info': {'id': observer['id'], 'name': observer['name'],
                      'description': 'Fixed read-only app health and filtered diagnostic logs.'},
         }
-        indices = [i for i, row in enumerate(updated) if (row.get('info') or {}).get('id') == observer['id']]
-        if len(indices) > 1:
-            raise ValueError('Duplicate app observer connections require review')
-        if indices:
-            updated[indices[0]] = connection
-        else:
-            updated.append(connection)
+        install(connection)
     nodes = ', '.join(settings['expected_nodes'])
     prompt = f'''You are Ask the lab, a read-only homelab observability assistant.
 Use Netdata tools to retrieve current evidence before answering infrastructure questions.
@@ -107,9 +106,10 @@ For a deep investigation, compare related CPU, memory pressure, disk latency,
 network, and container metrics. State what the measurements cannot establish.
 '''
     if observers:
-        prompt += '''Application observation tools supply self-checks, aggregate queues, Docker
+        observer_names = ', '.join(item['name'] for item in observers)
+        prompt += f'''Application observation tools supply self-checks, aggregate queues, Docker
 healthchecks, and filtered diagnostic logs. For overall lab/app health, query
-get_app_health(app="all") on BOTH Linux and TrueNAS observers, plus Netdata.
+get_app_health(app="all") on each configured observer ({observer_names}), plus Netdata.
 For a named app, first discover its exact ID and coverage with list_apps.
 Use identity metadata to identify the software. Its verified_at is a deployment
 snapshot, not a live version check. Minecraft server-list status gives the
@@ -245,9 +245,7 @@ def main():
     repair_path = Path('/root/.config/homelab-repairs.json')
     old_repair_config = json.loads(repair_path.read_text()) if repair_path.exists() else None
     old_repair_tool = None
-    repair_tool = None
     old_repair_action = None
-    repair_action = None
     if repair:
         if repair['config']['owner_id'] != admins[0][0]:
             raise ValueError('Repair owner must match the existing sole administrator')
@@ -311,8 +309,8 @@ def main():
         path = '/api/v1/models/create' if existing is None else '/api/v1/models/model/update?id=' + MODEL_ID
         request(path, model)
     saved = request('/api/v1/models/model?id=' + MODEL_ID)
-    assert saved['base_model_id'] == model['base_model_id']
-    assert saved['meta']['toolIds'] == model['meta']['toolIds']
+    if not model_matches(saved, model):
+        raise RuntimeError('Saved Ask the lab model differs from the requested configuration')
     print(json.dumps({'configured': MODEL_ID, 'backup': str(backup)}))
 
 

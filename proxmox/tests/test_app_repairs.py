@@ -1,8 +1,8 @@
 import asyncio
+import sys
 import copy
 import importlib.util
 import json
-import os
 from pathlib import Path
 import tempfile
 import threading
@@ -39,13 +39,12 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
             if owner != 'owner' or (chat, message) not in self.messages:
                 raise r.RepairError('No owned message.')
             return copy.deepcopy(self.messages[(chat, message)])
-        async def show(chat, message, content, emitter):
-            self.messages[(chat, message)].update(content=content, output=[], done=True)
-            if emitter:
-                try: await emitter({'type': 'chat:completion', 'data': {'content': content}})
-                except Exception: pass
-            return {'messages': [{'id': message, 'content': content, 'output': [], 'done': True}]}
-        for p in [patch.object(r, 'saved_message', saved), patch.object(r, 'show_message', show)]:
+        async def upsert(chat, message, update):
+            self.messages[(chat, message)].update(update)
+            return True
+        chats = SimpleNamespace(upsert_message_to_chat_by_id_and_message_id=upsert)
+        for p in [patch.object(r, 'saved_message', saved),
+                  patch.dict(sys.modules, {'open_webui.models.chats': SimpleNamespace(Chats=chats)})]:
             p.start()
             self.patches.append(p)
 
@@ -244,7 +243,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
             apply(engine, p)
         with patch.object(r.Repairs, 'apply', slow_apply):
             task = asyncio.create_task(self.approve(plan))
-            await asyncio.to_thread(started.wait, 2)
+            self.assertTrue(await asyncio.to_thread(started.wait, 2))
             task.cancel()
             await asyncio.sleep(0.01)
             with self.assertRaises(r.RepairError):
@@ -269,6 +268,9 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"before": "before"', message['content'])
         self.assertIn('"after": "after"', message['content'])
         self.assertFalse(Path(plan['backup']).exists())
+        self.assertIn('Resource: `fixture`', message['content'])
+        self.assertIn('Record ID: `0`', message['content'])
+        self.assertNotEqual(r.review_text(saved), r.review_text(dict(saved, record_id=1)))
         message['content'] += '\nChanged after review'
         with self.assertRaises(r.RepairError):
             await self.click(plan, 'approve')

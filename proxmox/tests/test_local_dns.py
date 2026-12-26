@@ -25,6 +25,11 @@ class LocalDNS(unittest.TestCase):
         unrelated = dict(self.record, domain="other.example.com")
         self.assertEqual(DNS.missing_records([self.record], [unrelated]), [self.record])
 
+    def test_invalid_labels_fail_before_any_write(self):
+        for label in ("", "-bad", "bad-", "a" * 64):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                DNS.missing_records([self.record, dict(self.record, domain=f"app.{label}.test")], [])
+
     def test_invalid_and_duplicate_input(self):
         for change in ({"domain": "name; include"}, {"ipv4Address": "999.1.2.3"}):
             with self.subTest(change=change), self.assertRaises(ValueError):

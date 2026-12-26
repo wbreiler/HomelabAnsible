@@ -4,16 +4,25 @@ import json
 import re
 import unittest
 from datetime import datetime
+from functools import partial
 from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
-from live import icloud_events
+from live import icloud_events, snapshot
 from server import Dashboard, PAGE, page_policy, HomeAssistant, agenda
 
 
 class DashboardTests(unittest.TestCase):
+    def test_calendar_failure_does_not_expose_credentials_or_hide_other_sources(self):
+        calendar = partial(Mock(side_effect=ValueError("private-url")), "private-token")
+        with patch("live.weather", return_value="sun"), patch("live.moon", return_value="full"), \
+                patch("builtins.print") as log:
+            result = snapshot(datetime.now(ZoneInfo("UTC")), calendar)
+        self.assertEqual(result, dict(weather="sun", moon="full", agenda=None, demo=False))
+        log.assert_called_once_with("calendar failed: ValueError", flush=True)
+
     def test_page_policy_matches_bundled_code(self):
         page = PAGE.read_text(encoding="utf-8").encode()
         policy = page_policy(page)
