@@ -15,6 +15,8 @@ def run(*args):
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Run ingress checks without Python optimization")
     if sys.argv[1:] != ["--isolated"]:
         subprocess.run(["unshare", "--net", sys.executable, __file__, "--isolated"], check=True)
         return

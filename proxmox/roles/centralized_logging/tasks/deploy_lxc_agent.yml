@@ -35,8 +35,14 @@
             chmod 0755 "$policy"
             apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-change-held-packages "alloy={{ centralized_logging_alloy_version }}" acl
-            apt-mark hold alloy
+      register: _centralized_logging_agent_install
       changed_when: true
+
+- name: Keep Alloy pinned in {{ centralized_logging_guest.name }}
+  ansible.builtin.command:
+    argv: [pct, exec, "{{ centralized_logging_guest.vmid | string }}", --, apt-mark, hold, alloy]
+  register: _centralized_logging_agent_hold
+  changed_when: "' set on hold.' in _centralized_logging_agent_hold.stdout"
 
 - name: Configure Alloy in {{ centralized_logging_guest.name }}
   vars:
@@ -123,7 +129,7 @@
 - name: Restart changed Alloy agent in {{ centralized_logging_guest.name }}
   ansible.builtin.command:
     argv: [pct, exec, "{{ centralized_logging_guest.vmid | string }}", --, systemctl, restart, alloy]
-  when: _centralized_logging_lxc_config.changed or _centralized_logging_lxc_defaults.changed
+  when: _centralized_logging_agent_install is changed or _centralized_logging_lxc_config.changed or _centralized_logging_lxc_defaults.changed
   changed_when: true
 
 - name: Verify Alloy in {{ centralized_logging_guest.name }}

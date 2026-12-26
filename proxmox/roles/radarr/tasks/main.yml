@@ -15,7 +15,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ radarr_hostname }}"
-    lxc_fallback_node: "{{ radarr_node }}"
 
 - name: Set up Radarr LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node

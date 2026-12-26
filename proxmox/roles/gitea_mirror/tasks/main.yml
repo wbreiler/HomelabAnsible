@@ -20,7 +20,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ gitea_mirror_hostname }}"
-    lxc_fallback_node: "{{ gitea_mirror_node }}"
 
 - name: Set up Gitea Mirror LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node

@@ -15,6 +15,11 @@
     - name: Validate alternate private HTTPS listeners
       ansible.builtin.assert:
         that:
+          - item.listen_port | string is match('^[0-9]+$')
+          - >-
+            local_services_alt_tls_routes | selectattr('name', 'equalto', item.name)
+            | map(attribute='listen_port') | map('int') | select('equalto', item.listen_port | int)
+            | list | length == 1
           - item.listen_port | int >= 1024 and item.listen_port | int <= 65535
       loop: "{{ local_services_alt_tls_routes | default([]) }}"
 

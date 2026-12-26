@@ -37,10 +37,13 @@
       ansible.builtin.set_fact:
         arr_mounts: "{{ (arr_fstab.stdout | from_json).filesystems }}"
 
+    - name: Require configured NFS storage before enabling the service
+      ansible.builtin.assert:
+        that: arr_mounts | length > 0
+
     - name: Validate existing IPv4 NFS configuration
       ansible.builtin.assert:
         that:
-          - arr_mounts | length > 0
           - item.target is match('^/[^\s]+$')
           - item.source is match('^[0-9.]+:/')
         fail_msg: This playbook expects existing NFS mounts using IPv4 server addresses.

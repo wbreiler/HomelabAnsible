@@ -14,7 +14,6 @@
     state: present
   when: configure_repos_enterprise_sources.stat.exists
 
-# Disable Ceph enterprise repository
 - name: Check if ceph.sources exists
   ansible.builtin.stat:
     path: /etc/apt/sources.list.d/ceph.sources
@@ -29,7 +28,6 @@
     state: present
   when: configure_repos_ceph_sources.stat.exists
 
-# Only add no-subscription repo if it isn't already present in proxmox.sources
 - name: Check if no-subscription repo is already in proxmox.sources
   ansible.builtin.shell:
     cmd: "grep -q 'pve-no-subscription' /etc/apt/sources.list.d/proxmox.sources 2>/dev/null"

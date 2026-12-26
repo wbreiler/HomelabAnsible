@@ -4,7 +4,12 @@
   ansible.builtin.command: pvecm status
   register: cluster_setup_status
   changed_when: false
-  failed_when: false
+  failed_when: >-
+    cluster_setup_status.rc != 0 and
+    ('Corosync config' not in cluster_setup_status.stderr or
+     'does not exist' not in cluster_setup_status.stderr or
+     not cluster_setup_confirm | default(false) | bool)
+  check_mode: false
 
 - name: Parse cluster status
   ansible.builtin.set_fact:

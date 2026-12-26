@@ -6,7 +6,6 @@
       - diun_release_url | length > 0
       - diun_release_checksum is match('^sha256:[0-9a-f]{64}$')
       - diun_schedule | length > 0
-      - diun_hermes_relay_url | length > 0
       - >-
         diun_hermes_relay_url is
         match('^https://[a-z0-9.-]+:9443/events/[a-f0-9]{64}$')
@@ -21,7 +20,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ diun_hostname }}"
-    lxc_fallback_node: "{{ diun_node }}"
 
 - name: Set up Diun LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node
@@ -30,15 +28,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ diun_hostname }}"
-        lxc_vmid: "{{ diun_vmid }}"
-        lxc_storage: "{{ diun_storage }}"
-        lxc_template: "{{ diun_template }}"
-        lxc_cores: "{{ diun_cores }}"
-        lxc_memory: "{{ diun_memory }}"
-        lxc_disk: "{{ diun_disk }}"
-        lxc_bridge: "{{ diun_bridge }}"
-        lxc_vlan: "{{ diun_vlan }}"
-        lxc_tags: "{{ diun_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
         lxc_nfs_server: ""
@@ -62,7 +51,7 @@
     - name: Install pinned Diun release
       when: >-
         diun_installed_version.rc != 0 or
-        diun_version not in diun_installed_version.stdout
+        diun_installed_version.stdout is not search('(?<![0-9.])' ~ (diun_version | regex_escape) ~ '(?![0-9.])')
       block:
         - name: Download pinned Diun release
           ansible.builtin.get_url:
@@ -306,4 +295,4 @@
           - --no-pager
       register: diun_recent_log
       changed_when: false
-      failed_when: "'level=fatal' in diun_recent_log.stdout"
+      failed_when: "diun_recent_log.rc != 0 or 'level=fatal' in diun_recent_log.stdout"

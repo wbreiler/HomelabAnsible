@@ -3,7 +3,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ gatus_hostname }}"
-    lxc_fallback_node: "{{ gatus_node }}"
 
 - name: Set up Gatus LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node
@@ -12,15 +11,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ gatus_hostname }}"
-        lxc_vmid: "{{ gatus_vmid }}"
-        lxc_storage: "{{ gatus_storage }}"
-        lxc_template: "{{ gatus_template }}"
-        lxc_cores: "{{ gatus_cores }}"
-        lxc_memory: "{{ gatus_memory }}"
-        lxc_disk: "{{ gatus_disk }}"
-        lxc_bridge: "{{ gatus_bridge }}"
-        lxc_vlan: "{{ gatus_vlan }}"
-        lxc_tags: "{{ gatus_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - curl

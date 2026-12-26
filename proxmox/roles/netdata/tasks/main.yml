@@ -131,7 +131,6 @@
     - name: Verify the local metrics API
       ansible.builtin.uri:
         url: http://127.0.0.1:19999/api/v1/info
-        return_content: true
       register: netdata_info
       retries: 10
       delay: 3

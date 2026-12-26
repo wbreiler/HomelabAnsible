@@ -27,7 +27,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ centralized_logging_hostname }}"
-    lxc_fallback_node: "{{ centralized_logging_node }}"
 
 - name: Use a check-mode logging address
   ansible.builtin.set_fact:
@@ -43,15 +42,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ centralized_logging_hostname }}"
-        lxc_vmid: "{{ centralized_logging_vmid }}"
-        lxc_storage: "{{ centralized_logging_storage }}"
-        lxc_template: "{{ centralized_logging_template }}"
-        lxc_cores: "{{ centralized_logging_cores }}"
-        lxc_memory: "{{ centralized_logging_memory }}"
-        lxc_disk: "{{ centralized_logging_disk }}"
-        lxc_bridge: "{{ centralized_logging_bridge }}"
-        lxc_vlan: "{{ centralized_logging_vlan }}"
-        lxc_tags: "{{ centralized_logging_tags | join(';') }}"
         lxc_packages: [ca-certificates, curl, gpg, openssl]
         lxc_nfs_server: ""
         lxc_nfs_export: ""
@@ -114,10 +104,11 @@
               "grafana={{ centralized_logging_grafana_version }}" \
               "alloy={{ centralized_logging_alloy_version }}" nginx
       when: >-
-        ('loki=' ~ centralized_logging_loki_version) not in _centralized_logging_core_versions.stdout or
-        ('grafana=' ~ centralized_logging_grafana_version) not in _centralized_logging_core_versions.stdout or
-        ('alloy=' ~ centralized_logging_alloy_version) not in _centralized_logging_core_versions.stdout or
+        ('loki=' ~ centralized_logging_loki_version) not in _centralized_logging_core_versions.stdout_lines or
+        ('grafana=' ~ centralized_logging_grafana_version) not in _centralized_logging_core_versions.stdout_lines or
+        ('alloy=' ~ centralized_logging_alloy_version) not in _centralized_logging_core_versions.stdout_lines or
         'nginx=' not in _centralized_logging_core_versions.stdout
+      register: _centralized_logging_install
       changed_when: true
 
     - name: Preserve package holds even when logging versions already match
@@ -264,6 +255,7 @@
       ansible.builtin.command:
         argv: [pct, exec, "{{ lxc_resolved_vmid }}", --, systemctl, restart, loki, grafana-server, alloy]
       when: >-  # noqa no-handler
+        _centralized_logging_install.changed or
         _centralized_logging_core_config.changed or
         _centralized_logging_loki_before_restart.rc != 0
       changed_when: true

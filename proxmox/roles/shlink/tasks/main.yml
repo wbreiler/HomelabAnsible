@@ -75,6 +75,18 @@
   loop_control:
     label: "{{ item.archive }}"
 
+- name: Refuse a different checksum for an extracted release
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -ec
+      - 'if test -e "$1"; then test "$(cat "$1")" = "$2"; fi'
+      - shlink
+      - "/opt/shlink/{{ item.archive }}/.extracted"
+      - "{{ item.checksum }}"
+  loop: "{{ shlink_releases }}"
+  changed_when: false
+
 - name: Extract pinned Shlink releases
   ansible.builtin.unarchive:
     src: "/var/cache/{{ item.archive }}.zip"

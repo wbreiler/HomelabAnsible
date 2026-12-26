@@ -9,6 +9,11 @@ with open(os.environ["LXC_TEST_LOG"], "a", encoding="utf-8") as log:
     log.write(" ".join(args) + "\n")
 if args == ["list"]:
     print("VMID Status Name")
+    if os.environ["LXC_TEST_STATE"] == "locked":
+        print("9000 running backup ownership-test")
+    if os.environ["LXC_TEST_STATE"] == "duplicate":
+        print("9000 running ownership-test")
+        print("9001 running ownership-test")
     if os.environ["LXC_TEST_STATE"] in {"stopped", "running"}:
         print("9000 " + os.environ["LXC_TEST_STATE"] + " ownership-test")
 elif args == ["status", "9000"]:

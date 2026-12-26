@@ -20,7 +20,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ speedtest_tracker_hostname }}"
-    lxc_fallback_node: "{{ speedtest_tracker_node }}"
 
 - name: Deploy Speedtest Tracker on its hosting node
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node
@@ -30,15 +29,6 @@
       vars:
         configure_apt_proxy: false
         lxc_hostname: "{{ speedtest_tracker_hostname }}"
-        lxc_vmid: "{{ speedtest_tracker_vmid }}"
-        lxc_storage: "{{ speedtest_tracker_storage }}"
-        lxc_template: "{{ speedtest_tracker_template }}"
-        lxc_cores: "{{ speedtest_tracker_cores }}"
-        lxc_memory: "{{ speedtest_tracker_memory }}"
-        lxc_disk: "{{ speedtest_tracker_disk }}"
-        lxc_bridge: "{{ speedtest_tracker_bridge }}"
-        lxc_vlan: "{{ speedtest_tracker_vlan }}"
-        lxc_tags: monitoring
         lxc_packages: [ca-certificates, curl, docker.io, docker-compose, openssl, sqlite3]
 
     - name: Enable Docker inside the existing container

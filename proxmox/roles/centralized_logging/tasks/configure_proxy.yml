@@ -23,11 +23,10 @@
           existed=true
         fi
         install -m 0644 "$tmp" "$path"
-        if ! nginx -t; then
+        if ! nginx -t || ! nginx -s reload; then
           if "$existed"; then mv "$path.pre-logging" "$path"; else rm "$path"; fi
           exit 1
         fi
-        nginx -s reload
         echo changed
     stdin: "{{ lookup('template', 'nginx-grafana.conf.j2') }}"
     stdin_add_newline: false

@@ -19,7 +19,7 @@
         that:
           - >-
             ansible_failed_task.name ==
-            ('Require an existing Terraform-provisioned container' if ownership_case == 'missing'
+            ('Require an existing Terraform-provisioned container' if ownership_case != 'stopped'
             else 'Require the existing container to be running')
 
 - name: Verify only guest discovery and status checks ran
@@ -27,4 +27,4 @@
     that:
       - >-
         lookup('ansible.builtin.file', ownership_test_directory.path ~ '/' ~ ownership_case ~ '.log', rstrip=false) ==
-        ('list\n' if ownership_case == 'missing' else 'list\nstatus 9000\n')
+        ('list\n' if ownership_case != 'stopped' else 'list\nstatus 9000\n')

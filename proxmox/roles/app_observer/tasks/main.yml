@@ -63,7 +63,6 @@
     url: 'http://{{ app_observer_config.bind }}:19998/apps'
     headers:
       Authorization: 'Bearer {{ app_observer_config.token }}'
-    return_content: true
   register: app_observer_api
   until: app_observer_api.status | default(0) == 200
   retries: 5

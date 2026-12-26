@@ -230,7 +230,7 @@ def get_lxc_addresses(
         ["pct", "exec", vmid, "--", "ip", "-4", "-o", "addr", "show", "scope", "global"],
         settings,
     )
-    direct_addresses = valid_ipv4_values(IPV4_PATTERN.findall(result.stdout))
+    direct_addresses = valid_ipv4_values(re.findall(r"\binet\s+([0-9.]+)/", result.stdout))
     if direct_addresses:
         return direct_addresses
 

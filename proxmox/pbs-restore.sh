@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Usage: ./pbs-restore.sh <node> <vmid[,vmid,...]> [--no-force] [--no-start]
+# Usage: ./pbs-restore.sh <node> <vmid[,vmid,...]> [--force] [--start]
 #
 # Examples:
-#   ./pbs-restore.sh prometheus 104
 #   ./pbs-restore.sh atlas 103,114
 #   ./pbs-restore.sh atlas 200 --no-start
 #   ./pbs-restore.sh atlas 103,114 --no-force --no-start
@@ -13,16 +12,19 @@ NODE="${1:-}"
 VMIDS="${2:-}"
 
 if [[ -z "$NODE" || -z "$VMIDS" ]]; then
-  echo "Usage: $0 <node> <vmid[,vmid,...]> [--no-force] [--no-start]" >&2
+  echo "Usage: $0 <node> <vmid[,vmid,...]> [--force] [--start]" >&2
   exit 1
 fi
 
-FORCE=true
-START=true
+FORCE=false
+START=false
 
+[[ "$NODE" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || exit 2
 shift 2
 for arg in "$@"; do
   case "$arg" in
+    --force) FORCE=true ;;
+    --start) START=true ;;
     --no-force) FORCE=false ;;
     --no-start) START=false ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
@@ -32,14 +34,18 @@ done
 # Build pbs_restore_containers JSON array from comma-separated VMIDs
 CONTAINERS="["
 first=true
+if ! [[ "$VMIDS" =~ ^[1-9][0-9]{2,8}(,[1-9][0-9]{2,8})*$ ]]; then
+  echo "Expected comma-separated VMIDs without spaces or empty fields" >&2
+  exit 2
+fi
 IFS=',' read -ra VMID_LIST <<< "$VMIDS"
+seen=,
 for vmid in "${VMID_LIST[@]}"; do
-  vmid="${vmid// /}"  # strip spaces
-  [[ -z "$vmid" ]] && continue
-  if ! [[ "$vmid" =~ ^[0-9]+$ ]]; then
-    echo "Error: Invalid VMID '${vmid}' - must be a positive integer" >&2
-    exit 1
+  if [[ "$seen" == *",$vmid,"* ]]; then
+    echo "Duplicate VMID: $vmid" >&2
+    exit 2
   fi
+  seen+="$vmid,"
   "$first" && first=false || CONTAINERS+=","
   CONTAINERS+="{\"vmid\": ${vmid}, \"force\": ${FORCE}, \"start_after_restore\": ${START}}"
 done

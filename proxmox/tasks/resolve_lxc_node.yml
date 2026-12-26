@@ -1,11 +1,6 @@
 ---
-# Resolves which cluster node currently hosts an LXC. All CTs here are
-# HA-managed and dynamic-load CRS can relocate them at any time, so roles
-# must not trust their configured node.
-#
 # Required vars:
 #   lxc_lookup_hostname - container hostname to find
-#   lxc_fallback_node   - node to use when the container does not exist yet
 # Sets: lxc_current_node
 
 - name: Preserve successful automatic application release pins
@@ -20,10 +15,18 @@
   check_mode: false
   changed_when: false
 
-- name: "Resolve node hosting {{ lxc_lookup_hostname }}"
+- name: Find matching containers
   ansible.builtin.set_fact:
-    lxc_current_node: >-
-      {{ _lxc_cluster_resources.stdout | from_json
-         | selectattr('name', 'defined')
-         | selectattr('name', 'equalto', lxc_lookup_hostname)
-         | map(attribute='node') | first | default(lxc_fallback_node) }}
+    lxc_matching_nodes: >-
+      {{ _lxc_cluster_resources.stdout | from_json | selectattr('type', 'equalto', 'lxc')
+         | selectattr('name', 'defined') | selectattr('name', 'equalto', lxc_lookup_hostname)
+         | map(attribute='node') | list }}
+
+- name: Require one matching container
+  ansible.builtin.assert:
+    that: lxc_matching_nodes | length == 1
+    fail_msg: "Expected one existing LXC named {{ lxc_lookup_hostname }}."
+
+- name: Resolve hosting node
+  ansible.builtin.set_fact:
+    lxc_current_node: "{{ lxc_matching_nodes[0] }}"

@@ -14,11 +14,21 @@
       auth key, and at least one valid CIDR in
       tailscale_router_advertise_routes (e.g. "10.10.0.0/16").
 
+- name: Verify IPv4 network boundaries before configuring routes
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "import ipaddress, sys; ipaddress.IPv4Network(sys.argv[1])"
+      - "{{ item }}"
+  loop: "{{ tailscale_router_advertise_routes }}"
+  changed_when: false
+  check_mode: false
+
 - name: Resolve node currently hosting the Tailscale subnet router
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ tailscale_router_hostname }}"
-    lxc_fallback_node: "{{ tailscale_router_node }}"
 
 - name: Set up Tailscale subnet router LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node
@@ -27,15 +37,6 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/create_lxc.yml"
       vars:
         lxc_hostname: "{{ tailscale_router_hostname }}"
-        lxc_vmid: "{{ tailscale_router_vmid }}"
-        lxc_storage: "{{ tailscale_router_storage }}"
-        lxc_template: "{{ tailscale_router_template }}"
-        lxc_cores: "{{ tailscale_router_cores }}"
-        lxc_memory: "{{ tailscale_router_memory }}"
-        lxc_disk: "{{ tailscale_router_disk }}"
-        lxc_bridge: "{{ tailscale_router_bridge }}"
-        lxc_vlan: "{{ tailscale_router_vlan }}"
-        lxc_tags: "{{ tailscale_router_tags | join(';') }}"
         lxc_packages:
           - ca-certificates
           - curl
@@ -47,6 +48,7 @@
       ansible.builtin.command:
         cmd: pct config {{ lxc_resolved_vmid }}
       register: tailscale_router_lxc_config
+      check_mode: false
       changed_when: false
 
     - name: Require TUN passthrough before configuring Tailscale
@@ -349,6 +351,7 @@
               - -f
               - /tmp/tailscale-authkey
           changed_when: false
+          register: tailscale_router_cleanup
           failed_when: false
 
         - name: Remove Tailscale auth key tempfile from host
@@ -358,6 +361,12 @@
           when: >-
             tailscale_router_authkey_host_file is defined and
             tailscale_router_authkey_host_file.path is defined
+
+        - name: Verify removal of guest credentials
+          ansible.builtin.assert:
+            that: tailscale_router_cleanup.rc == 0
+          no_log: true
+          when: not ansible_check_mode
 
     - name: Verify Tailscale backend is running
       ansible.builtin.command:

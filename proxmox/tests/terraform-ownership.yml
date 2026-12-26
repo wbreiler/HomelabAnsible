@@ -13,7 +13,7 @@
 
     - name: Exercise missing and stopped guests with a mutation-rejecting fixture
       ansible.builtin.include_tasks: terraform-ownership-case.yml
-      loop: [missing, stopped]
+      loop: [missing, stopped, locked, duplicate]
       loop_control:
         loop_var: ownership_case
 

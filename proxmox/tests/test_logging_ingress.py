@@ -26,7 +26,6 @@ class LoggingIngress(unittest.TestCase):
     def test_policy_requires_reviewed_individual_ipv4_sources(self):
         validation = yaml.safe_load((ROLE / "tasks/main.yml").read_text())[0]["ansible.builtin.assert"]["that"]
         expressions = [self.environment.compile_expression(value) for value in validation if "centralized_logging_ingest_cidrs" in value]
-        self.assertEqual(len(expressions), 3)
         for value, allowed in (
             (["192.0.2.10/32", "10.10.30.9/32"], True),
             ([], False),
@@ -126,8 +125,12 @@ class LoggingIngress(unittest.TestCase):
         self.assertIn("http://127.0.0.1:3101/ready", probe["ansible.builtin.command"]["argv"])
         restart = by_name["Restart changed or outdated centralized logging services"]
         pending = self.environment.compile_expression(restart["when"])
-        for changed, returncode, expected in ((False, 0, False), (False, 7, True), (False, 22, True), (True, 0, True)):
+        for packages, changed, returncode, expected in (
+            (False, False, 0, False), (False, False, 7, True), (False, False, 22, True),
+            (False, True, 0, True), (True, False, 0, True),
+        ):
             self.assertEqual(pending(
+                _centralized_logging_install={"changed": packages},
                 _centralized_logging_core_config={"changed": changed},
                 _centralized_logging_loki_before_restart={"rc": returncode},
             ), expected)

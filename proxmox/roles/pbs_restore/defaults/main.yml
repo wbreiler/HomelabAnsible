@@ -1,5 +1,4 @@
 ---
-# Default variables for PBS restore operations
 
 # Target node for restore operations
 pbs_restore_node: "pve-nash-1"
@@ -7,7 +6,6 @@ pbs_restore_node: "pve-nash-1"
 # Default storage for restored containers
 pbs_restore_storage: "local-zfs"
 
-# PBS storage ID (should match pbs_storage role config)
 # pbs_storage_id is typically defined in group_vars
 
 # Containers to restore from PBS

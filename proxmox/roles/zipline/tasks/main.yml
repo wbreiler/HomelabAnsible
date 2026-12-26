@@ -15,7 +15,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ zipline_hostname }}"
-    lxc_fallback_node: "{{ zipline_node }}"
 
 - name: Deploy Zipline on its hosting node
   when:

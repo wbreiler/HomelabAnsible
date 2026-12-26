@@ -16,7 +16,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ pocket_id_hostname }}"
-    lxc_fallback_node: "{{ pocket_id_node }}"
 
 - name: Set up Pocket ID LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node

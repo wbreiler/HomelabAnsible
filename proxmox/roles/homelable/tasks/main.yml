@@ -11,7 +11,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ homelable_hostname }}"
-    lxc_fallback_node: "{{ homelable_node }}"
 
 - name: Set up Homelable on its hosting node
   when:

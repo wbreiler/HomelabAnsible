@@ -7,53 +7,32 @@
 # 2. Missing ZFS datasets — CT/VM config references local-zfs:<vol> but the
 #    dataset doesn't exist on this node. Root cause of the HA migration failure.
 
-- name: Get ZFS datasets that look like CT/VM disks
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      zfs list -H -o name -t filesystem,volume \
-        "{{ cleanup_storage_zfs_pool }}/{{ cleanup_storage_zfs_dataset }}" 2>/dev/null | \
-      grep -E '/(subvol|vm)-[0-9]+-disk-[0-9]+$' | sed 's|.*/||' || true
-    executable: /bin/bash
+- name: Identify direct ZFS disk children without local owners or references
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('file', 'disk_candidates.py') }}"
+      - "{{ cleanup_storage_zfs_pool }}/{{ cleanup_storage_zfs_dataset }}"
+  register: cleanup_storage_candidates
   changed_when: false
-  register: cleanup_storage_zfs_volumes
-
-- name: Get VMIDs of CTs and VMs on this node
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      { pct list 2>/dev/null | awk 'NR>1 {print $1}';
-        qm list 2>/dev/null | awk 'NR>1 {print $1}'; } | sort -u || true
-    executable: /bin/bash
-  changed_when: false
-  register: cleanup_storage_local_vmids
-
-- name: Compute stale ZFS datasets (present on node but not owned by any local CT/VM)
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      LOCAL_VMIDS="{{ cleanup_storage_local_vmids.stdout_lines | join(' ') }}"
-      for vol in {{ cleanup_storage_zfs_volumes.stdout_lines | join(' ') }}; do
-        VMID=$(echo "$vol" | grep -oE '[0-9]+' | head -1)
-        FOUND=false
-        for id in $LOCAL_VMIDS; do
-          [ "$VMID" = "$id" ] && FOUND=true && break
-        done
-        $FOUND || echo "$vol"
-      done
-    executable: /bin/bash
-  changed_when: false
-  register: cleanup_storage_stale_raw
-  when: cleanup_storage_zfs_volumes.stdout_lines | length > 0
+  check_mode: false
 
 - name: Set stale volume list
   ansible.builtin.set_fact:
-    cleanup_storage_stale_volumes: "{{ cleanup_storage_stale_raw.stdout_lines | default([]) }}"
+    cleanup_storage_stale_volumes: "{{ cleanup_storage_candidates.stdout_lines }}"
+
+- name: Require an exact reviewed selection before destroying stale disks
+  ansible.builtin.assert:
+    that:
+      - cleanup_storage_approved_volumes is defined
+      - cleanup_storage_approved_volumes | sort == cleanup_storage_stale_volumes | sort
+  when: cleanup_storage_destroy_stale | bool
 
 - name: Report stale ZFS datasets
   ansible.builtin.debug:
     msg: >
-      [{{ inventory_hostname }}] STALE (orphaned from failed HA migration):
+      [{{ inventory_hostname }}] No local owner or configuration reference:
       {{ cleanup_storage_stale_volumes | join(', ') }}
   when: cleanup_storage_stale_volumes | length > 0
 
@@ -62,13 +41,14 @@
     msg: "[{{ inventory_hostname }}] No stale ZFS datasets found."
   when: cleanup_storage_stale_volumes | length == 0
 
-- name: Destroy stale ZFS datasets
+- name: Recheck each approved disk immediately before destroying it
   ansible.builtin.command:
     argv:
-      - zfs
-      - destroy
-      - "-r"
-      - "{{ cleanup_storage_zfs_pool }}/{{ cleanup_storage_zfs_dataset }}/{{ item }}"
+      - python3
+      - -c
+      - "{{ lookup('file', 'disk_candidates.py') }}"
+      - "{{ cleanup_storage_zfs_pool }}/{{ cleanup_storage_zfs_dataset }}"
+      - "{{ item }}"
   loop: "{{ cleanup_storage_stale_volumes }}"
   when: cleanup_storage_destroy_stale | bool
   changed_when: true
@@ -78,6 +58,7 @@
     msg: "[{{ inventory_hostname }}] Destroyed: {{ cleanup_storage_stale_volumes | join(', ') }}"
   when:
     - cleanup_storage_destroy_stale | bool
+    - not ansible_check_mode
     - cleanup_storage_stale_volumes | length > 0
 
 - name: Check for CT configs referencing missing ZFS datasets

@@ -620,7 +620,7 @@ Keep router and Proxmox network configuration unchanged.
 ### cleanup_storage
 
 * Reports stale/orphaned ZFS datasets.
-* **Always dry-run by default**. Only destroys if `cleanup_storage_destroy_stale: true`.
+* **Always dry-run by default**. Requires both `cleanup_storage_destroy_stale: true` and an exact reviewed `cleanup_storage_approved_volumes` list.
 
 ### vm_deploy
 
@@ -821,3 +821,10 @@ update procedure in the same guide.
 
 Atlas retired CTs 109 and 136 on 2026-12-25. Keep the dashboard route, host
 workers and queue offline. Use the [Mac Terraform workflow](../terraform/README.md#active-state-owner).
+
+## Restore and lookup safeguards
+
+Keep standalone cluster setup disabled. A missing Corosync configuration also requires explicit `cluster_setup_confirm`.
+Restore requires a unique backup and a stopped local target of the same type for overwrite.
+The helper requires separate `--force` and `--start` options. Never remove guest configuration manually.
+Application deployment requires one matching LXC. Ship shared account and Zipline validation tasks with the updater.

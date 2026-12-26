@@ -19,7 +19,6 @@
   ansible.builtin.include_tasks: ../../../tasks/resolve_lxc_node.yml
   vars:
     lxc_lookup_hostname: "{{ spoolman_hostname }}"
-    lxc_fallback_node: "{{ spoolman_node }}"
 
 - name: Set up Spoolman LXC on hosting node only
   when: proxmox_node_name | default(inventory_hostname) == lxc_current_node

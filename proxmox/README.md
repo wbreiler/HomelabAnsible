@@ -151,7 +151,7 @@ supported app APIs.
 ## Features
 
 - **Repository Configuration**: Disables enterprise repositories (`.sources` format for PVE 9+) and configures the APT caching proxy
-- **Cluster Setup**: Creates or joins a cluster only when `setup_cluster: true`
+- **Cluster Setup**: Creates or joins a cluster only after explicit setup and confirmation
 - **PBS Storage Connection**: Owned by Terraform, including its existing namespace. Ansible never removes and re-adds it.
 - **ISO Management**: Owned by Terraform. Existing ISO and custom boot files are preserved.
 - **LXC Templates**: Owned by Terraform with versioned sources and checksum pins.
@@ -276,7 +276,7 @@ cp group_vars/proxmox_cluster.yml.example group_vars/proxmox_cluster.yml
 Edit `group_vars/proxmox_cluster.yml` and update:
 
 - **Cluster settings**:
-  - Set `setup_cluster: true` to enable cluster creation
+  - Leave cluster setup disabled on standalone Atlas
   - Set `cluster_name` to your desired cluster name
   - Set `cluster_master_node` to the first node
 - **Application configuration**: Enable only the roles needed for existing guests.
@@ -377,7 +377,7 @@ operator-supplied recovery source or backup.
 
 ### Cluster Setup
 
-The playbook will automatically create a Proxmox cluster if `setup_cluster: true` in your variables file.
+Keep `setup_cluster: false` on standalone Atlas. New membership also requires `cluster_setup_confirm: true` and an explicit missing Corosync configuration diagnostic.
 
 **How it works:**
 
@@ -498,22 +498,22 @@ guests, and the VM retained active Secure Boot and kernel lockdown.
 
 ### Standalone App LXCs
 
-Repository-owned roles in this section manage single-purpose LXCs; the Tailscale router is documented separately below. Each is opt-in and defaults off. All bootstrap through the shared `tasks/create_lxc.yml` and adopt existing containers by hostname. Because adopted containers can be HA-managed and move between nodes, each role resolves the node currently hosting its container at run time (`tasks/resolve_lxc_node.yml`); the configured `<role>_node` is only the lookup fallback. Names, VMIDs, sizes, nodes, and versions below are tracked defaults, not assertions about live state.
+Repository-owned roles in this section manage single-purpose LXCs; the Tailscale router is documented separately below. Each is opt-in and defaults off. All bootstrap through the shared `tasks/create_lxc.yml` and adopt existing containers by hostname. Because adopted containers can be HA-managed and move between nodes, each role resolves the node currently hosting its container at run time (`tasks/resolve_lxc_node.yml`); the resolver requires one matching LXC. Names, VMIDs, sizes, nodes, and versions below are tracked defaults, not assertions about live state.
 
 - **`apt_cacher_ng`** — Apt-Cacher NG package cache with HTTPS pass-through and self-proxy configuration. Its defaults identify `apt-nash`, VMID 106, `atlas` as the lookup fallback, and a 2 CPU/512 MB/25 GB container. It removes the legacy remote update hook.
-- **`prowlarr`** — Prowlarr indexer manager. Its defaults identify `prowlarr-nash`, VMID 104, and `atlas` as the lookup fallback. It pins version 2.6.5.5623 and its release checksum, removes the remote update hook, and verifies the web interface.
+- **`prowlarr`** — Prowlarr indexer manager. Its defaults identify `prowlarr-nash`, VMID 104, and the historical host label `atlas`. It pins version 2.6.5.5623 and its release checksum, removes the remote update hook, and verifies the web interface.
 - **`homebridge`** — HomeKit bridge. Its defaults identify `homebridge-nash`, VMID 105, and `prometheus` as the lookup fallback. It pins package version 2.0.20, checksum-verifies the Homebridge repository key, removes the remote update hook, and verifies Homebridge and Avahi. For discovery across an externally routed VLAN, see [Homebridge discovery](#homebridge-discovery).
-- **`spoolman`** — 3D-printer spool inventory. Its defaults identify `spoolman-nash`, VMID 102, and `atlas` as the lookup fallback. It pins and verifies Spoolman 0.27.0 and uv 0.11.29, preserves the existing environment and SQLite data, removes the remote update hook, and verifies the API-reported version.
+- **`spoolman`** — 3D-printer spool inventory. Its defaults identify `spoolman-nash`, VMID 102, and the historical host label `atlas`. It pins and verifies Spoolman 0.27.0 and uv 0.11.29, preserves the existing environment and SQLite data, removes the remote update hook, and verifies the API-reported version.
 - **`bambuddy`** — Bambu Lab printer management. It configures an existing unprivileged Debian LXC, installs a pinned and checksum-verified Bambuddy release using the sizing recommended by the Community Scripts installer, preserves local environment and data files, and verifies the web interface on port 8000. The pinned `nils_ost.bambuddy` collection is also installed for future API-driven printer and settings management; its Docker installer is not used.
 - **`nexdeck`** — Infrastructure dashboard. The tracked release is 0.41.4; the
   role resolves existing placement and serves port 8000.
 - **`homelable`** — Topology UI and discovery. See [Homelable](#homelable).
 - **`speedtest_tracker`** — Scheduled Internet speed checks. See [Speedtest Tracker](#speedtest-tracker).
-- **`gitea_mirror`** — Gitea Mirror repository mirroring service. Its defaults identify `git-mirror-nash`, VMID 119, and `atlas` as the lookup fallback. It pins and verifies Gitea Mirror 3.41.0 and Bun 1.3.14, preserves the existing environment file and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the installed version.
-- **`seerr`** — Seerr media-request manager. Its defaults identify `seerr-nash`, VMID 117, and `atlas` as the lookup fallback. It pins and verifies Seerr 3.5.0 and pnpm 10.34.4, requires Node.js 22, preserves `/etc/seerr/seerr.conf` and the SQLite config data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the API-reported version.
-- **`pocket_id`** — Pocket ID OIDC identity provider. Its defaults identify `pocketid-nash`, VMID 100, and `atlas` as the lookup fallback. It pins and verifies the Pocket ID 2.18.0 binary, preserves the `.env` and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the binary-reported version.
+- **`gitea_mirror`** — Gitea Mirror repository mirroring service. Its defaults identify `git-mirror-nash`, VMID 119, and the historical host label `atlas`. It pins and verifies Gitea Mirror 3.41.0 and Bun 1.3.14, preserves the existing environment file and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the installed version.
+- **`seerr`** — Seerr media-request manager. Its defaults identify `seerr-nash`, VMID 117, and the historical host label `atlas`. It pins and verifies Seerr 3.5.0 and pnpm 10.34.4, requires Node.js 22, preserves `/etc/seerr/seerr.conf` and the SQLite config data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the API-reported version.
+- **`pocket_id`** — Pocket ID OIDC identity provider. Its defaults identify `pocketid-nash`, VMID 100, and the historical host label `atlas`. It pins and verifies the Pocket ID 2.18.0 binary, preserves the `.env` and SQLite data, checks database integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the binary-reported version.
 - **`forgejo`** — Forgejo Git hosting. Its defaults identify `forgejo-nash`, VMID 103, and `prometheus` as the lookup fallback. It pins and verifies the Forgejo 16.0.6 release binary, refuses downgrades and skipped major versions, preserves `app.ini` and repository data, checks SQLite integrity, backs up before upgrades and rolls back automatically on a failed health check, removes the remote update hook, and verifies the binary-reported version.
-- **`sonarr`** — Sonarr TV manager. Its defaults identify `sonarr-nash`, VMID 110, and `atlas` as the lookup fallback. It pins and verifies Sonarr 4.0.20.3014, preserves `config.xml` and the SQLite databases, backs up before upgrades and rolls back automatically on a failed `/ping` health check, removes the remote update hook, and verifies the API-reported version.
+- **`sonarr`** — Sonarr TV manager. Its defaults identify `sonarr-nash`, VMID 110, and the historical host label `atlas`. It pins and verifies Sonarr 4.0.20.3014, preserves `config.xml` and the SQLite databases, backs up before upgrades and rolls back automatically on a failed `/ping` health check, removes the remote update hook, and verifies the API-reported version.
 - **`radarr`** — Radarr movie manager. Its defaults identify `radarr-nash`, VMID 111, and `prometheus` as the lookup fallback. It pins and verifies Radarr 6.4.4.10685, preserves `config.xml` and the SQLite databases, backs up before upgrades and rolls back automatically on a failed `/ping` health check, removes the remote update hook, and verifies the API-reported version.
 - **`gallery_dl` (retired 2026-10-24)** — retained as reference code only.
   `site.yml` no longer imports this role. Its enable flag and profiles were
@@ -682,12 +682,12 @@ bambuddy_vmid: ""  # legacy field; bootstrap resolves the existing guest by host
 bambuddy_version: "1.2.5.7"
 
 install_gitea_mirror: true
-gitea_mirror_node: "atlas"  # lookup fallback; the role finds the current host itself
+gitea_mirror_node: "atlas"  # historical label. The role finds the current host.
 gitea_mirror_vmid: "119"
 gitea_mirror_version: "3.41.0"
 
 install_seerr: true
-seerr_node: "atlas"  # lookup fallback; the role finds the current host itself
+seerr_node: "atlas"  # historical label. The role finds the current host.
 seerr_vmid: "117"
 seerr_version: "3.5.0"
 
@@ -1061,6 +1061,11 @@ journalctl -u homelab-healthcheck-reminder.service
 
 ### PBS Restore
 
+The helper `pbs-restore.sh NODE VMIDS` defaults to no overwrite and no startup.
+Use `--force` only after verifying the exact stopped local guest. Use `--start` for explicit startup.
+Restore fails on ambiguous timestamps. Supply the full PBS volume ID as `backup_id` to select a snapshot.
+The role leaves HA registration and guest configuration files to Proxmox.
+
 The `pbs_restore` role restores LXC or QEMU backups. It supports different target
 VMIDs and storage, and optional startup after restore. Set `restore_from_pbs=true`
 to enable it. Select an existing target storage; this cluster has no `local-lvm`.
@@ -1119,7 +1124,7 @@ Use the pinned source/checksum workflow in [Terraform](../terraform/README.md).
 
 ### Storage Cleanup
 
-The `cleanup_storage` role detects ZFS datasets left behind by failed HA migrations and optionally destroys them. Dry-run by default — set `cleanup_storage_destroy_stale: true` to actually remove orphaned volumes. Also reports LXC configs referencing datasets that don't exist on the current node.
+The `cleanup_storage` role detects ZFS datasets left behind by failed HA migrations and optionally destroys them. Dry runs list direct children. Destruction requires an exact reviewed list in `cleanup_storage_approved_volumes` and the explicit destruction flag. Also reports LXC configs referencing datasets that don't exist on the current node.
 
 ```bash
 # Dry-run (report only)
@@ -1127,7 +1132,8 @@ ansible-playbook site.yml --tags cleanup -e 'run_cleanup_storage=true'
 
 # Destroy stale datasets
 ansible-playbook site.yml --tags cleanup \
-  -e 'run_cleanup_storage=true' -e 'cleanup_storage_destroy_stale=true'
+  -e 'run_cleanup_storage=true' -e 'cleanup_storage_destroy_stale=true' \
+  -e '@reviewed-volumes.json'
 ```
 
 ### VM Deployment
@@ -1641,3 +1647,11 @@ inference. The service journal is available with
 
 Atlas retired CTs 109 and 136 on 2026-12-25. Keep the dashboard route, host
 workers and queue offline. Use the [Mac Terraform workflow](../terraform/README.md#active-state-owner).
+
+## Operational checks
+
+Keep the file with `cleanup_storage_approved_volumes` outside Git. Select one host and verify each disk before removal.
+Stop concurrent guest operations first. The final ownership check cannot lock unrelated Proxmox commands.
+Genealogy publishes a complete private tree and keeps one previous copy beside the web root.
+The Arr storage timer retries startup each minute, including after a manual stop. Stop the timer for maintenance.
+Disabling the Speedtest Hermes integration leaves existing application settings unmanaged. Review prior notification and Apprise configuration separately.

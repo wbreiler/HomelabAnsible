@@ -40,6 +40,10 @@ python3 -B -m unittest discover -s files/show-dashboard
 python3 tests/test_service_boundaries.py
 python3 tests/test_logging_ingress.py
 python3 tests/test_lxc_auto_update.py
+python3 tests/test_app_repairs.py
+python3 tests/test_restore.py
+python3 tests/test_storage_guards.py
+python3 tests/test_role_recovery.py
 python3 tests/test_lxc_app_updates.py
 python3 tests/test_native_app_updates.py
 python3 tests/test_lxc_update_notifications.py

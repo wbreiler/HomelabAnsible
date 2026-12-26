@@ -1,0 +1,28 @@
+---
+- name: Ensure the service has a nonlogin runtime account
+  ansible.builtin.command:
+    argv:
+      - pct
+      - exec
+      - "{{ lxc_resolved_vmid }}"
+      - --
+      - bash
+      - -c
+      - |
+        set -eu
+        user="$1"
+        changed=0
+        if ! getent group "${user}" >/dev/null; then
+          groupadd --system "${user}"
+          changed=1
+        fi
+        if ! id -u "${user}" >/dev/null 2>&1; then
+          useradd --system --gid "${user}" --home-dir /nonexistent \
+            --shell /usr/sbin/nologin "${user}"
+          changed=1
+        fi
+        printf '%s\n' "${changed}"
+      - "{{ runtime_label }}"
+      - "{{ runtime_user }}"
+  register: runtime_account
+  changed_when: runtime_account.stdout | trim == '1'

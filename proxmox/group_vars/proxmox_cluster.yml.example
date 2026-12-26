@@ -2,7 +2,7 @@
 # Variables for all Proxmox nodes in the cluster
 
 # Cluster Configuration
-setup_cluster: true  # Set to true to create/join Proxmox cluster
+setup_cluster: false  # Set to true to create/join Proxmox cluster
 cluster_name: "cluster"  # Name for your Proxmox cluster
 cluster_master_node: "atlas"  # Active node that coordinates cluster-wide tasks
 cluster_password: ""  # Optional: Password for joining cluster (leave empty to use SSH keys)
@@ -140,7 +140,7 @@ install_spoolman: false
 
 install_bambuddy: false
 # bambuddy_node: "atlas"
-# bambuddy_vmid: ""  # empty selects the next available managed-app VMID
+# bambuddy_vmid: ""  # Terraform owns the VMID
 # bambuddy_hostname: "bambuddy-nash"
 # bambuddy_version: "1.2.5.5"
 
@@ -188,7 +188,7 @@ install_radarr: false
 
 install_gatus: false
 # gatus_node: "atlas"
-# gatus_vmid: ""  # empty selects the next available managed-app VMID
+# gatus_vmid: ""  # Terraform owns the VMID
 # gatus_hostname: "gatus-nash"
 # gatus_version: "5.36.0"
 # gatus_hermes_relay_url: ""  # store the real value in vault-encrypted group_vars
@@ -198,7 +198,7 @@ install_gatus: false
 
 install_diun: false
 # diun_node: "atlas"
-# diun_vmid: ""  # empty selects the next available managed-app VMID
+# diun_vmid: ""  # Terraform owns the VMID
 # diun_hostname: "diun-nash"
 # diun_version: "4.33.0"
 # diun_schedule: "0 */6 * * *"  # cron; default checks every 6 hours
@@ -227,7 +227,7 @@ install_centralized_logging: false
 
 install_tailscale_router: false
 # tailscale_router_node: "atlas"
-# tailscale_router_vmid: ""  # empty selects the next available managed-app VMID
+# tailscale_router_vmid: ""  # Terraform owns the VMID
 # tailscale_router_hostname: "tailscale-router-nash"
 # tailscale_router_version: "1.104.1"
 # tailscale_router_auth_key: ""  # store the real value in vault-encrypted group_vars

@@ -36,6 +36,12 @@ class IPTagRuntimeTests(unittest.TestCase):
             command_timeout=8,
         )
 
+    def test_dhcp_omits_broadcast(self):
+        with mock.patch.object(IPTAG, "run_command") as cmd:
+            cmd.return_value.stdout = "2: eth0 inet 10.0.0.5/24 brd 10.0.0.255 scope global"
+            self.assertEqual(IPTAG.get_lxc_addresses("100", "running", "", {}, self.settings),
+                             [ipaddress.ip_address("10.0.0.5")])
+
     def test_read_config(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "iptag.conf"
