@@ -2,7 +2,7 @@
 prowlarr_node: "atlas"
 prowlarr_vmid: "104"
 prowlarr_hostname: "prowlarr-nash"
-prowlarr_storage: "local-zfs"
+prowlarr_storage: "erebus-shared"
 prowlarr_template: ""  # auto-detect latest debian-1[23]-standard if empty
 prowlarr_cores: 1
 prowlarr_memory: 1024

@@ -2,7 +2,7 @@
 spoolman_node: "atlas"
 spoolman_vmid: "102"
 spoolman_hostname: "spoolman-nash"
-spoolman_storage: "local-zfs"
+spoolman_storage: "erebus-shared"
 spoolman_template: ""  # auto-detect latest debian-1[23]-standard if empty
 spoolman_cores: 1
 spoolman_memory: 1536

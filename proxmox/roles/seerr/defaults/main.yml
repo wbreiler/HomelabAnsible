@@ -2,7 +2,7 @@
 seerr_node: "atlas"
 seerr_vmid: "117"
 seerr_hostname: "seerr-nash"
-seerr_storage: "helios"
+seerr_storage: "erebus-shared"
 seerr_template: ""  # auto-detect latest debian-1[23]-standard if empty
 seerr_cores: 4
 seerr_memory: 4096

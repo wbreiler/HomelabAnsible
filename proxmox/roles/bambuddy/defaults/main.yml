@@ -2,7 +2,7 @@
 bambuddy_node: "atlas"
 bambuddy_vmid: ""
 bambuddy_hostname: "bambuddy-nash"
-bambuddy_storage: "local-zfs"
+bambuddy_storage: "erebus-shared"
 bambuddy_template: ""
 bambuddy_cores: 2
 bambuddy_memory: 4096

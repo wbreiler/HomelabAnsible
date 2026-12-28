@@ -2,7 +2,7 @@
 nexdeck_node: "atlas"
 nexdeck_vmid: "129"
 nexdeck_hostname: "nexdeck-nash"
-nexdeck_storage: "local-zfs"
+nexdeck_storage: "erebus-shared"
 nexdeck_template: ""
 nexdeck_cores: 2
 nexdeck_memory: 2048

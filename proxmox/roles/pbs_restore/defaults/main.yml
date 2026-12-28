@@ -4,7 +4,7 @@
 pbs_restore_node: "pve-nash-1"
 
 # Default storage for restored containers
-pbs_restore_storage: "local-zfs"
+pbs_restore_storage: "erebus-shared"
 
 # pbs_storage_id is typically defined in group_vars
 
@@ -23,5 +23,5 @@ pbs_restore_storage: "local-zfs"
 #   - vmid: 100
 #   - vmid: 101
 #     target_vmid: 201
-#     target_storage: "local-zfs"
+#     target_storage: "erebus-shared"
 #     start_after_restore: true

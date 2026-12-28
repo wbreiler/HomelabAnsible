@@ -13,6 +13,10 @@ directory after changes to the signer or forced command.
 
 ## Guest provisioning ownership
 
+Use `erebus-shared` (Erebus LVM over iSCSI) for all Atlas guest disks and
+restores. Only Minecraft game servers may use local `helios`. The Minecraft
+router, dashboards, and other game servers use `erebus-shared`.
+
 The offsite observer defaults to console-only administration. For explicitly
 authorized administrative SSH, follow [its access procedure](docs/offsite-observer.md#optional-administrative-ssh).
 Terraform owns the ingress rule. Preserve key-only authentication and the separate

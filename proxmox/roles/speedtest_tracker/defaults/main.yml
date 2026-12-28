@@ -2,7 +2,7 @@
 speedtest_tracker_node: atlas
 speedtest_tracker_vmid: "130"
 speedtest_tracker_hostname: speedtest-nash
-speedtest_tracker_storage: local-zfs
+speedtest_tracker_storage: erebus-shared
 speedtest_tracker_template: debian-13-standard_13.1-2_amd64.tar.zst
 speedtest_tracker_cores: 2
 speedtest_tracker_memory: 1024

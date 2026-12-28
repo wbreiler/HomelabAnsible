@@ -2,7 +2,7 @@
 radarr_node: "prometheus"
 radarr_vmid: "111"
 radarr_hostname: "radarr-nash"
-radarr_storage: "local-zfs"
+radarr_storage: "erebus-shared"
 radarr_template: ""  # auto-detect latest debian-1[23]-standard if empty
 radarr_cores: 2
 radarr_memory: 1024

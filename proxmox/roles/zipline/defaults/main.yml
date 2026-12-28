@@ -2,7 +2,7 @@
 zipline_node: prometheus
 zipline_vmid: "126"
 zipline_hostname: zipline-nash
-zipline_storage: local-zfs
+zipline_storage: erebus-shared
 zipline_template: ""
 zipline_cores: 2
 zipline_memory: 8192

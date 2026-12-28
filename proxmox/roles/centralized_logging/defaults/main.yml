@@ -2,7 +2,7 @@
 centralized_logging_node: "prometheus"
 centralized_logging_vmid: "127"
 centralized_logging_hostname: "loki-nash"
-centralized_logging_storage: "local-zfs"
+centralized_logging_storage: "erebus-shared"
 centralized_logging_template: ""
 centralized_logging_cores: 2
 centralized_logging_memory: 4096

@@ -2,7 +2,7 @@
 sonarr_node: "atlas"
 sonarr_vmid: "110"
 sonarr_hostname: "sonarr-nash"
-sonarr_storage: "local-zfs"
+sonarr_storage: "erebus-shared"
 sonarr_template: ""  # auto-detect latest debian-1[23]-standard if empty
 sonarr_cores: 2
 sonarr_memory: 1024

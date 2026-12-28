@@ -2,7 +2,7 @@
 diun_node: "atlas"
 diun_vmid: ""  # auto-assign next available managed-app VMID
 diun_hostname: "diun-nash"
-diun_storage: "local-zfs"
+diun_storage: "erebus-shared"
 diun_template: ""  # auto-detect latest debian-1[23]-standard if empty
 diun_cores: 1
 diun_memory: 256

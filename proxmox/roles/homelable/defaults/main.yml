@@ -2,7 +2,7 @@
 homelable_node: "atlas"
 homelable_vmid: "131"
 homelable_hostname: "homelable-nash"
-homelable_storage: "local-zfs"
+homelable_storage: "erebus-shared"
 homelable_template: ""
 homelable_cores: 2
 homelable_memory: 4096

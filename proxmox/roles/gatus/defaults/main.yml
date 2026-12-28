@@ -4,7 +4,7 @@ gatus_guest_ssh: false
 gatus_node: "atlas"
 gatus_vmid: ""
 gatus_hostname: "gatus-nash"
-gatus_storage: "local-zfs"
+gatus_storage: "erebus-shared"
 gatus_template: ""
 gatus_cores: 2
 gatus_memory: 1024

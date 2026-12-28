@@ -4,6 +4,10 @@ This Ansible project automates the setup of a Proxmox VE cluster with PBS backup
 
 ## Standalone Atlas
 
+Use `erebus-shared` (Erebus LVM over iSCSI) for all Atlas guest disks and
+restores. Only Minecraft game servers may use local `helios`. The Minecraft
+router, dashboards, and other game servers use `erebus-shared`.
+
 On 2026-12-24, Atlas (10.10.30.9) became the only active PVE host.
 The inventory group retains the name `proxmox_cluster`. Keep `setup_cluster` false.
 Prometheus is retired. Its disks retain cluster credentials and shared storage
@@ -1092,7 +1096,7 @@ ansible-playbook site.yml --tags restore -e 'restore_from_pbs=true' \
 ```yaml
 restore_from_pbs: true
 pbs_restore_node: "atlas"
-pbs_restore_storage: "helios"
+pbs_restore_storage: "erebus-shared"
 ```
 
 ### IP Tagging

@@ -116,7 +116,7 @@ install_apt_cacher_ng: false
 # apt_cacher_ng_node: "atlas"
 # apt_cacher_ng_vmid: "106"
 # apt_cacher_ng_hostname: "apt-nash"
-# apt_cacher_ng_storage: "local-zfs"
+# apt_cacher_ng_storage: "erebus-shared"
 # apt_cacher_ng_vlan: 40
 # apt_cacher_ng_port: 3142
 
@@ -213,7 +213,7 @@ install_diun: false
 install_centralized_logging: false
 # centralized_logging_node: "prometheus"
 # centralized_logging_vmid: "127"
-# centralized_logging_storage: "local-zfs"
+# centralized_logging_storage: "erebus-shared"
 # centralized_logging_retention: "720h"
 # centralized_logging_grafana_hostname: "graf-nash"
 # Required before enabling logging. Use each collector's actual IPv4 route source.
@@ -302,14 +302,14 @@ healthcheck_reminder_repeat_after_minutes: 30
 # =============================================================================
 restore_from_pbs: false  # Set to true to restore containers
 pbs_restore_node: "atlas"  # Target node for restore
-pbs_restore_storage: "local-lvm"  # Default storage for restored containers
+pbs_restore_storage: "erebus-shared"  # Default storage for restored containers
 
 # Containers to restore from PBS backups
 # pbs_restore_containers:
 #   - vmid: 100  # Restore latest backup
 #   - vmid: 101
 #     target_vmid: 201  # Restore to different VMID
-#     target_storage: "local-zfs"
+#     target_storage: "erebus-shared"
 #     start_after_restore: true
 #     force: true  # Overwrite existing
 
@@ -329,7 +329,7 @@ vm_deploy_node: "random"
 
 # Storage pool for VM disks: pool name or "random" to pick from vm_deploy_available_storages.
 # Individual VMs can override this with a per-entry `storage:` key.
-vm_deploy_storage: "local-lvm"
+vm_deploy_storage: "erebus-shared"
 vm_deploy_available_storages:
   - "local-lvm"
 

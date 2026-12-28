@@ -2,7 +2,7 @@
 forgejo_node: "prometheus"
 forgejo_vmid: "103"
 forgejo_hostname: "forgejo-nash"
-forgejo_storage: "local-zfs"
+forgejo_storage: "erebus-shared"
 forgejo_template: ""  # auto-detect latest debian-1[23]-standard if empty
 forgejo_cores: 1
 forgejo_memory: 768

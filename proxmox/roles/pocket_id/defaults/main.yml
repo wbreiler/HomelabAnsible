@@ -2,7 +2,7 @@
 pocket_id_node: "atlas"
 pocket_id_vmid: "100"
 pocket_id_hostname: "pocketid-nash"
-pocket_id_storage: "local-zfs"
+pocket_id_storage: "erebus-shared"
 pocket_id_template: ""  # auto-detect latest debian-1[23]-standard if empty
 pocket_id_cores: 2
 pocket_id_memory: 2048

@@ -2,7 +2,7 @@
 gallery_dl_node: "atlas"
 gallery_dl_vmid: ""  # auto-assign next available ID if empty
 gallery_dl_hostname: "gallery-dl"
-gallery_dl_storage: "local-zfs"
+gallery_dl_storage: "erebus-shared"
 gallery_dl_template: ""  # auto-detect latest debian-1[23]-standard if empty
 gallery_dl_cores: 1
 gallery_dl_memory: 512

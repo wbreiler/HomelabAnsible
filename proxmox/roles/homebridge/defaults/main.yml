@@ -2,7 +2,7 @@
 homebridge_node: "prometheus"
 homebridge_vmid: "105"
 homebridge_hostname: "homebridge-nash"
-homebridge_storage: "local-zfs"
+homebridge_storage: "erebus-shared"
 homebridge_template: ""  # auto-detect latest debian-1[23]-standard if empty
 homebridge_cores: 1
 homebridge_memory: 1024
