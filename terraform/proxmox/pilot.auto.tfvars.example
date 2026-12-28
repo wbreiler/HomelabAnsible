@@ -2,7 +2,7 @@
 pilot = {
   vm_id            = 100 # Select the next free ID after checking live and local inventories.
   node_name        = "your-node"
-  datastore_id     = "your-guest-storage"
+  datastore_id     = "erebus-shared"
   template_file_id = "local:vztmpl/your-debian-template.tar.zst"
   bridge           = "vmbr0"
   vlan_id          = 40

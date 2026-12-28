@@ -18,7 +18,7 @@ resource "proxmox_virtual_environment_container" "offsite_observer" {
     swap      = 0
   }
   disk {
-    datastore_id = "local-zfs"
+    datastore_id = "erebus-shared"
     size         = 8
     replicate    = false
   }

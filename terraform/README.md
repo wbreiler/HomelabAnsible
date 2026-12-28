@@ -4,6 +4,14 @@
 
 ## Active state owner
 
+Use `erebus-shared` (Erebus LVM over iSCSI) for all Atlas guest disks and
+restores. Only Minecraft game servers may use local `helios`. The Minecraft
+router, dashboards, and other game servers use `erebus-shared`.
+
+The Mac wrapper checks disk placement at plan and apply time. It requires
+Python 3 with PyYAML and matches Minecraft VMIDs and hostnames against
+`minecraft/ansible/servers.yml`. Review bind mounts separately.
+
 The operator Mac took ownership on 2026-12-25. Atlas runs standalone.
 Keep Prometheus offline. Do not restore HA or replication. Keep HCP locked
 at serial 205. The old HCP and deployment instructions below are historical.
@@ -620,13 +628,13 @@ On 2026-12-15, Erebus enabled the remaining Gaia feature flags on TrueNAS
 retired plugin privileges were removed. Keep the native iSCSI target and
 its LVM storage intact.
 
-The following storage layout was verified on Atlas and Prometheus on 2026-12-02.
+Select `erebus-shared` for disks. The underlying `erebus-iscsi` target supplies the LUN.
 
 | Proxmox storage | Backend | Contents |
 |---|---|---|
 | `erebus-shared` | Shared LVM over the native `erebus-iscsi` target | VM disks and LXC root volumes (`images,rootdir`) |
 | `erebus-media` | Shared NFS export from Erebus | ISO images and CT templates (`iso,vztmpl`) |
-| `helios` | Node-local ZFS on SSDs | Minecraft root volumes, replicated from Atlas to Prometheus |
+| `helios` | Node-local ZFS on SSDs | Minecraft server root volumes only. No replication. |
 
 A guest can use Erebus for its disk while continuing to run on its original
 Proxmox node. Check each external mount separately during a disk move. For

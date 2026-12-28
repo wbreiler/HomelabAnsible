@@ -4,7 +4,7 @@ iso_installations = {
   example-debian = {
     vm_id               = 999
     node_name           = "your-node"
-    datastore_id        = "your-vm-storage"
+    datastore_id        = "erebus-shared"
     os                  = "debian" # debian, ubuntu, or fedora
     boot_method         = "pxe"    # configure pxe_server first
     # Omit runtime_boot_order during installation. Review any later change in the Terraform plan.

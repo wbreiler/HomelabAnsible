@@ -27,8 +27,14 @@ case ${2:-} in
 esac
 mkdir "$base/.applying" || { echo "Another Atlas operation holds the lock" >&2; exit 1; }
 trap 'rmdir "$base/.applying"' EXIT
+check_storage() {
+    if [[ $root != pbs ]]; then
+        "$TF_BIN" -chdir="$dir" show -json "$1" | python3 scripts/atlas_storage.py
+    fi
+}
 if [[ $2 == plan ]]; then
     "$TF_BIN" -chdir="$dir" plan -input=false -out=pending.tfplan
+    check_storage pending.tfplan
     digest=$(shasum -a 256 "$dir/pending.tfplan")
     digest=${digest%% *}
     mv "$dir/pending.tfplan" "$dir/$digest.tfplan"
@@ -38,6 +44,7 @@ fi
 [[ ${3:-} =~ ^[a-f0-9]{64}$ ]] || { echo "Supply the reviewed plan ID" >&2; exit 2; }
 plan=$3.tfplan
 test -f "$dir/$plan" && ! test -L "$dir/$plan" || exit 1
+check_storage "$plan"
 bash scripts/atlas-backup.sh
 digest=$(shasum -a 256 "$dir/$plan")
 [[ ${digest%% *} == "$3" ]] || { echo "Plan changed. Review a new plan." >&2; exit 1; }

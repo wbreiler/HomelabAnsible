@@ -6,6 +6,10 @@ Run Terraform and module tests from `terraform/proxmox/`.
 
 ## Ownership and state
 
+Use `erebus-shared` (Erebus LVM over iSCSI) for all Atlas guest disks and
+restores. Only Minecraft game servers may use local `helios`. The Minecraft
+router, dashboards, and other game servers use `erebus-shared`.
+
 Terraform owns guest creation, hardware, boot declarations, backup jobs, HA
 policy, the PVE-to-PBS connection, and cached media. Ansible configures hosts
 and existing guest software. Do not move these resource owners into Ansible.

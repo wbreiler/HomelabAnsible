@@ -2,7 +2,7 @@
   "mc_router": {
     "vm_id": 999,
     "node_name": "NODE",
-    "datastore_id": "local-zfs",
+    "datastore_id": "erebus-shared",
     "template_file_id": "local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst",
     "ipv4_address": "192.0.2.10/24",
     "gateway": "192.0.2.1",

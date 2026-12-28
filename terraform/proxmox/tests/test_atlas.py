@@ -49,3 +49,23 @@ esac
             self.assertEqual((target / 'applied').read_text(), 'first')
             (base / '.applying').mkdir()
             run('plan', success=False)
+
+    def test_guest_storage(self):
+        import runpy
+        check = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/atlas_storage.py'))['check']
+        servers = {('101', 'game')}
+        disk = dict(datastore_id='helios')
+        guest = dict(id='101', initialization=[dict(hostname='game')], disk=[disk])
+        resource = dict(mode='managed', type='proxmox_virtual_environment_container',
+                        address='guest', values=guest)
+        plan = dict(resources=[resource])
+        check(plan, servers)
+        guest['initialization'][0]['hostname'] = 'router'
+        with self.assertRaisesRegex(ValueError, 'erebus-shared'):
+            check(plan, servers)
+        disk['datastore_id'] = 'erebus-shared'
+        check(plan, servers)
+        resource['type'] = 'proxmox_virtual_environment_vm'
+        guest['efi_disk'] = [dict(datastore_id='local-zfs')]
+        with self.assertRaisesRegex(ValueError, 'efi_disk'):
+            check(plan, servers)

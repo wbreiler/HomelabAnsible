@@ -48,7 +48,7 @@ def validate(profile, app_vars=None):
                "ssh_public_key_file", "cores", "memory_mb", "disk_gb", "on_boot", "backup", "app_vars_file"}
     if set(profile) - allowed:
         raise ValueError("Unknown profile fields: " + ", ".join(sorted(set(profile) - allowed)))
-    p = dict(app="gatus", datastore_id="local-zfs", bridge="vmbr0", cores=2, memory_mb=2048,
+    p = dict(app="gatus", datastore_id="erebus-shared", bridge="vmbr0", cores=2, memory_mb=2048,
              on_boot=True, backup=True, os="debian")
     p.update(profile)
     if p.get("kind") == "vm" and p.get("os") == "ubuntu" and "memory_mb" not in profile:
