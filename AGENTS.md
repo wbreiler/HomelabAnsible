@@ -6,6 +6,10 @@ documented project directory.
 
 ## Layout
 
+Use `erebus-shared` (Erebus LVM over iSCSI) for all Atlas guest disks and
+restores. Only Minecraft game servers may use local `helios`. The Minecraft
+router, dashboards, and other game servers use `erebus-shared`.
+
 - `console/` — Retired Nash Cloud reference only. Do not deploy or use its queue.
   Use the Mac Terraform workflow below. Keep HCP frozen.
 
