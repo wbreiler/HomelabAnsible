@@ -62,3 +62,25 @@ the Dockerfile and guest assertion, then check the patch and version tests.
    Instagram and X GIF processing. Decode the downloaded media with FFmpeg.
 5. If acceptance fails, restore both proxy upstreams to Erebus.
    Keep the original deployment available until acceptance passes.
+
+## Directory API key
+
+Keep the private controller file at `truenas/artifacts/cobalt-secrets/keys.json`
+relative to the repository root. Use mode 0700 for its directory and 0600
+for the file. Restore it from secure storage before a new deployment.
+Use a lowercase UUIDv4 as the JSON property name. Its value is
+`{"name":"cobalt.directory","limit":60}`. Omit allowedServices to inherit
+enabled services. Replace the UUID to rotate the key. Never commit the file.
+
+From proxmox/, verify the inventory, guest hostname and SSH socket first.
+Apply key changes twice and require changed=0 on the second run.
+
+```sh
+ansible-playbook -i ../terraform/proxmox/artifacts/cobalt-local/inventory.yml cobalt-guests.yml --limit cobalt_nash --tags cobalt_keys -e @../truenas/artifacts/cobalt-fork/release-ios/app-vars.json
+```
+
+Systemd copies /etc/cobalt-keys.json into the API credential directory at
+startup. A key change restarts only cobalt-api. The play checks anonymous
+rejection and expects error.api.link.missing for an authenticated empty
+request. Test a directory URL over HTTPS separately. A successful request
+does not verify browser Turnstile completion or media playback.

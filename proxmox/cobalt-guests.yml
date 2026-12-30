@@ -3,6 +3,8 @@
   hosts: cobalt_guests
   become: true
   gather_facts: false
+  vars:
+    cobalt_keys_file: "{{ playbook_dir }}/../truenas/artifacts/cobalt-secrets/keys.json"
   tasks:
     - name: Wait for guest SSH
       ansible.builtin.wait_for_connection:
@@ -68,6 +70,43 @@
       diff: false
       notify: Restart native services
 
+    - name: Configure the directory key for the API only
+      tags: [cobalt_keys]
+      block:
+        - name: Verify the target before copying credentials
+          ansible.builtin.command: hostname
+          register: cobalt_hostname
+          changed_when: false
+          failed_when: cobalt_hostname.stdout != terraform_guest_name
+
+        - name: Install protected Cobalt keys
+          ansible.builtin.copy:
+            src: '{{ cobalt_keys_file }}'
+            dest: /etc/cobalt-keys.json
+            owner: root
+            group: root
+            mode: '0600'
+            validate: /usr/bin/python3 -m json.tool %s /dev/null
+          no_log: true
+          diff: false
+          notify: Restart Cobalt API
+
+        - name: Create API override directory
+          ansible.builtin.file:
+            path: /etc/systemd/system/cobalt-api.service.d
+            state: directory
+            mode: '0755'
+
+        - name: Supply a private credential to the dynamic API user
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/cobalt-api.service.d/keys.conf
+            mode: '0644'
+            content: |
+              [Service]
+              LoadCredential=keys.json:/etc/cobalt-keys.json
+              Environment=API_KEY_URL=file://%d/keys.json
+          notify: Restart Cobalt API
+
     - name: Install systemd services
       ansible.builtin.template:
         src: cobalt.service.j2
@@ -87,6 +126,7 @@
       notify: Reload nginx
 
     - name: Apply changes before testing
+      tags: [cobalt_keys]
       ansible.builtin.meta: flush_handlers
 
     - name: Enable native services
@@ -97,6 +137,7 @@
       loop: [cobalt-session, cobalt-api, nginx]
 
     - name: Verify frontend, API and loopback session helper
+      tags: [cobalt_keys]
       ansible.builtin.uri:
         url: '{{ item }}'
       loop:
@@ -109,6 +150,7 @@
       delay: 2
 
     - name: Verify the pinned fork and authentication before cutover
+      tags: [cobalt_keys]
       ansible.builtin.assert:
         that:
           - cobalt_status.results[1].json.git.remote == 'zImPatrick/cobalt'
@@ -117,6 +159,7 @@
           - cobalt_status.results[1].json.cobalt.turnstileSitekey | default('') | length > 0
 
     - name: Check that anonymous requests cannot download
+      tags: [cobalt_keys]
       ansible.builtin.uri:
         url: http://127.0.0.1:9000/
         method: POST
@@ -128,13 +171,37 @@
       register: cobalt_anonymous
       failed_when: cobalt_anonymous.json.error.code | default('') != 'error.api.auth.jwt.missing'
 
+    - name: Verify directory authentication without downloading media
+      tags: [cobalt_keys]
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9000/
+        method: POST
+        headers:
+          Accept: application/json
+          Authorization: >-
+            Api-Key {{ (lookup('file', cobalt_keys_file) | from_json | dict2items
+            | selectattr('value.name', 'equalto', 'cobalt.directory') | first).key }}
+        body_format: json
+        body: {}
+        status_code: 400
+      register: cobalt_key_check
+      no_log: true
+      failed_when: cobalt_key_check.json.error.code | default('') != 'error.api.link.missing'
+
   handlers:
-    - name: Restart native services
+    - name: Restart Cobalt session helper
+      listen: Restart native services
       ansible.builtin.systemd_service:
         daemon_reload: true
-        name: 'cobalt-{{ item }}'
+        name: cobalt-session
         state: restarted
-      loop: [session, api]
+
+    - name: Restart Cobalt API
+      listen: Restart native services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        name: cobalt-api
+        state: restarted
 
     - name: Validate nginx
       listen: Reload nginx
