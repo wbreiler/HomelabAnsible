@@ -729,10 +729,10 @@ Keep router and Proxmox network configuration unchanged.
 
 * Check [Tailscale split DNS](docs/local-services.md#tailscale-split-dns)
   against UniFi and the client system resolver before changing private records.
-* Run `genealogy-guests.yml` separately on one dedicated LXC. Keep exports,
-  original documents and inventories outside the web root and Git. Check the
-  contents of `records/` before copying. Allow only the private proxy and loopback
-  at the origin. See the [viewer guide](README.md#private-genealib-viewer).
+* Run `genealogy-guests.yml` separately on the dedicated Kin LXC. Keep the
+  origin limited to the proxy and loopback. Never publish the old snapshots,
+  documents or exports. Only the Kin browser routes get public HTTPS. Keep
+  both MCP paths private. See the [Kin guide](README.md#kin-genealogy-deployment).
 * `local-services.yml` targets Atlas by default. Verify the proxy location with
   `--list-hosts`. It manages a separate NPM configuration with private-peer
   admission checks. Keep route data in ignored cluster variables. Never add

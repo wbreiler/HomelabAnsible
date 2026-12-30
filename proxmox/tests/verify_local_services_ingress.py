@@ -3,6 +3,7 @@
 
 Run as root inside the proxy guest: python3 verify_local_services_ingress.py
 """
+import argparse
 from pathlib import Path
 import re
 import subprocess
@@ -17,8 +18,12 @@ def run(*args):
 def main():
     if not __debug__:
         raise RuntimeError("Run ingress checks without Python optimization")
-    if sys.argv[1:] != ["--isolated"]:
-        subprocess.run(["unshare", "--net", sys.executable, __file__, "--isolated"], check=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--kin-host", help="Only this hostname may serve Kin publicly")
+    parser.add_argument("--isolated", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not args.isolated:
+        subprocess.run(["unshare", "--net", sys.executable, __file__, "--isolated", *sys.argv[1:]], check=True)
         return
     run("ip", "link", "set", "lo", "up")
     for address in ("10.10.99.2/32", "203.0.113.2/32"):
@@ -27,6 +32,8 @@ def main():
     listeners = re.findall(r"listen (\d+) ssl;\s*(?:listen \[::\]:443 ssl;\s*)?server_name ([^;]+);", config)
     if not listeners or len(listeners) != config.count("server_name "):
         raise RuntimeError("Could not identify every HTTPS listener")
+    if args.kin_host and ("443", args.kin_host) not in listeners:
+        raise RuntimeError("Requested Kin host missing from the HTTPS listeners")
     # Replace only the upstream with a response; exercise the actual admission rules.
     config = re.sub(r"proxy_pass [^;]+;", "return 204;", config)
     config = re.sub(r"proxy_redirect [^;]+;", "", config)
@@ -54,11 +61,18 @@ def main():
                     assert status == expected, (name, port, path, source, status, expected)
 
                 check("/", "204")
-                check("/", "403", "203.0.113.2")
-                check("/", "403", "203.0.113.2", forwarded="10.10.99.2")
+                kin = name == args.kin_host and tls_port == "443"
+                for forwarded in ("", "10.10.99.2"):
+                    for path in ("/", "/family", "/api/tree"):
+                        check(path, "204" if kin else "403", "203.0.113.2", forwarded=forwarded)
+                    for path in ("/mcp", "/kin/mcp", "/kin/mcp/"):
+                        check(path, "404" if kin else "403", "203.0.113.2", forwarded=forwarded)
+                if kin:
+                    check("/mcp", "204")
+                    check("/kin/mcp", "204")
                 if tls_port == "443":
                     check("/", "301", scheme="http")
-                    check("/", "403", "203.0.113.2", scheme="http")
+                    check("/", "301" if kin else "403", "203.0.113.2", scheme="http")
                 for path in ("/.env", "/app/.env.local", "/.git/config", "/dir/.GIT"):
                     check(path, "404")
                 for path in ("/.well-known/acme-challenge/sample", "/.well-known/openid-configuration",

@@ -24,10 +24,16 @@ server {
     ssl_certificate_key {{ local_services_certificate_key }};
     ssl_protocols TLSv1.2 TLSv1.3;
 
+{% if not (service.public_kin | default(false) | bool) %}
     if ($homelab_local_services_allowed = 0) { return 403; }
+{% else %}
+
+{% endif %}
     if ($scheme = http) { return 301 https://$host$request_uri; }
 
-{% if service.verify_nash_cloud | default(false) %}
+{% if service.public_kin | default(false) | bool %}
+    access_log off;
+{% elif service.verify_nash_cloud | default(false) %}
     # The OIDC callback carries a single-use authorization code.
     access_log off;
     proxy_ssl_verify on;
@@ -40,8 +46,19 @@ server {
     client_max_body_size 100m;
 
     location ~* /\.(?:env|git)(?:[./~]|$) { return 404; }
+{% if service.public_kin | default(false) | bool %}
+    location ~* ^/(?:kin/)?mcp(?:/|$) {
+        if ($homelab_local_services_allowed = 0) { return 404; }
+        proxy_pass http://{{ service.address }}:{{ service.port }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+{% endif %}
     location / {
-        proxy_pass {{ service.scheme | default('http') }}://{{ service.address }}:{{ service.port }};
+        proxy_pass {{ service.scheme | default('http') }}://{{ service.address }}:{{ service.port }}{{ '/' if service.public_kin | default(false) | bool else '' }};
         proxy_redirect default;
         proxy_redirect http://$host/ https://$host/;
         proxy_http_version 1.1;

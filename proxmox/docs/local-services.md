@@ -92,13 +92,38 @@ loopback. SSH authenticates and encrypts the network connection; loopback TLS
 does not require a publicly trusted gateway certificate. No key is saved on the
 gateway. Remove the temporary local key file when finished.
 
+## Kin public HTTPS
+
+After the [Kin origin checks](../README.md#kin-genealogy-deployment), add
+one entry in the ignored `local_services_routes` list using the actual hostname
+and guest address. Leave this flag off for every other service.
+
+```yaml
+  - name: genealogy.example.com
+    address: 192.0.2.20
+    port: 8080
+    public_kin: true
+```
+
+The proxy checks the owner and family authentication challenges from the
+proxy guest before applying the template. Public HTTP redirects to HTTPS.
+The owner signs in at `/` and relatives sign in at `/family`. Both `/mcp`
+and the existing `/kin/mcp` require a private peer and a Kin bearer token.
+Manage public DNS separately with the existing proxied ingress address.
+
+Check the installed routes from the proxy guest using
+`python3 verify_local_services_ingress.py --kin-host genealogy.example.com`
+with the real hostname. Also check the public DNS endpoint from outside split
+DNS. Expect 401 with distinct Basic realms for both logins and 404 for
+both MCP paths, `/found/`, `/records/` and `/research.html`.
+
 ## Verify
 
 Use `dig @GATEWAY_ADDRESS NAME +short` and `curl -I https://NAME/` from a LAN
 client. A successful HTTP response must also pass normal certificate validation.
 Check the app's login and interactive functions in your own browser.
 
-The route admission rule uses `$realip_remote_addr`, the actual connection peer.
+Except for the Kin browser routes, the route admission rule uses `$realip_remote_addr`, the actual connection peer.
 It allows private IPv4, Tailscale IPv4, and loopback sources. Public IPv4 and
 non-loopback IPv6 sources receive HTTP 403, even with forged forwarding headers.
 This rule applies to both HTTP and HTTPS. Public DNS absence alone is not the
@@ -108,8 +133,8 @@ source would need separate enforcement.
 `tests/verify_local_services_ingress.py` tests the installed configuration in an
 isolated Linux network namespace. Run it as root inside the proxy guest. It
 replaces only upstream responses and logs in a temporary configuration. It
-tests every route for private HTTPS, private HTTP redirects, public denial, and
-public denial with forged private forwarding headers. Production Nginx stays up.
+tests every listener for private HTTPS, redirects, and the expected public
+policy with and without forged private forwarding headers. Production Nginx stays up.
 
 The private proxy and Zipline guest return 404 for `.env` and `.git` path
 components, including nested files and dot suffixes such as `.env.local`.

@@ -83,40 +83,34 @@ Terminate active sessions separately. Leave the shared cluster file alone.
 Remove `/usr/local/sbin/codex-command` only after removal of the trust block.
 Replace compromised keys before you run the installation play again.
 
-## Private Genealib viewer
+## Kin genealogy deployment
 
-Build the snapshot with `node build.cjs` in the genealogy workspace. Use a dedicated
-Debian LXC. Keep the inventory outside Git. Use the guest hostname as the Ansible host name.
+Run Kin as an existing systemd service on loopback port 31730. Build the
+client at the site root with `bun run build` in the Kin checkout. Supply distinct
+owner and family passwords through the guest's protected service environment.
+Keep the database, uploaded documents and credentials outside Git.
+
+The origin playbook manages Nginx on the dedicated Debian LXC. It verifies
+both Kin login challenges before changing the listener on port 8080. It retains
+the existing site filename to avoid a second default server. It never publishes
+Genealib snapshots, Found, records or exports. It leaves those files on disk.
+
+Use a private inventory with the actual guest hostname and existing authorized
+connection settings. The example uses documentation addresses.
 
 ```yaml
 genealogy_guests:
   hosts:
     nc-genealogy:
       ansible_host: 192.0.2.20
-      ansible_user: root
-      ansible_ssh_private_key_file: ~/.ssh/lxc.pub
-      genealogy_source: /absolute/path/to/Genealogy
+      genealogy_hostname: genealogy.example.com
       genealogy_proxy: 192.0.2.10
 ```
 
-Review the files under `records/` before each release. All users on the allowed
-private networks can read the tree and scans without a separate login.
-From this directory, run these commands with the private inventory path.
-
-```sh
-ansible-playbook -i "$inventory" genealogy-guests.yml --check
-ansible-playbook -i "$inventory" genealogy-guests.yml
-ansible-playbook -i "$inventory" genealogy-guests.yml
-```
-
-The last run should report zero changes. Copy does not remove retired files.
-Check the web root for obsolete assets after a removal. For confirmed AppArmor
-move denials on Debian 13, follow the [mount checks](docs/offsite-observer.md)
-in the observer guide. Verify the mounts after a controlled restart.
-
-Set the [private route](docs/local-services.md) to the guest on port 8080.
-Point the local A record at the proxy. Verify HTTPS for the home page and a scan.
-Expect 404 for private exports and 403 for direct guest access from another client.
+1. Validate `genealogy-guests.yml` against the private inventory in check mode.
+2. Apply the origin playbook. Recheck for zero changes.
+3. Configure the [Kin proxy exception](docs/local-services.md#kin-public-https)
+   and verify login separation before publishing proxied DNS.
 
 ## Provisioning ownership
 

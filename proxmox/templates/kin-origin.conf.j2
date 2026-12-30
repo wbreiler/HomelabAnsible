@@ -1,0 +1,32 @@
+server {
+    listen 8080 default_server;
+    allow 127.0.0.1;
+    allow {{ genealogy_proxy }};
+    deny all;
+    server_name {{ genealogy_hostname }};
+    absolute_redirect off;
+    access_log off;
+    add_header Cache-Control "private, no-store" always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    client_max_body_size 100m;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_hide_header Cache-Control;
+    include /etc/nginx/kin-desk*.conf;
+    location = /kin/mcp {
+        set $mcp_port 31730;
+        if ($http_x_human_desk = "1") { set $mcp_port 8866; }
+        proxy_pass http://127.0.0.1:$mcp_port/mcp;
+    }
+    location = /mcp { proxy_pass http://127.0.0.1:31730/mcp; }
+    location = /kin { return 308 /; }
+    location ~ ^/kin/(.*)$ { return 308 /$1$is_args$args; }
+    location = /family/ { return 308 /family; }
+    location ~* ^/(?:found|records|private|research|archive|genealib)(?:[./]|$) { return 404; }
+    location / { proxy_pass http://127.0.0.1:31730/; }
+}

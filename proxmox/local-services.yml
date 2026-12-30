@@ -1,5 +1,5 @@
 ---
-- name: Configure private HTTPS routes on the existing proxy
+- name: Configure HTTPS routes on the existing proxy
   hosts: "{{ local_services_proxy_node | default('atlas') }}"
   gather_facts: false
   tasks:
@@ -37,7 +37,44 @@
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Install validated private service routes
+    - name: Limit the Kin exception to a single dedicated origin
+      ansible.builtin.assert:
+        that:
+          - local_services_routes | selectattr('public_kin', 'defined') | selectattr('public_kin') | list | length <= 1
+          - item in local_services_routes
+          - item.listen_port is not defined
+          - item.scheme | default('http') == 'http'
+          - item.port | int == 8080
+          - not (item.verify_nash_cloud | default(false) | bool)
+      loop: "{{ local_services_routes + (local_services_alt_tls_routes | default([])) }}"
+      when: item.public_kin | default(false) | bool
+
+    - name: Verify Kin login challenges from the proxy before enabling public access
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ local_services_proxy_vmid | string }}"
+          - --
+          - bash
+          - -ceu
+          - |
+            for path in / /family; do
+              role=owner
+              if [ "$path" = /family ]; then role=family; fi
+              headers=$(curl -sS --noproxy '*' --max-time 8 -D - -o /dev/null -H "Host: $1" "http://$2:8080$path")
+              grep -q '^HTTP/1.[01] 401 ' <<< "$headers"
+              grep -Fiq "WWW-Authenticate: Basic realm=\"Kin $role\"" <<< "$headers"
+            done
+          - kin-readiness
+          - "{{ item.name }}"
+          - "{{ item.address }}"
+      changed_when: false
+      check_mode: false
+      loop: "{{ local_services_routes }}"
+      when: item.public_kin | default(false) | bool
+
+    - name: Install validated service routes
       ansible.builtin.command:
         argv:
           - pct
